@@ -31,8 +31,8 @@ export default {
       return Response.json(
         {
           ok: true,
-          service: "piano-onswitch",
-          domain: "piano.onswitch.ca",
+          service: "musepiano",
+          domain: "musepiano.ca",
           mcp: "/mcp",
           ws: "/ws",
           timestamp: new Date().toISOString(),

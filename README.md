@@ -2,7 +2,7 @@
 
 **MusePiano — an AI-controlled web piano practice player: play MuseScore/MIDI on a real piano over Web MIDI, practice voice parts, or sing along in karaoke mode — driven by Muse over MCP.**
 
-Live demo: **https://piano.onswitch.ca** — no account, no install. Open the page, drop in a score, press play.
+Live demo: **https://musepiano.ca** — no account, no install. Open the page, drop in a score, press play.
 Watch the demo: **https://www.youtube.com/watch?v=YfVVYWbhSyo** — "AI Plays a Real Piano by Voice — Muse AI MIDI Piano Demo" (YouTube).
 
 ## Highlight: AI-native piano operation over MCP
@@ -12,9 +12,9 @@ MusePiano is built to be operated by an AI. It exposes a full **Model Context Pr
 > **Recommended: use it with Muse — connect once, then just talk to your piano.**
 > *(Recommended — personally tested by the author. Other MCP clients are compatible but not personally tested.)*
 
-How it works: every open player page shows a short **room code**. Give that room's MCP endpoint (`https://piano.onswitch.ca/mcp?room=XXXX`) to your AI once, then just talk to it: *"Play."* — *"Tenor only."* — *"A bit slower."* — *"Loop measures 20 to 30."*
+How it works: every open player page shows a short **room code**. Give that room's MCP endpoint (`https://musepiano.ca/mcp?room=XXXX`) to your AI once, then just talk to it: *"Play."* — *"Tenor only."* — *"A bit slower."* — *"Loop measures 20 to 30."*
 
-Setup per client, the room concept, and the full tool list: see **[docs/DEVELOPERS.md](docs/DEVELOPERS.md)**. The agent instruction file itself is **[SKILL.md](public/SKILL.md)** (also served at https://piano.onswitch.ca/SKILL.md).
+Setup per client, the room concept, and the full tool list: see **[docs/DEVELOPERS.md](docs/DEVELOPERS.md)**. The agent instruction file itself is **[SKILL.md](public/SKILL.md)** (also served at https://musepiano.ca/SKILL.md).
 
 ## Three modes
 

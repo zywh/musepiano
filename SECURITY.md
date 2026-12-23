@@ -17,4 +17,4 @@ Include what you found, how to reproduce it, and the impact you believe it has. 
 
 - **Room codes are session identifiers, not credentials.** Anyone who knows the room code of an open player page can send playback commands to that page while it is open. That is by design (it is how an AI on another device reaches your page) — treat your room code like a meeting link: share it only with the AI/client you are using, and close the page to end the session.
 - The player runs entirely in the browser and processes score files locally; the Worker/ Durable Object layer only relays control messages and state between the MCP endpoint and the page in the same room.
-- Reports about the hosted instance at piano.onswitch.ca are welcome through the same private channel.
+- Reports about the hosted instance at musepiano.ca are welcome through the same private channel.

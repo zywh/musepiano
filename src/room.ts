@@ -151,7 +151,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         ok: false,
         connected: false,
         room: this.roomCode,
-        error: `Browser tab disconnected from room "${this.roomCode}". Reopen https://piano.onswitch.ca and match the room code in Setup → MCP Agent.`,
+        error: `Browser tab disconnected from room "${this.roomCode}". Reopen https://musepiano.ca and match the room code in Setup → MCP Agent.`,
       });
     }
   }
@@ -166,7 +166,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         ok: false,
         connected: false,
         room: this.roomCode,
-        error: `No browser tab is connected to room "${this.roomCode}". Open https://piano.onswitch.ca and set the matching room code in Setup → MCP Agent (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`,
+        error: `No browser tab is connected to room "${this.roomCode}". Open https://musepiano.ca and set the matching room code in Setup → MCP Agent (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`,
       };
     }
 
@@ -190,7 +190,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         ok: false,
         connected: false,
         room: this.roomCode,
-        error: `Browser connection in room "${this.roomCode}" is closed. Reload https://piano.onswitch.ca and check Setup → MCP Agent.`,
+        error: `Browser connection in room "${this.roomCode}" is closed. Reload https://musepiano.ca and check Setup → MCP Agent.`,
       };
     }
 

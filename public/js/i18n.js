@@ -1,6 +1,6 @@
 export const STRINGS = {
   en: {
-    pageTitle: 'Choir Practice & Karaoke — piano.onswitch.ca',
+    pageTitle: 'Choir Practice & Karaoke — musepiano.ca',
     dropHint: 'Drop MIDI, MuseScore, or MusicXML file to load',
     brandName: 'piano',
     defaultSongTitle: 'Choir Practice Studio',
@@ -180,7 +180,7 @@ export const STRINGS = {
   },
 
   zh: {
-    pageTitle: '合唱练唱与卡拉OK — piano.onswitch.ca',
+    pageTitle: '合唱练唱与卡拉OK — musepiano.ca',
     dropHint: '松开即可加载 MIDI、MuseScore 或 MusicXML 乐谱',
     brandName: 'piano',
     defaultSongTitle: '合唱练唱室',

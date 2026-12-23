@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 
 const ROOM_STORAGE_KEY = 'piano.mcp.room';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PROD_ORIGIN = 'https://piano.onswitch.ca';
+const PROD_ORIGIN = 'https://musepiano.ca';
 const MAX_LOG = 25;
 
 function sanitizeRoom(raw) {
@@ -155,7 +155,7 @@ export class McpClient {
   getConfigSnippet() {
     return JSON.stringify({
       mcpServers: {
-        'piano-onswitch': {
+        'musepiano': {
           url: this.getEndpointUrl()
         }
       }

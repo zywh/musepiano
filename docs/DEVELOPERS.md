@@ -26,10 +26,10 @@ Open the local URL, load a score, play. `npm run typecheck` type-checks the Work
 
 ## Deploy your own copy (optional)
 
-You only need this if you want your own instance — the hosted one at piano.onswitch.ca is free to use.
+You only need this if you want your own instance — the hosted one at musepiano.ca is free to use.
 
 1. Create a Cloudflare account and install Wrangler (`npm i -g wrangler`), then `wrangler login`.
-2. Adjust `wrangler.jsonc` if you want your own domain: the `routes` entry binds the Worker to `piano.onswitch.ca`; replace it with your domain (or remove it to use the default `*.workers.dev` URL).
+2. Adjust `wrangler.jsonc` if you want your own domain: the `routes` entry binds the Worker to `musepiano.ca`; replace it with your domain (or remove it to use the default `*.workers.dev` URL).
 3. Deploy:
 
    ```bash
@@ -47,7 +47,7 @@ Every open player page displays a short **room code** (header pill `MCP · XXXX`
 
 ### Connect an AI client
 
-**Give the AI the instruction file first:** https://piano.onswitch.ca/SKILL.md (source: [`public/SKILL.md`](../public/SKILL.md)). It teaches the agent the one-call-per-utterance discipline and the full command mapping.
+**Give the AI the instruction file first:** https://musepiano.ca/SKILL.md (source: [`public/SKILL.md`](../public/SKILL.md)). It teaches the agent the one-call-per-utterance discipline and the full command mapping.
 
 Then add the MCP server to your client, replacing `XXXX` with the room code from your open player page:
 
@@ -60,7 +60,7 @@ The author uses MusePiano with Muse daily; this is the tested route. Paste the s
   "mcpServers": {
     "piano": {
       "type": "http",
-      "url": "https://piano.onswitch.ca/mcp?room=XXXX"
+      "url": "https://musepiano.ca/mcp?room=XXXX"
     }
   }
 }
@@ -74,7 +74,7 @@ Any client that speaks Streamable HTTP MCP can use the same endpoint. The generi
 
 ```toml
 [mcp_servers.piano]
-url = "https://piano.onswitch.ca/mcp?room=XXXX"
+url = "https://musepiano.ca/mcp?room=XXXX"
 ```
 
 These routes follow the MCP standard and should work, but they are **not personally tested** — reports welcome via issues/PRs.
@@ -90,7 +90,7 @@ These routes follow the MCP standard and should work, but they are **not persona
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
 | `piano_load_song` | Load the built-in demo, or a score from a URL (`.mid` / `.mscz` / `.mscx` / `.musicxml` / `.mxl`) |
 
-Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand({...})` in the browser console of the same machine, and URL-hash commands such as `https://piano.onswitch.ca/#solo=tenor&jump=12&tempo=85&view=score`. Both are documented in [SKILL.md](../public/SKILL.md).
+Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand({...})` in the browser console of the same machine, and URL-hash commands such as `https://musepiano.ca/#solo=tenor&jump=12&tempo=85&view=score`. Both are documented in [SKILL.md](../public/SKILL.md).
 
 ### Notes and limits
 

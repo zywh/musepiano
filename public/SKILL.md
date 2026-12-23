@@ -1,17 +1,17 @@
 ---
 name: piano-voice
-description: Control the MusePiano choir practice player (https://piano.onswitch.ca) over MCP, browser JS, or URL hash from one spoken or typed agent command in English (play, pause, part, measure, tempo, staff score, karaoke, profiles, UI language).
+description: Control the MusePiano choir practice player (https://musepiano.ca) over MCP, browser JS, or URL hash from one spoken or typed agent command in English (play, pause, part, measure, tempo, staff score, karaoke, profiles, UI language).
 ---
 
-# Piano Voice Control (`piano.onswitch.ca`)
+# Piano Voice Control (`musepiano.ca`)
 
 Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Claude), asks to control choir rehearsal playback: play, stop, pause, continue, next/previous part, solo a part (SATB / piano), jump to a measure or lyric, adjust tempo, loop bars, toggle the metronome click, switch between Staff Score and Karaoke views, switch UI language (Chinese / English), or apply a rehearsal profile.
 
 ## Facts (reason from these, do not assume more)
 
-- The hosted player lives at `https://piano.onswitch.ca` (old `/piano/` paths on `onswitch.ca` redirect there with 301).
-- A published copy of this skill lives at `https://piano.onswitch.ca/SKILL.md` (source: `public/SKILL.md` in the MusePiano repo).
-- **Streamable HTTP MCP server**: `https://piano.onswitch.ca/mcp?room=XXXX` bridges any MCP-capable agent directly to the live browser tab over a Cloudflare Durable Object WebSocket — the agent does **not** need browser automation or to be on the same laptop!
+- The hosted player lives at `https://musepiano.ca`.
+- A published copy of this skill lives at `https://musepiano.ca/SKILL.md` (source: `public/SKILL.md` in the MusePiano repo).
+- **Streamable HTTP MCP server**: `https://musepiano.ca/mcp?room=XXXX` bridges any MCP-capable agent directly to the live browser tab over a Cloudflare Durable Object WebSocket — the agent does **not** need browser automation or to be on the same laptop!
   - Find or edit the room code in the player header pill (`MCP · XXXX`) or **Setup → MCP Agent**.
   - Pass the room via `?room=XXXX` in the MCP URL, `X-Piano-Room: XXXX` header, or the optional `room` argument on any tool call (defaults to `DEFAULT`).
 - **Bilingual UI (Chinese / English)**:
@@ -39,7 +39,7 @@ Configure your MCP client (Muse, Antigravity, Claude, Codex) with:
   "mcpServers": {
     "piano": {
       "type": "http",
-      "url": "https://piano.onswitch.ca/mcp?room=XXXX"
+      "url": "https://musepiano.ca/mcp?room=XXXX"
     }
   }
 }
@@ -85,7 +85,7 @@ Pure state read: `PlayerAPI.state()`. Demo piece: `await PlayerAPI.loadDemo('en'
 
 Reply with one ready link (executes on load and on hash change):
 
-`https://piano.onswitch.ca/#solo=tenor&jump=12&tempo=85&view=score&lang=en`
+`https://musepiano.ca/#solo=tenor&jump=12&tempo=85&view=score&lang=en`
 
 Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> tempo=<40-160> transpose=<-12..12> click=1|0 preset=all|piano|voices output=auto|midi|audio timbre=<part>:<timbre> view=karaoke|score lang=zh|en profile=<id> room=<XXXX>`.
 
@@ -120,7 +120,7 @@ Combine everything in one utterance into one call ("alto, from bar 12, a bit slo
 ## Reply and edge rules
 
 - Match the user's language and reply with at most one short line from the returned state, e.g. `▶ Tenor · Bar 12 · 85%`. Keep voice responses brief so the room hears music, not narration.
-- If no browser tab is connected to the room, ask the user in one line to open `https://piano.onswitch.ca` and check the room code in **Setup → MCP Agent**.
+- If no browser tab is connected to the room, ask the user in one line to open `https://musepiano.ca` and check the room code in **Setup → MCP Agent**.
 - If `state.loaded` is false, offer to load the demo (`piano_load_song({ demo: true })`) or ask the human to drop a MIDI/MuseScore/MusicXML file on the page.
 - If a part name matches no track, list `state.tracks[].name` in one line and ask which one. Never guess silently.
 - Human controls on the page always stay authoritative; re-read state once if playback does not match your last call.

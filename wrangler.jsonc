@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "piano-onswitch",
+  "name": "musepiano",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["nodejs_compat"],
@@ -25,7 +25,7 @@
   ],
   "routes": [
     {
-      "pattern": "piano.onswitch.ca",
+      "pattern": "musepiano.ca",
       "custom_domain": true
     }
   ],

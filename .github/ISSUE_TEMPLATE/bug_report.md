@@ -17,7 +17,7 @@ A clear description of the bug.
 **What you expected instead**
 
 **Environment**
-- Where: hosted piano.onswitch.ca / self-hosted / local `wrangler dev`
+- Where: hosted musepiano.ca / self-hosted / local `wrangler dev`
 - Browser and version (Web MIDI needs Chrome/Edge):
 - MIDI device, if any:
 - Were you driving it by hand, or through an AI over MCP? Which client?

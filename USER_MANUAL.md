@@ -4,7 +4,7 @@ The short version: **open the website → load a score → press play.**
 
 ## Getting started
 
-1. Open **https://piano.onswitch.ca** in Chrome or Edge (needed for MIDI; other browsers work for built-in audio).
+1. Open **https://musepiano.ca** in Chrome or Edge (needed for MIDI; other browsers work for built-in audio).
 2. Load a score: drag and drop a file onto the page, or use the file picker.
    Supported formats: `.mid`, `.mscz`, `.mscx`, `.musicxml`, `.mxl`.
    No file handy? Load the built-in demo piece, or try one from the `samples/` folder of the GitHub repo.

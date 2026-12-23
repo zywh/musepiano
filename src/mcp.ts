@@ -16,19 +16,19 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INFO = {
-  name: "piano-onswitch",
+  name: "musepiano",
   version: "1.0.0",
 };
 
 const SERVER_INSTRUCTIONS =
-  "Controls the live OnSwitch Choir Practice Piano player at https://piano.onswitch.ca. " +
+  "Controls the live MusePiano choir practice player at https://musepiano.ca. " +
   "Match the 4-character room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
   "Combine voice commands into a single `piano_control` call whenever possible.";
 
 const ROOM_PROP = {
   type: "string",
   description:
-    "Optional room code matching the open piano.onswitch.ca browser tab (shown in the header MCP pill and Setup → MCP Agent). Overrides ?room= and X-Piano-Room.",
+    "Optional room code matching the open musepiano.ca browser tab (shown in the header MCP pill and Setup → MCP Agent). Overrides ?room= and X-Piano-Room.",
 };
 
 const LANG_PROP = {
@@ -135,7 +135,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_get_state",
     description:
-      "Read live player state from the connected piano.onswitch.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric, and nextLyric.",
+      "Read live player state from the connected musepiano.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric, and nextLyric.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
