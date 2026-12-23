@@ -10,18 +10,9 @@ import { openHelp } from './help.js';
 import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
 import { SCORE_ACCEPT } from './formats.js';
-import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName } from './i18n.js';
+import { partColors } from './part-colors.js';
+import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName } from './i18n.js';
 
-const ROLE_COLORS = {
-  soprano: '#f472b6',
-  alto: '#38bdf8',
-  tenor: '#34d399',
-  bass: '#a78bfa',
-  piano: '#94a3b8',
-  other: '#fbbf24',
-};
-const FALLBACK_COLORS = ['#f472b6', '#38bdf8', '#34d399', '#a78bfa', '#94a3b8', '#fbbf24', '#fb7185', '#2dd4bf'];
-const trackColor = (track, idx = 0) => (track && track.role && ROLE_COLORS[track.role]) || FALLBACK_COLORS[idx % FALLBACK_COLORS.length];
 const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
 const isCJK = (s) => /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\u3040-\u30ff]/.test(s || '');
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,7 +55,7 @@ function shortPartLabel(track, lang) {
   if (role === 'tenor') return t('partTenor', lang);
   if (role === 'bass') return t('partBass', lang);
   if (role === 'piano') return t('partPiano', lang);
-  const nm = (track.name || '').trim();
+  const nm = (scorePartName(track, lang) || '').trim();
   if (/soprano|女高/i.test(nm)) return t('partSoprano', lang);
   if (/alto|女低/i.test(nm)) return t('partAlto', lang);
   if (/tenor|男高/i.test(nm)) return t('partTenor', lang);
@@ -448,24 +439,25 @@ function updateKeyboardLegend(tracks, lang) {
   const list = tracks || [];
   bar.hidden = list.length === 0;
   legend.innerHTML = '';
+  const colors = partColors(list);
   list.forEach((tr, i) => {
     const span = document.createElement('span');
     const dot = document.createElement('i');
-    dot.style.background = trackColor(tr, tr.index ?? i);
+    dot.style.background = colors[i];
     span.append(dot, partName(tr, lang));
     legend.appendChild(span);
   });
 }
 
 function getSoundingNoteEntries(activePitches) {
-  const tracks = api.state().tracks || [];
+  const colors = partColors(api.state().tracks);
   if (player && Array.isArray(player.activeNotes) && player.activeNotes.length) {
     const lagMs = player.audio ? player.audio.getLatencySec() * 1000 : 0;
     const nowMs = performance.now() - lagMs;
     const entries = [];
     for (const a of player.activeNotes) {
       if (a.onMs <= nowMs && a.offMs > nowMs) {
-        entries.push({ pitch: a.pitch, trackIdx: a.trackIdx ?? 0, color: trackColor(tracks[a.trackIdx], a.trackIdx ?? 0) });
+        entries.push({ pitch: a.pitch, trackIdx: a.trackIdx ?? 0, color: colors[a.trackIdx ?? 0] });
       }
     }
     if (entries.length) return entries;
@@ -473,7 +465,7 @@ function getSoundingNoteEntries(activePitches) {
   return (activePitches || []).map((item) => {
     const pitch = typeof item === 'number' ? item : item.pitch;
     const trackIdx = typeof item === 'number' ? 0 : (item.trackIndex ?? item.track ?? 0);
-    return { pitch, trackIdx, color: trackColor(tracks[trackIdx], trackIdx) };
+    return { pitch, trackIdx, color: colors[trackIdx] };
   }).filter((e) => e.pitch != null);
 }
 
@@ -577,12 +569,13 @@ function renderKaraokeViz(tracks, activePitches, lang) {
   if (viz.dataset.sig !== sig) {
     viz.dataset.sig = sig;
     viz.innerHTML = '';
+    const colors = partColors(tracks);
     (tracks || []).forEach((tr, i) => {
       const chip = document.createElement('span');
       chip.className = 'viz-chip';
       chip.dataset.trackIndex = String(tr.index ?? i);
       const dot = document.createElement('i');
-      dot.style.background = trackColor(tr, tr.index ?? i);
+      dot.style.background = colors[i];
       chip.append(dot, shortPartLabel(tr, lang));
       viz.appendChild(chip);
     });
@@ -614,6 +607,7 @@ function renderPartPills(tracks, lang) {
       else api.applyCommand({ action: 'status', part: 'all' }, 'ui');
     };
     wrap.appendChild(allBtn);
+    const colors = partColors(tracks);
 
     (tracks || []).forEach((tr, i) => {
       const btn = document.createElement('button');
@@ -624,7 +618,7 @@ function renderPartPills(tracks, lang) {
       btn.title = t('partToggleTitle', lang, { name: partName(tr, lang) });
       const dot = document.createElement('span');
       dot.className = 'p-dot';
-      dot.style.background = trackColor(tr, i);
+      dot.style.background = colors[i];
       btn.append(dot, shortPartLabel(tr, lang));
       btn.onclick = () => {
         const cur = api.state().tracks || [];
@@ -697,6 +691,7 @@ function renderTrackRows(tracks, lang) {
   if (sig !== lastTrackSig) {
     lastTrackSig = sig;
     container.innerHTML = '';
+    const colors = partColors(list);
     list.forEach((tr, i) => {
       const displayName = partName(tr, lang);
       const row = document.createElement('div');
@@ -711,7 +706,7 @@ function renderTrackRows(tracks, lang) {
       idWrap.className = 'track-id';
       const dot = document.createElement('span');
       dot.className = 'track-dot';
-      dot.style.background = trackColor(tr, i);
+      dot.style.background = colors[i];
       const name = document.createElement('span');
       name.className = 'track-name';
       name.textContent = displayName;

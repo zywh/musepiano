@@ -7,6 +7,11 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Switching from Karaoke to the score no longer asks for the files again. The page opens the room's current song, also on a device that was only a remote control.
+- Every part has its own colour. Parts that are not named soprano, alto, tenor, bass or piano used to share one.
+
+### Changed
+
+- The staves carry the part names written in the score, such as Female and Male, instead of a general "Part". Two sung parts without names are labelled Female (the higher one) and Male.
 
 ### Added
 
