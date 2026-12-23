@@ -1,0 +1,47 @@
+/* HERS layer: Humanity first, Experience over result, Reason from first principles, Simplicity is beauty.
+   Loaded last so it overrides app.css and notation.css. */
+
+:root { --muted: #8fa6ca; }
+
+.staff-badge, .kb-bar, .karaoke-viz, .score-title, .score-parts-legend, #empty-room-code { display: none; }
+.score-header { padding: 0; margin-bottom: 10px; background: none; border: 0; }
+
+.pill, .seg-btn, .part-pill, .tempo-val, .pos-badge, .empty-hint, .empty-hint code { font-size: 14px; }
+.empty-hint { line-height: 1.5; }
+.step-btn { width: 40px; height: 40px; font-size: 20px; }
+.tempo-stepper { height: 44px; }
+.part-pill, .seg-btn { height: 40px; }
+.view-toggle { height: 46px; }
+
+@media (max-width: 820px) {
+  .brand, .mcp-pill, .lang-pill, .profile-pill-wrap { display: none; }
+  .topbar { gap: 10px; }
+  .topbar-left { flex: 1 1 0; }
+  .song-heading { min-width: 0; }
+  #song-title { max-width: 100%; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .setup-btn { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 18px; }
+  .setup-btn [data-i18n="setupBtn"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .view-toggle .seg-btn { padding: 0 11px; }
+  .score-toolbar { min-height: 44px; }
+  .score-lyric-bar { flex: 1 1 0; order: 0; }
+  .staff-lyric, .score-root.lang-zh .staff-lyric { font-size: 14px; }
+  .transport-row { row-gap: 10px; }
+  .btn-play { height: 48px; min-width: 104px; font-size: 16px; }
+  .btn-stop { width: 44px; height: 44px; }
+  .transport-left { gap: 8px; }
+  .step-btn { width: 44px; height: 44px; }
+  .tempo-stepper { height: 46px; padding: 0; gap: 0; }
+  .tempo-val { min-width: 42px; }
+  .part-pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 2px 12px; }
+  .part-pills::-webkit-scrollbar { display: none; }
+  .part-pill { flex: none; height: 44px; min-width: 44px; justify-content: center; font-size: 15px; }
+  .drawer-tab, .icon-close { min-height: 44px; }
+}
+
+/* Landscape phones and small tablets: make room for the view toggle in the header.
+   Key/time/tempo also shows in the score and karaoke views; profiles are in Setup. */
+@media (min-width: 821px) and (max-width: 1100px) {
+  .song-meta, .profile-pill-wrap { display: none; }
+}
+
+@media (max-width: 400px) { .pos-badge { display: none; } }

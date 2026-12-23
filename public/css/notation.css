@@ -1,0 +1,372 @@
+/* Live-synced Choir Sheet Music Renderer — Standard Staff Notation (SVG)
+   Compatible with dark midnight-concert CSS custom properties (--bg, --surface, --ink, --gold, --dim, --line) */
+
+.score-root {
+  --score-bg: var(--bg, #091426);
+  --score-surface: var(--surface, #10203b);
+  --score-ink: var(--ink, #f1f5fb);
+  --score-gold: var(--gold, #e2bc63);
+  --score-gold-glow: rgba(226, 188, 99, 0.42);
+  --score-dim: var(--dim, #94aac9);
+  --score-line: var(--line, #233c66);
+  --score-zoom: 1;
+
+  color: var(--score-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: calc(16px * var(--score-zoom));
+  line-height: 1.4;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.score-root.hide-lyrics .staff-lyric {
+  display: none;
+}
+
+.score-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--score-dim);
+  background: var(--score-surface);
+  border: 1px dashed var(--score-line);
+  border-radius: 14px;
+  font-size: 0.95em;
+}
+
+/* ── Score Header Bar ─────────────────────────────────────────────────────── */
+
+.score-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: linear-gradient(180deg, rgba(20, 40, 73, 0.92), rgba(16, 32, 59, 0.92));
+  border: 1px solid var(--score-line);
+  border-radius: 12px;
+}
+
+.score-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.score-title {
+  font-weight: 700;
+  font-size: 1.05em;
+  color: var(--score-ink);
+  letter-spacing: 0.01em;
+}
+
+.score-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(9, 20, 38, 0.65);
+  border: 1px solid var(--score-line);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--score-ink);
+}
+
+.score-badge-key strong {
+  color: var(--score-gold);
+  font-weight: 700;
+}
+
+.score-badge-time,
+.score-badge-tempo {
+  font-weight: 600;
+}
+
+.score-parts-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.score-part-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(9, 20, 38, 0.55);
+  border: 1px solid color-mix(in srgb, var(--part-color, #e2bc63) 45%, transparent);
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--score-ink);
+}
+
+.score-part-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--part-color, #e2bc63);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--part-color, #e2bc63) 65%, transparent);
+}
+
+/* ── System Container ─────────────────────────────────────────────────────── */
+
+.score-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.score-system {
+  background: var(--score-surface);
+  border: 1px solid var(--score-line);
+  border-radius: 12px;
+  padding: 12px 14px 14px;
+  transition: border-color 0.2s ease;
+}
+
+/* ── Staff SVG ───────────────────────────────────────────────────── */
+
+.staff-system {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.staff-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.staff-measure {
+  cursor: pointer;
+}
+
+.staff-measure-bg {
+  fill: transparent;
+  transition: fill 0.15s ease;
+}
+
+.staff-measure:hover .staff-measure-bg {
+  fill: rgba(255, 255, 255, 0.045);
+}
+
+.staff-measure.is-current .staff-measure-bg {
+  fill: rgba(226, 188, 99, 0.12);
+  stroke: rgba(226, 188, 99, 0.45);
+  stroke-width: 1.2;
+}
+
+.staff-bar-num {
+  fill: var(--score-dim);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-measure.is-current .staff-bar-num {
+  fill: var(--score-gold);
+}
+
+.staff-line,
+.staff-barline,
+.staff-barline-final,
+.staff-system-barline,
+.staff-bracket,
+.staff-clef,
+.staff-key-acc,
+.staff-timesig,
+.staff-rest,
+.staff-beam {
+  pointer-events: none;
+}
+
+.staff-line {
+  stroke: rgba(148, 170, 201, 0.44);
+  stroke-width: 1;
+}
+
+.staff-barline {
+  stroke: rgba(148, 170, 201, 0.58);
+  stroke-width: 1.2;
+}
+
+.staff-barline-final {
+  stroke: var(--score-ink);
+  stroke-width: 3.4;
+}
+
+.staff-system-barline {
+  stroke: rgba(148, 170, 201, 0.72);
+  stroke-width: 1.8;
+}
+
+.staff-bracket {
+  stroke: var(--score-gold);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.staff-part-pill {
+  fill: color-mix(in srgb, var(--part-color, #e2bc63) 18%, #091426);
+  stroke: var(--part-color, #e2bc63);
+  stroke-width: 1.2;
+}
+
+.staff-part-label {
+  fill: var(--part-color, #e2bc63);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.staff-part-label.is-zh {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.staff-glyph-fill {
+  fill: var(--score-ink);
+}
+
+.staff-glyph-stroke {
+  stroke: var(--score-ink);
+}
+
+.staff-clef-8 {
+  fill: var(--score-dim);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.staff-key-acc {
+  fill: var(--score-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.staff-timesig {
+  fill: var(--score-ink);
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-rest-fill {
+  fill: var(--score-dim);
+}
+
+.staff-rest-stroke {
+  stroke: var(--score-dim);
+}
+
+.staff-ledger {
+  stroke: rgba(148, 170, 201, 0.65);
+  stroke-width: 1.2;
+}
+
+.staff-note {
+  cursor: pointer;
+}
+
+.staff-notehead {
+  fill: var(--score-ink);
+  stroke: var(--score-ink);
+  stroke-width: 1.2;
+  transition: fill 0.08s ease, stroke 0.08s ease, filter 0.08s ease;
+}
+
+.staff-notehead.is-hollow {
+  fill: var(--score-surface);
+  stroke-width: 2.1;
+}
+
+.staff-stem {
+  stroke: var(--score-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.staff-flag {
+  stroke: var(--score-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.staff-beam {
+  fill: var(--score-ink);
+}
+
+.staff-acc {
+  fill: var(--score-gold);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.staff-aug-dot {
+  fill: var(--score-ink);
+}
+
+.staff-lyric {
+  fill: rgba(241, 245, 251, 0.9);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.score-root.lang-zh .staff-lyric {
+  font-size: 13px;
+}
+
+/* Active sounding note in Staff SVG */
+.staff-note.is-active .staff-notehead {
+  fill: var(--score-gold);
+  stroke: #fff3d1;
+  filter: drop-shadow(0 0 6px var(--score-gold-glow));
+}
+
+.staff-note.is-active .staff-notehead.is-hollow {
+  fill: rgba(226, 188, 99, 0.28);
+  stroke: var(--score-gold);
+  stroke-width: 2.6;
+}
+
+.staff-note.is-active .staff-stem,
+.staff-note.is-active .staff-flag {
+  stroke: var(--score-gold);
+}
+
+.staff-note.is-active .staff-aug-dot,
+.staff-note.is-active .staff-lyric {
+  fill: var(--score-gold);
+  font-weight: 700;
+}
+
+/* ── Responsive Adjustments ───────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .score-header {
+    padding: 10px 12px;
+  }
+  .score-system {
+    padding: 10px 8px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-measure-bg,
+  .staff-notehead {
+    transition: none;
+  }
+}

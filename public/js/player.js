@@ -1,0 +1,1188 @@
+import { parseScoreBuffer, keySignatureLabel, transposeFifths, joinSyllables } from './parser.js';
+import { AudioEngine, TIMBRES, MIXES, defaultTimbreFor, isPianoName } from './audio.js';
+import { createDemoScoreBuffer } from './sample-song.js';
+import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
+
+const PART_KEYS = {
+  soprano: ['soprano', '女高', 's'],
+  alto: ['alto', '女低', '女中', 'a'],
+  tenor: ['tenor', '男高', '男中', 't'],
+  bass: ['bass', '男低', 'b'],
+  piano: ['piano', '钢琴', 'p'],
+};
+const ALL_ALIASES = new Set(['all', '全部', '全声部', '所有']);
+const VOICES_ALIASES = new Set(['voices', '人声', '仅人声', '合唱']);
+const PIANO_ALIASES = new Set(['piano', '钢琴', '仅钢琴']);
+const ROLE_ZH = { soprano: '女高', alto: '女低', tenor: '男高', bass: '男低', piano: '钢琴' };
+const norm = (s) => String(s || '').toLowerCase().replace(/[\s　·_-]/g, '');
+
+function detectInitialLang() {
+  if (typeof location !== 'undefined') {
+    const params = new URLSearchParams(location.search);
+    const h = location.hash.slice(1);
+    if (h) {
+      h.split('&').forEach((kv) => {
+        const eq = kv.indexOf('=');
+        if (eq > 0 && kv.slice(0, eq) === 'lang') params.set('lang', kv.slice(eq + 1));
+      });
+    }
+    const urlLang = (params.get('lang') || '').toLowerCase();
+    if (urlLang === 'zh' || urlLang === 'en') return urlLang;
+  }
+  if (typeof localStorage !== 'undefined') {
+    const saved = localStorage.getItem('piano.lang');
+    if (saved === 'zh' || saved === 'en') return saved;
+  }
+  if (typeof navigator !== 'undefined' && (navigator.language || '').toLowerCase().startsWith('zh')) {
+    return 'zh';
+  }
+  return 'en';
+}
+
+export class ChoirPlayer {
+  constructor() {
+    this.score = null;
+    this.tracks = [];
+    this.flatEvents = [];
+
+    this.playing = false;
+    this.paused = false;
+    this.tempoPct = 100;
+    this.transpose = 0;
+    this.clickOn = false;
+    this.fromMeasure = 1;
+    this.pausedTick = null;
+
+    this.loopEnabled = false;
+    this.loopStart = 1;
+    this.loopEnd = 4;
+
+    this.view = 'score';
+    this.notation = 'staff';
+    this.lang = detectInitialLang();
+    this.keyboardVisible = true;
+    this.activeProfileId = getActiveProfileId();
+    this.currentMix = '';
+    this.statusText = 'Load a MIDI / MuseScore / MusicXML file or try the Demo Choir Piece';
+
+    this.startCtx = 0;
+    this.startTickPos = 0;
+    this.nextIdx = 0;
+    this.lastBeatTick = -Infinity;
+    this.lastMeasure = 0;
+    this.schedTimer = null;
+    this.tickRaf = 0;
+    this.activeNotes = [];
+
+    this.audio = new AudioEngine({
+      onNote: (ev) => this.handleAudioNote(ev),
+      onStatus: (msg) => this.setStatus(msg),
+      onTrackLoadState: (idx, st) => {
+        if (this.tracks[idx]) {
+          this.tracks[idx].loadState = st;
+          this.publishState();
+        }
+      },
+    });
+
+    this.restoreUiPrefs();
+    this.readyPromise = Promise.resolve();
+  }
+
+  restoreUiPrefs() {
+    if (typeof localStorage === 'undefined') return;
+    const v = localStorage.getItem('piano.view');
+    if (v === 'karaoke' || v === 'score') this.view = v;
+  }
+
+  handleAudioNote(ev) {
+    if (ev.type === 'allOff') {
+      this.activeNotes = [];
+      return;
+    }
+    if (ev.ch === 9) return;
+    if (ev.type === 'on') {
+      if (ev.trackIdx != null && this.tracks[ev.trackIdx]) {
+        this.tracks[ev.trackIdx].lastOn = performance.now();
+      }
+      if (this.activeNotes.length > 400) {
+        const now = performance.now();
+        this.activeNotes = this.activeNotes.filter((n) => n.offMs > now);
+      }
+      this.activeNotes.push({
+        id: ev.noteId,
+        pitch: ev.pitch,
+        trackIdx: ev.trackIdx,
+        onMs: ev.whenMs,
+        offMs: Infinity,
+      });
+    } else if (ev.type === 'off') {
+      for (let i = this.activeNotes.length - 1; i >= 0; i--) {
+        const a = this.activeNotes[i];
+        if (a.pitch === ev.pitch && a.trackIdx === ev.trackIdx && a.offMs === Infinity) {
+          a.offMs = Math.max(ev.whenMs, a.onMs + 80);
+          break;
+        }
+      }
+    }
+  }
+
+  setStatus(text) {
+    this.statusText = text;
+    this.publishState();
+  }
+
+  // ===== Score loading =====
+  async load(arrayBuffer, filename = '') {
+    this.stop(true);
+    const score = await parseScoreBuffer(arrayBuffer, filename);
+    this.score = score;
+    this.transpose = 0;
+    this.tracks = score.tracks.map((t) => ({
+      ...t,
+      mute: false,
+      vol: 0.8,
+      timbre: defaultTimbreFor(t.name),
+      layer: '',
+      loadState: '',
+      lastOn: 0,
+    }));
+    this.flatEvents = [];
+    this.tracks.forEach((tr, ti) => {
+      tr.notes.forEach((n) => {
+        this.flatEvents.push({
+          id: n.id,
+          tick: n.startTick,
+          d: n.durationTicks,
+          pitch: n.pitch,
+          vel: n.velocity,
+          ch: tr.channel,
+          track: ti,
+        });
+      });
+    });
+    this.flatEvents.sort((a, b) => a.tick - b.tick);
+
+    this.fromMeasure = 1;
+    this.pausedTick = null;
+    this.paused = false;
+    this.loopEnabled = false;
+    this.loopStart = 1;
+    this.loopEnd = Math.min(4, score.measures.length);
+    this.currentMix = '';
+    this.lastMeasure = 1;
+
+    this.audio.configureTracks(this.tracks);
+    if (this.audio.outputMode === 'audio') {
+      this.audio.preloadAll(this.tracks).catch(() => {});
+    }
+
+    this.statusText = `Loaded: ${score.title} — ${this.tracks.length} parts, ${score.measures.length} measures`;
+    this.dispatch('piano:loaded');
+    this.emitTick();
+    return this.state();
+  }
+
+  async loadUrl(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`fetch ${r.status}: ${url}`);
+    const buf = await r.arrayBuffer();
+    const name = decodeURIComponent(url.split('/').pop().split('?')[0] || url);
+    return this.load(buf, name);
+  }
+
+  async loadFile(file) {
+    return this.load(await file.arrayBuffer(), file.name);
+  }
+
+  async loadDemo(variant) {
+    const v = variant != null ? variant : this.lang;
+    const { buffer, name } = createDemoScoreBuffer(v);
+    return this.load(buffer, name);
+  }
+
+  getScore() {
+    return this.score;
+  }
+
+  // ===== Measure / Tempo math =====
+  measureStartTick(m) {
+    if (!this.score || !this.score.measures.length) return 0;
+    const idx = Math.max(0, Math.min(this.score.measures.length - 1, (parseInt(m, 10) || 1) - 1));
+    return this.score.measures[idx].startTick;
+  }
+
+  measureEndTick(m) {
+    if (!this.score || !this.score.measures.length) return 0;
+    const idx = Math.max(0, Math.min(this.score.measures.length - 1, (parseInt(m, 10) || 1) - 1));
+    return this.score.measures[idx].endTick;
+  }
+
+  measureAtTick(tick) {
+    if (!this.score || !this.score.measures.length) return null;
+    const ms = this.score.measures;
+    let lo = 0, hi = ms.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (ms[mid].startTick <= tick) lo = mid;
+      else hi = mid - 1;
+    }
+    return ms[lo];
+  }
+
+  usPerBeatAt(tick) {
+    if (!this.score || !this.score.tempos.length) return 500000;
+    let cur = this.score.tempos[0];
+    for (let i = 1; i < this.score.tempos.length; i++) {
+      if (this.score.tempos[i].tick <= tick) cur = this.score.tempos[i];
+      else break;
+    }
+    return cur.usPerBeat || 500000;
+  }
+
+  tps(tick = this.startTickPos) {
+    if (!this.score) return 960;
+    const spb = (this.usPerBeatAt(tick) / 1e6) / (this.tempoPct / 100);
+    return this.score.tpb / spb;
+  }
+
+  currentTickPos() {
+    if (!this.score) return 0;
+    if (this.playing) {
+      const elapsed = Math.max(0, performance.now() / 1000 - this.startCtx);
+      const raw = this.startTickPos + elapsed * this.tps(this.startTickPos);
+      return Math.max(0, Math.min(this.score.totalTicks, raw));
+    }
+    if (this.paused && this.pausedTick != null) return this.pausedTick;
+    return this.measureStartTick(this.fromMeasure);
+  }
+
+  currentMeasure() {
+    if (!this.score) return 0;
+    const m = this.measureAtTick(this.currentTickPos());
+    return m ? m.number : 1;
+  }
+
+  currentBeat(tick) {
+    const m = this.measureAtTick(tick);
+    if (!m || !this.score) return 1;
+    const beatTicks = (this.score.tpb * 4) / (m.den || 4);
+    return Math.round((1 + Math.max(0, tick - m.startTick) / beatTicks) * 100) / 100;
+  }
+
+  currentLyrics(tick) {
+    if (!this.score || !this.score.lyricLines.length) return { current: null, next: null };
+    const lines = this.score.lyricLines;
+    const tol = this.score.tpb * 0.25;
+    let idx = lines.findIndex((l) => l.endTick > tick - tol);
+    if (idx < 0) idx = lines.length - 1;
+    return { current: lines[idx] || null, next: lines[idx + 1] || null };
+  }
+
+  getMeasures(start, end) {
+    if (!this.score) return { title: '', totalMeasures: 0, start: 0, end: 0, measures: [] };
+    const total = this.score.measures.length;
+    const s = Math.max(1, parseInt(start, 10) || 1);
+    const e = Math.min(total, parseInt(end, 10) || total);
+    const vocalTrack =
+      this.tracks.find((t) => t.role === 'soprano' && t.lyrics.length) ||
+      this.tracks.find((t) => t.role !== 'piano' && t.lyrics.length) ||
+      this.tracks.find((t) => t.lyrics.length);
+
+    const byBar = new Map();
+    if (vocalTrack) {
+      for (const l of vocalTrack.lyrics) {
+        if ((l.verse || 0) !== 0) continue;
+        if (!byBar.has(l.measure)) byBar.set(l.measure, []);
+        byBar.get(l.measure).push(l);
+      }
+    }
+
+    const list = [];
+    for (let i = s - 1; i < e; i++) {
+      const m = this.score.measures[i];
+      const ks = keySignatureLabel(m.fifths, m.mode);
+      const syls = byBar.get(m.number) || [];
+      const lyrics = joinSyllables(syls);
+      list.push({
+        number: m.number,
+        timeSig: `${m.num}/${m.den}`,
+        key: ks.name,
+        keyName: ks.name,
+        bpm: m.bpm,
+        lyrics,
+      });
+    }
+    return { title: this.score.title, totalMeasures: total, start: s, end: e, measures: list };
+  }
+
+  // ===== Transport & Scheduler =====
+  async play() {
+    await this.audio.ensureOutput(this.tracks);
+    if (this.audio.outputMode === 'midi' && !this.audio.midiOut && typeof navigator !== 'undefined' && navigator.requestMIDIAccess) {
+      this.setStatus('No MIDI device selected — pick one in Setup or switch to Built-in Audio');
+      return this.state();
+    }
+    if (!this.score) {
+      this.setStatus('Load a MIDI / MuseScore / MusicXML file or Demo first');
+      return this.state();
+    }
+
+    const resumeTick = this.paused && this.pausedTick != null ? this.pausedTick : this.measureStartTick(this.fromMeasure);
+    this.stop(true);
+
+    this.startTickPos = resumeTick;
+    this.paused = false;
+    this.pausedTick = null;
+    this.nextIdx = 0;
+    while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < this.startTickPos) {
+      this.nextIdx++;
+    }
+    this.startCtx = performance.now() / 1000 + 0.12;
+    this.playing = true;
+    this.lastBeatTick = -Infinity;
+    this.lastMeasure = this.currentMeasure();
+
+    this.schedTimer = setInterval(() => this.schedule(), 25);
+    this.schedule();
+    this.startTickLoop();
+
+    this.statusText = this.audio.usingSynth() ? 'Playing (built-in audio)' : `Playing (MIDI: ${this.audio.midiOut?.name || 'device'})`;
+    this.dispatch('piano:playing');
+    return this.state();
+  }
+
+  emitScoreNote(ev, tr, onMs, durSec) {
+    const vel = this.audio.usingSynth()
+      ? Math.max(1, Math.min(127, Math.round(ev.vel)))
+      : Math.max(1, Math.min(127, Math.round(ev.vel * tr.vol)));
+    const offMs = onMs + Math.max(0.05, durSec) * 1000;
+    this.audio.emit([0x90 | ev.ch, ev.pitch, vel], onMs, ev.track, tr.timbre, tr.layer, { noteId: ev.id });
+    this.audio.emit([0x80 | ev.ch, ev.pitch, 0], offMs, ev.track, tr.timbre, tr.layer, { noteId: ev.id });
+  }
+
+  schedule() {
+    if (!this.playing || !this.score) return;
+    const now = performance.now() / 1000;
+    const ahead = now + 0.15;
+    const rate = this.tps(this.startTickPos);
+
+    while (this.nextIdx < this.flatEvents.length) {
+      const ev = this.flatEvents[this.nextIdx];
+      const when = this.startCtx + (ev.tick - this.startTickPos) / rate;
+      if (when > ahead) break;
+      const tr = this.tracks[ev.track];
+      if (tr && !tr.mute) this.emitScoreNote(ev, tr, when * 1000, ev.d / rate);
+      this.nextIdx++;
+    }
+
+    if (this.clickOn) {
+      const curM = this.measureAtTick(Math.max(0, this.startTickPos + (now - this.startCtx) * rate));
+      const beatStep = Math.max(1, Math.round((this.score.tpb * 4) / (curM?.den || 4)));
+      if (this.lastBeatTick < this.startTickPos - beatStep) {
+        this.lastBeatTick = Math.floor(this.startTickPos / beatStep) * beatStep - beatStep;
+      }
+      for (let bt = this.lastBeatTick + beatStep; ; bt += beatStep) {
+        const when = this.startCtx + (bt - this.startTickPos) / rate;
+        if (when > ahead) break;
+        if (when >= now - 0.05) {
+          const m = this.measureAtTick(bt);
+          const down = m && Math.abs(bt - m.startTick) < 2;
+          const nn = down ? 76 : 77;
+          this.audio.emit([0x99, nn, down ? 110 : 75], when * 1000, null, 'click');
+          this.audio.emit([0x89, nn, 0], when * 1000 + 60, null, 'click');
+        }
+        this.lastBeatTick = bt;
+      }
+    }
+
+    const pos = this.startTickPos + (now - this.startCtx) * rate;
+    if (this.loopEnabled) {
+      const a = Math.max(1, Math.min(this.loopStart, this.loopEnd));
+      const b = Math.min(this.score.measures.length, Math.max(this.loopStart, this.loopEnd));
+      const loopStartTick = this.measureStartTick(a);
+      const loopEndTick = this.measureEndTick(b);
+      if (loopEndTick > loopStartTick && pos >= loopEndTick) {
+        this.startCtx += (loopEndTick - loopStartTick) / rate;
+        this.startTickPos = loopStartTick;
+        this.nextIdx = 0;
+        while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < this.startTickPos) {
+          this.nextIdx++;
+        }
+        this.lastBeatTick = -Infinity;
+      }
+    } else if (this.nextIdx >= this.flatEvents.length && pos >= this.score.totalTicks + rate * 0.25) {
+      this.stop(false, 'Playback finished');
+    }
+  }
+
+  startTickLoop() {
+    this.stopTickLoop();
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 50);
+    const step = () => {
+      if (!this.playing) return;
+      this.emitTick();
+      const m = this.currentMeasure();
+      if (m !== this.lastMeasure) {
+        this.lastMeasure = m;
+        this.publishState();
+      }
+      this.tickRaf = raf(step);
+    };
+    this.tickRaf = raf(step);
+  }
+
+  stopTickLoop() {
+    if (!this.tickRaf) return;
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.tickRaf);
+    else clearTimeout(this.tickRaf);
+    this.tickRaf = 0;
+  }
+
+  emitTick() {
+    if (typeof window === 'undefined') return;
+    const lagSec = this.audio.getLatencySec();
+    const rawTick = this.currentTickPos();
+    const minTick = this.playing ? Math.round(this.startTickPos) : 0;
+    const tick = Math.max(minTick, Math.round(rawTick - (this.playing ? lagSec * this.tps(rawTick) : 0)));
+    const measure = this.score ? this.currentMeasure() : 0;
+    const beat = this.score ? this.currentBeat(tick) : 1;
+    const progress = this.score && this.score.totalTicks > 0 ? Math.max(0, Math.min(1, tick / this.score.totalTicks)) : 0;
+
+    const nowMs = performance.now() - lagSec * 1000;
+    this.activeNotes = this.activeNotes.filter((n) => n.offMs > nowMs);
+    const activeNoteIds = [];
+    const activePitches = [];
+    const pitchSeen = new Set();
+    for (const a of this.activeNotes) {
+      if (a.onMs > nowMs) continue;
+      if (a.id) activeNoteIds.push(a.id);
+      if (!pitchSeen.has(a.pitch)) {
+        pitchSeen.add(a.pitch);
+        activePitches.push(a.pitch);
+      }
+    }
+    window.dispatchEvent(
+      new CustomEvent('piano:tick', {
+        detail: { tick, measure, beat, progress, activeNoteIds, activePitches, playing: this.playing },
+      })
+    );
+  }
+
+  pause() {
+    if (!this.score) return this.state();
+    const tick = this.currentTickPos();
+    const m = this.currentMeasure();
+    this.stop(true);
+    this.paused = true;
+    this.pausedTick = tick;
+    this.fromMeasure = m;
+    this.setStatus(`Paused at measure ${m}`);
+    this.dispatch('piano:stopped');
+    return this.state();
+  }
+
+  stop(silent = false, reason = 'Stopped') {
+    const was = this.playing;
+    if (this.schedTimer) clearInterval(this.schedTimer);
+    this.schedTimer = null;
+    this.stopTickLoop();
+    this.playing = false;
+    this.lastBeatTick = -Infinity;
+    this.activeNotes = [];
+    if (!silent) {
+      this.paused = false;
+      this.pausedTick = null;
+    }
+    this.audio.allNotesOff();
+    this.emitTick();
+    if (!silent) this.setStatus(reason);
+    else this.publishState();
+    if (was && !silent) this.dispatch('piano:stopped');
+    return this.state();
+  }
+
+  // ===== Track & Mixer controls =====
+  findTrack(q) {
+    const s = String(q ?? '');
+    const nq = norm(s);
+    const num = parseInt(s, 10);
+    for (let i = 0; i < this.tracks.length; i++) if (norm(this.tracks[i].name) === nq) return i;
+    for (let i = 0; i < this.tracks.length; i++) if (this.tracks[i].role === nq) return i;
+    for (const role in PART_KEYS) {
+      if (PART_KEYS[role].some((a) => norm(a) === nq)) {
+        const idx = this.tracks.findIndex((t) => t.role === role || PART_KEYS[role].some((a) => norm(t.name).includes(norm(a))));
+        if (idx >= 0) return idx;
+      }
+    }
+    for (let i = 0; i < this.tracks.length; i++) if (nq && norm(this.tracks[i].name).includes(nq)) return i;
+    return !Number.isNaN(num) && String(num) === s.trim() && num >= 1 && num <= this.tracks.length ? num - 1 : -1;
+  }
+
+  solo(q) {
+    const i = this.findTrack(q);
+    if (i < 0) { this.setStatus(`Part not found: ${q}`); return false; }
+    this.tracks.forEach((tr, j) => { tr.mute = j !== i; });
+    this.setStatus(`Solo: ${this.tracks[i].name}`);
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  all() {
+    this.tracks.forEach((tr) => { tr.mute = false; });
+    this.setStatus('All parts on');
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  toggleMute(i) {
+    const idx = typeof i === 'number' ? i : this.findTrack(i);
+    const tr = this.tracks[idx];
+    if (!tr) return false;
+    tr.mute = !tr.mute;
+    this.setStatus(`${tr.name} ${tr.mute ? 'muted' : 'unmuted'}`);
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  setMute(q, on) {
+    const i = typeof q === 'number' ? q : this.findTrack(q);
+    if (i < 0 || !this.tracks[i]) return false;
+    this.tracks[i].mute = !!on;
+    this.setStatus(`${this.tracks[i].name} ${this.tracks[i].mute ? 'muted' : 'unmuted'}`);
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  setVolume(q, val) {
+    const i = typeof q === 'number' ? q : this.findTrack(q);
+    if (i < 0 || !this.tracks[i]) return false;
+    let v = Number(val);
+    if (Number.isNaN(v)) return false;
+    if (v > 1) v /= 100;
+    v = Math.max(0, Math.min(1, v));
+    this.tracks[i].vol = v;
+    this.audio.setTrackVolume(i, v);
+    this.publishState();
+    return true;
+  }
+
+  setTimbre(q, timbre) {
+    if (!TIMBRES[timbre]) return false;
+    const i = typeof q === 'number' ? q : this.findTrack(q);
+    if (i < 0 || !this.tracks[i]) return false;
+    const tr = this.tracks[i];
+    if (tr.timbre && tr.timbre !== timbre) this.audio.stopTimbre(i, tr.timbre);
+    tr.timbre = timbre;
+    this.currentMix = '';
+    this.publishState();
+    if (this.audio.outputMode === 'audio' || this.audio.usingSynth()) {
+      this.audio.preloadTrack(i, tr.timbre, tr.layer, tr.name, tr.vol).catch(() => {});
+    }
+    return true;
+  }
+
+  setLayer(q, timbre) {
+    const t = !timbre || timbre === 'none' ? '' : timbre;
+    if (t && !TIMBRES[t]) return false;
+    const i = typeof q === 'number' ? q : this.findTrack(q);
+    if (i < 0 || !this.tracks[i]) return false;
+    const tr = this.tracks[i];
+    if (tr.layer && tr.layer !== t && tr.layer !== tr.timbre) this.audio.stopTimbre(i, tr.layer);
+    tr.layer = t;
+    this.publishState();
+    if (t && (this.audio.outputMode === 'audio' || this.audio.usingSynth())) {
+      this.audio.preloadTrack(i, tr.timbre, tr.layer, tr.name, tr.vol).catch(() => {});
+    }
+    return true;
+  }
+
+  setMix(id) {
+    const m = MIXES[id];
+    if (!m || !this.tracks.length) return false;
+    const avg = (t) => t.notes.reduce((a, x) => a + x.pitch, 0) / Math.max(1, t.notes.length);
+    const v = this.tracks.map((_, i) => i).filter((i) => !isPianoName(this.tracks[i].name)).sort((a, b) => avg(this.tracks[b]) - avg(this.tracks[a]));
+    this.tracks.forEach((_, i) => {
+      const k = v.indexOf(i);
+      this.setLayer(i, (k < 0 ? m.pianoLayer : m.voiceLayer) || '');
+      this.setTimbre(i, k < 0 ? m.piano : m.voices[Math.min(m.voices.length - 1, Math.floor((k * m.voices.length) / Math.max(1, v.length)))]);
+    });
+    this.currentMix = id;
+    this.setStatus(`Instrument mix: ${m.label}`);
+    return true;
+  }
+
+  preset(name) {
+    if (!this.tracks.length) return false;
+    const k = String(name || '').trim().toLowerCase();
+    if (ALL_ALIASES.has(k)) return this.all();
+    const wantPiano = PIANO_ALIASES.has(k);
+    this.tracks.forEach((tr) => {
+      const isP = tr.role === 'piano' || isPianoName(tr.name);
+      tr.mute = wantPiano ? !isP : isP;
+    });
+    this.setStatus(wantPiano ? 'Piano only' : 'Voices only');
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  karaokeLevels() {
+    if (!this.tracks.length) return false;
+    this.tracks.forEach((t, i) => {
+      t.mute = false;
+      this.setVolume(i, t.role === 'piano' || isPianoName(t.name) ? 85 : 25);
+    });
+    this.setStatus('Karaoke levels: quiet voice guide');
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  nextPart(step = 1) {
+    if (!this.tracks.length) return false;
+    const cur = this.tracks.findIndex((t, i) => !t.mute && this.tracks.every((o, j) => j === i || o.mute));
+    const next = ((cur < 0 ? (step > 0 ? -1 : 0) : cur) + step + this.tracks.length) % this.tracks.length;
+    this.tracks.forEach((tr, j) => { tr.mute = j !== next; });
+    this.setStatus(`Solo: ${this.tracks[next].name}`);
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  // ===== Transport / Settings setters =====
+  setTempo(pct) {
+    const oldRate = this.score ? this.tps(this.startTickPos) : 0;
+    this.tempoPct = Math.max(40, Math.min(160, Math.round(Number(pct) || 100)));
+    if (this.playing && this.score) {
+      const now = performance.now() / 1000;
+      this.startTickPos = this.startTickPos + Math.max(0, now - this.startCtx) * oldRate;
+      this.startCtx = now + 0.04;
+    }
+    this.dispatch('piano:statechange');
+    return this.tempoPct;
+  }
+
+  // Moves the whole score by semitones from its original key: notes, key signatures and sound.
+  setTranspose(semitones) {
+    const next = Math.max(-12, Math.min(12, Math.round(Number(semitones) || 0)));
+    if (!this.score || next === this.transpose) return this.transpose;
+    this.transpose = next;
+
+    const byId = new Map();
+    this.score.tracks.forEach((tr) => {
+      const isDrums = this.score.format === 'midi' && tr.channel === 9;
+      tr.notes.forEach((n) => {
+        if (n.basePitch == null) n.basePitch = n.pitch;
+        n.pitch = isDrums ? n.basePitch : Math.max(0, Math.min(127, n.basePitch + next));
+        byId.set(n.id, n.pitch);
+      });
+    });
+    this.flatEvents.forEach((ev) => { ev.pitch = byId.get(ev.id); });
+    [...this.score.measures, ...this.score.keySignatures].forEach((k) => {
+      if (k.baseFifths == null) k.baseFifths = k.fifths;
+      k.fifths = transposeFifths(k.baseFifths, next);
+    });
+
+    if (this.playing) this.resoundFromHere();
+    this.dispatch('piano:transposed');
+    this.dispatch('piano:statechange');
+    return this.transpose;
+  }
+
+  // Silence what is sounding and pick up from the same spot, so held notes change pitch at once.
+  resoundFromHere() {
+    const rate = this.tps(this.startTickPos);
+    const now = performance.now() / 1000;
+    const pos = this.startTickPos + Math.max(0, now - this.startCtx) * rate;
+    this.audio.allNotesOff();
+    this.startTickPos = pos;
+    this.startCtx = Math.max(now, this.startCtx);
+    this.nextIdx = 0;
+    while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < pos) {
+      const ev = this.flatEvents[this.nextIdx++];
+      const left = (ev.tick + ev.d - pos) / rate;
+      const tr = this.tracks[ev.track];
+      if (left > 0.08 && tr && !tr.mute) this.emitScoreNote(ev, tr, this.startCtx * 1000, left);
+    }
+    this.schedule();
+  }
+
+  setClick(on) {
+    this.clickOn = !!on;
+    this.dispatch('piano:statechange');
+    return this.clickOn;
+  }
+
+  setFrom(m) {
+    const max = this.score ? this.score.measures.length : 999;
+    this.fromMeasure = Math.max(1, Math.min(max, parseInt(m, 10) || 1));
+    this.pausedTick = null;
+    this.paused = false;
+    this.emitTick();
+    this.dispatch('piano:statechange');
+    return this.fromMeasure;
+  }
+
+  jump(m) {
+    this.setFrom(m);
+    if (this.playing) {
+      this.stop(true);
+      this.play();
+    } else {
+      this.setStatus(`Measure ${this.fromMeasure}`);
+    }
+    return this.fromMeasure;
+  }
+
+  seekProgress(fraction) {
+    if (!this.score) return 0;
+    const f = Math.max(0, Math.min(1, Number(fraction) || 0));
+    const m = this.measureAtTick(Math.round(f * this.score.totalTicks));
+    return this.jump(m ? m.number : 1);
+  }
+
+  setLoop(a, b, enabled = true) {
+    const max = this.score ? this.score.measures.length : 999;
+    if (a != null) this.loopStart = Math.max(1, Math.min(max, parseInt(a, 10) || 1));
+    if (b != null) this.loopEnd = Math.max(1, Math.min(max, parseInt(b, 10) || this.loopStart));
+    if (enabled != null) this.loopEnabled = !!enabled;
+    this.dispatch('piano:statechange');
+  }
+
+  clearLoop() {
+    this.loopEnabled = false;
+    this.dispatch('piano:statechange');
+  }
+
+  setOutputMode(mode) {
+    const was = this.playing;
+    if (was) this.stop(true);
+    this.audio.setOutputMode(mode);
+    if (this.audio.outputMode === 'audio') this.audio.preloadAll(this.tracks).catch(() => {});
+    this.dispatch('piano:statechange');
+    return this.audio.outputMode;
+  }
+
+  setMasterVolume(v) {
+    const ok = this.audio.setMasterVolume(v);
+    if (ok) this.dispatch('piano:statechange');
+    return ok;
+  }
+
+  setView(view) {
+    if (view !== 'karaoke' && view !== 'score') return false;
+    this.view = view;
+    if (typeof localStorage !== 'undefined') localStorage.setItem('piano.view', view);
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  setNotation() {
+    this.notation = 'staff';
+    return true;
+  }
+
+  setLang(lang) {
+    const l = String(lang || '').toLowerCase().startsWith('zh') ? 'zh' : String(lang || '').toLowerCase().startsWith('en') ? 'en' : '';
+    if (!l) return false;
+    this.lang = l;
+    if (typeof localStorage !== 'undefined') localStorage.setItem('piano.lang', l);
+    this.dispatch('piano:statechange');
+    return true;
+  }
+
+  setKeyboard() {
+    this.keyboardVisible = true;
+    return true;
+  }
+
+  applyProfile(id) {
+    const p = getProfile(id);
+    if (!p) return null;
+    this.activeProfileId = setActiveProfileId(p.id);
+    this.view = p.view;
+    this.notation = 'staff';
+    this.clickOn = !!p.click;
+    this.keyboardVisible = true;
+    this.audio.setOutputMode(p.output);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('piano.view', this.view);
+    }
+    if (p.output === 'audio') this.audio.preloadAll(this.tracks).catch(() => {});
+    this.setStatus(`Profile: ${p.name}`);
+    this.dispatch('piano:statechange');
+    return p;
+  }
+
+  saveCurrentProfile(name) {
+    const saved = saveProfile({
+      name,
+      view: this.view,
+      notation: 'staff',
+      output: this.audio.outputMode,
+      click: this.clickOn,
+      keyboard: true,
+    });
+    this.activeProfileId = setActiveProfileId(saved.id);
+    this.dispatch('piano:statechange');
+    return saved;
+  }
+
+  // ===== Unified Command API (Voice / MCP / Hash) =====
+  async applyCommand(cmd = {}, source = 'api') {
+    const parts = [];
+    if (cmd.lang) {
+      if (this.setLang(cmd.lang)) parts.push(this.lang === 'zh' ? '中文' : 'English');
+    }
+    const zh = this.lang === 'zh';
+    if (cmd.loadDemo) {
+      const variant = typeof cmd.loadDemo === 'string' ? cmd.loadDemo : (cmd.lang || this.lang);
+      await this.loadDemo(variant);
+      parts.push(zh ? '示例曲' : 'Demo');
+    }
+    const url = cmd.fileUrl || cmd.url || cmd.file;
+    if (url) {
+      await this.loadUrl(String(url));
+      parts.push(this.score?.title || (zh ? '已加载' : 'Loaded'));
+    }
+    if (cmd.profile) {
+      const p = this.applyProfile(String(cmd.profile));
+      if (p) parts.push(zh && p.nameZh ? p.nameZh : p.name);
+    }
+    if (cmd.view) {
+      this.setView(String(cmd.view));
+      parts.push(this.view === 'karaoke' ? (zh ? '卡拉OK' : 'Karaoke') : (zh ? '乐谱' : 'Score'));
+    }
+    if (cmd.tempoPct != null) {
+      this.setTempo(Number(cmd.tempoPct));
+      parts.push(`${this.tempoPct}%`);
+    }
+    if (cmd.transpose != null) {
+      this.setTranspose(Number(cmd.transpose));
+      const n = this.transpose;
+      parts.push(`${zh ? '变调' : 'Key'} ${n > 0 ? '+' : ''}${n}`);
+    }
+    if (cmd.click != null) this.setClick(!!cmd.click);
+    if (cmd.output != null) this.setOutputMode(String(cmd.output));
+    if (cmd.masterVol != null) this.setMasterVolume(Number(cmd.masterVol));
+    if (cmd.timbre != null) {
+      const t = String(cmd.timbre);
+      const ci = t.indexOf(':');
+      if (ci > 0) this.setTimbre(t.slice(0, ci), t.slice(ci + 1));
+      else this.tracks.forEach((tr, i) => { if (tr.role !== 'piano' && !isPianoName(tr.name)) this.setTimbre(i, t); });
+    }
+    if (cmd.mix != null) this.setMix(String(cmd.mix));
+    if (cmd.layer != null) {
+      const [p, l] = String(cmd.layer).split(':');
+      if (p && l != null) this.setLayer(p, l);
+    }
+    if (cmd.karaoke != null) {
+      this.setView(cmd.karaoke ? 'karaoke' : 'score');
+      if (cmd.karaoke) this.karaokeLevels();
+    }
+    if (cmd.clearLoop) this.clearLoop();
+    else if (cmd.loopStart != null || cmd.loopEnd != null) {
+      this.setLoop(cmd.loopStart ?? this.loopStart, cmd.loopEnd ?? this.loopEnd, true);
+      parts.push(zh ? `循环 ${this.loopStart}-${this.loopEnd}` : `Loop ${this.loopStart}-${this.loopEnd}`);
+    }
+    if (cmd.vol != null) {
+      const [p, v] = String(cmd.vol).split(':');
+      if (p && v != null) this.setVolume(p, Number(v));
+    }
+    if (cmd.part != null && cmd.part !== '') {
+      const rawP = String(cmd.part).trim();
+      const p = rawP.toLowerCase();
+      if (ALL_ALIASES.has(p)) { this.all(); parts.push(zh ? '全部' : 'All'); }
+      else if (VOICES_ALIASES.has(p)) { this.preset('voices'); parts.push(zh ? '人声' : 'voices'); }
+      else if (PIANO_ALIASES.has(p)) { this.preset('piano'); parts.push(zh ? '钢琴' : 'piano'); }
+      else if (this.solo(rawP)) {
+        const idx = this.findTrack(rawP);
+        const tr = idx >= 0 ? this.tracks[idx] : null;
+        parts.push(tr ? (zh && ROLE_ZH[tr.role] ? ROLE_ZH[tr.role] : tr.name) : rawP);
+      }
+    }
+
+    const a = cmd.action || 'status';
+    if (a === 'next') { this.nextPart(1); parts.push(zh ? '下一声部' : 'Next'); }
+    else if (a === 'prev') { this.nextPart(-1); parts.push(zh ? '上一声部' : 'Prev'); }
+
+    if (cmd.measure != null) {
+      this.setFrom(Number(cmd.measure));
+      parts.push(zh ? `第${this.fromMeasure}小节` : `Bar ${this.fromMeasure}`);
+    }
+
+    if (a === 'stop') { this.stop(); parts.unshift('■'); }
+    else if (a === 'pause') { this.pause(); parts.unshift('⏸'); }
+    else if (a === 'play') {
+      if (this.playing) this.stop(true);
+      await this.play();
+      parts.unshift('▶');
+    } else if (a === 'next' || a === 'prev') {
+      if (cmd.measure != null) { if (this.playing) this.stop(true); await this.play(); }
+      else if (!this.playing) await this.play();
+    } else if (cmd.measure != null && this.playing) {
+      this.stop(true);
+      await this.play();
+    }
+
+    const summary = parts.join(' · ') || (zh ? '已更新' : 'Updated');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('piano:command', { detail: { cmd, summary, source } }));
+    }
+    this.dispatch('piano:statechange');
+    return this.state();
+  }
+
+  async handleHash() {
+    if (typeof location === 'undefined') return;
+    const params = new URLSearchParams(location.search);
+    const h = location.hash.slice(1);
+    if (h) {
+      h.split('&').forEach((kv) => {
+        if (!kv) return;
+        const eq = kv.indexOf('=');
+        params.set(eq < 0 ? kv : kv.slice(0, eq), eq < 0 ? '' : kv.slice(eq + 1));
+      });
+    }
+    const keys = [...params.keys()].filter((k) => k !== 'room');
+    if (!keys.length) return;
+    const get = (k) => {
+      try { return decodeURIComponent(params.get(k) || ''); } catch { return params.get(k) || ''; }
+    };
+
+    const cmd = {};
+    if (params.has('lang')) cmd.lang = get('lang');
+    if (params.get('demo') === '1' || params.has('demo')) cmd.loadDemo = get('demo') === 'zh' || get('demo') === 'en' ? get('demo') : true;
+    if (params.get('file')) cmd.fileUrl = get('file');
+    if (params.has('profile')) cmd.profile = get('profile');
+    if (params.has('view')) cmd.view = get('view');
+    if (params.has('tempo')) cmd.tempoPct = parseInt(get('tempo'), 10);
+    if (params.has('transpose')) cmd.transpose = parseInt(get('transpose').trim(), 10);
+    if (params.has('from')) cmd.measure = parseInt(get('from'), 10);
+    if (params.has('click')) cmd.click = get('click') === '1' || get('click') === 'true';
+    if (params.has('output')) cmd.output = get('output');
+    if (params.has('mvol')) cmd.masterVol = parseInt(get('mvol'), 10);
+    if (params.has('timbre')) cmd.timbre = get('timbre');
+    if (params.has('mix')) cmd.mix = get('mix');
+    if (params.has('layer')) cmd.layer = get('layer');
+    if (params.has('karaoke')) cmd.karaoke = get('karaoke') !== '0';
+    if (params.has('preset')) cmd.part = get('preset');
+    if (params.has('solo')) cmd.part = get('solo');
+    if (params.has('all')) cmd.part = 'all';
+    if (params.has('vol')) cmd.vol = get('vol');
+    if (params.has('loop')) {
+      const [a, b] = get('loop').split(':');
+      cmd.loopStart = parseInt(a, 10) || 1;
+      cmd.loopEnd = parseInt(b, 10) || cmd.loopStart;
+    }
+    if (params.has('mute') && get('mute') !== '') this.toggleMute(parseInt(get('mute'), 10) - 1);
+
+    if (params.has('next')) cmd.action = 'next';
+    else if (params.has('prev')) cmd.action = 'prev';
+    else if (params.has('jump')) { cmd.measure = parseInt(get('jump'), 10); cmd.action = 'play'; }
+    else if (params.has('play')) cmd.action = 'play';
+    else if (params.has('pause')) cmd.action = 'pause';
+    else if (params.has('stop')) cmd.action = 'stop';
+
+    if (Object.keys(cmd).length) await this.applyCommand(cmd, 'hash');
+  }
+
+  // ===== State snapshot & events =====
+  state() {
+    const tick = Math.round(this.currentTickPos());
+    const measure = this.currentMeasure();
+    const totalMeasures = this.score ? this.score.measures.length : 0;
+    const progress = this.score && this.score.totalTicks > 0 ? Math.round((tick / this.score.totalTicks) * 10000) / 10000 : 0;
+    const curM = this.score ? this.measureAtTick(tick) : null;
+    const baseBpm = curM ? curM.bpm : 120;
+    const bpm = Math.round(baseBpm * (this.tempoPct / 100) * 10) / 10;
+    const ks = curM ? keySignatureLabel(curM.fifths, curM.mode) : keySignatureLabel(0, 'major');
+    const timeSig = curM ? `${curM.num}/${curM.den}` : '4/4';
+    const { current: curLy, next: nextLy } = this.currentLyrics(tick);
+    const unmuted = this.tracks.filter((t) => !t.mute);
+    const soloIdx = unmuted.length === 1 && this.tracks.length > 1 ? unmuted[0].index : -1;
+    const now = performance.now();
+
+    return {
+      ready: true,
+      version: 4,
+      loaded: !!this.score,
+      title: this.score ? this.score.title : '',
+      label: this.score ? this.score.title : '',
+      playing: this.playing,
+      paused: this.paused,
+      measure,
+      totalMeasures,
+      tick,
+      progress,
+      tempoPct: this.tempoPct,
+      transpose: this.transpose,
+      bpm,
+      baseBpm,
+      click: this.clickOn,
+      clickOn: this.clickOn,
+      output: this.audio.outputMode,
+      outputMode: this.audio.outputMode,
+      usingSynth: this.audio.usingSynth(),
+      smplrLoaded: this.audio.smplrLoaded,
+      midiDevice: this.audio.midiDevice,
+      device: this.audio.midiDevice,
+      midiDevices: this.audio.midiDevices,
+      audioSinks: this.audio.audioSinks,
+      sinkId: this.audio.sinkId,
+      outputStatus: this.audio.getOutputStatus(),
+      masterVol: Math.round(this.audio.masterVol * 100) / 100,
+      tracks: this.tracks.map((t) => ({
+        index: t.index,
+        name: t.name,
+        role: t.role,
+        mute: t.mute,
+        solo: t.index === soloIdx,
+        vol: t.vol,
+        timbre: t.timbre,
+        layer: t.layer || null,
+        loadState: t.loadState || '',
+        notes: t.notes.length,
+        lyrics: t.lyrics.length,
+        active: this.playing && t.lastOn > 0 && now - t.lastOn < 350,
+      })),
+      view: this.view,
+      notation: 'staff',
+      lang: this.lang,
+      profile: this.activeProfileId,
+      keyboard: true,
+      loop: {
+        enabled: this.loopEnabled,
+        start: this.loopStart,
+        end: this.loopEnd,
+        from: this.loopStart,
+        to: this.loopEnd,
+      },
+      keyLabel: ks.name,
+      keyName: ks.name,
+      timeSig,
+      currentLyric: curLy ? curLy.text : '',
+      nextLyric: nextLy ? nextLy.text : '',
+      currentLyricLine: curLy,
+      nextLyricLine: nextLy,
+      position: { measure, tick },
+      from: this.fromMeasure,
+      mix: this.currentMix,
+      status: this.statusText,
+      timbres: Object.keys(TIMBRES).map((id) => ({ id, label: TIMBRES[id] })),
+    };
+  }
+
+  publishState() {
+    const s = this.state();
+    if (typeof document !== 'undefined') {
+      const mirror = document.getElementById('piano-state-json');
+      if (mirror) mirror.textContent = JSON.stringify(s);
+      if (document.body) {
+        document.body.dataset.playing = String(this.playing);
+        document.body.dataset.loaded = String(!!this.score);
+        document.body.dataset.measure = String(s.measure);
+      }
+    }
+    return s;
+  }
+
+  dispatch(type) {
+    const s = this.publishState();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(type, { detail: s }));
+    }
+    return s;
+  }
+
+  toPlayerAPI() {
+    const api = {
+      version: 4,
+      ready: this.readyPromise,
+      noteLog: this.audio.noteLog,
+      player: this,
+      audio: this.audio,
+
+      play: () => this.play(),
+      stop: () => this.stop(),
+      pause: () => this.pause(),
+      jump: (m) => this.jump(m),
+      seek: (m) => this.jump(m),
+      seekProgress: (f) => this.seekProgress(f),
+      setFrom: (m) => this.setFrom(m),
+      setTempo: (p) => this.setTempo(p),
+      setTranspose: (n) => this.setTranspose(n),
+      setClick: (on) => this.setClick(on),
+      setLoop: (a, b, on) => this.setLoop(a, b, on),
+      clearLoop: () => this.clearLoop(),
+
+      toggleMute: (i) => this.toggleMute(i),
+      setMute: (q, on) => this.setMute(q, on),
+      solo: (q) => this.solo(q),
+      all: () => this.all(),
+      preset: (name) => this.preset(name),
+      nextPart: (step) => this.nextPart(step),
+      findTrack: (q) => this.findTrack(q),
+      setVolume: (q, v) => this.setVolume(q, v),
+      setTimbre: (q, t) => this.setTimbre(q, t),
+      setLayer: (q, l) => this.setLayer(q, l),
+      setMix: (id) => this.setMix(id),
+      karaokeLevels: () => this.karaokeLevels(),
+      karaokeView: (on) => this.setView(on ? 'karaoke' : 'score'),
+
+      setOutputMode: (m) => this.setOutputMode(m),
+      setMasterVolume: (v) => this.setMasterVolume(v),
+      selectMidiDevice: (id) => { const d = this.audio.selectMidiDevice(id); this.dispatch('piano:statechange'); return d; },
+      initMidi: async () => { await this.audio.initMidi(); this.dispatch('piano:statechange'); return this.audio.midiDevices; },
+      setAudioSink: async (id) => { await this.audio.setAudioSink(id); this.dispatch('piano:statechange'); },
+      playTestNotes: () => this.audio.playTestNotes(),
+
+      setView: (v) => this.setView(v),
+      setNotation: (n) => this.setNotation(n),
+      setLang: (l) => this.setLang(l),
+      setKeyboard: (on) => this.setKeyboard(on),
+
+      listProfiles,
+      getProfile,
+      applyProfile: (id) => this.applyProfile(id),
+      saveCurrentProfile: (name) => this.saveCurrentProfile(name),
+      saveProfile: (p) => { const s = saveProfile(p); this.dispatch('piano:statechange'); return s; },
+      deleteProfile: (id) => { const ok = deleteProfile(id); this.dispatch('piano:statechange'); return ok; },
+
+      load: (buf, name) => this.load(buf, name),
+      loadUrl: (url) => this.loadUrl(url),
+      loadFile: (file) => this.loadFile(file),
+      loadDemo: (variant) => this.loadDemo(variant),
+      getScore: () => this.getScore(),
+      getMeasures: (start, end) => this.getMeasures(start, end),
+      listTracks: () => this.state().tracks,
+      currentMeasure: () => this.currentMeasure(),
+      state: () => this.state(),
+      getState: () => this.state(),
+      applyCommand: (cmd, src) => this.applyCommand(cmd, src),
+      help: () => ({
+        version: 4,
+        methods: Object.keys(api).filter((k) => typeof api[k] === 'function'),
+        voice: 'PlayerAPI.applyCommand({action:"play|stop|pause|next|prev|status", part, measure, tempoPct, transpose, click, output, timbre, view:"score|karaoke", lang:"zh|en", profile, loopStart, loopEnd, clearLoop, loadDemo, fileUrl})',
+        timbres: Object.keys(TIMBRES),
+        events: ['piano:loaded', 'piano:playing', 'piano:stopped', 'piano:statechange', 'piano:transposed', 'piano:tick', 'piano:command'],
+      }),
+    };
+    return api;
+  }
+}
+
+let singleton = null;
+
+export function createPlayer() {
+  if (singleton) return singleton;
+  singleton = new ChoirPlayer();
+  if (typeof window !== 'undefined') {
+    window.PlayerAPI = singleton.toPlayerAPI();
+    window.__PIANO_READY__ = true;
+    window.addEventListener('hashchange', () => singleton.handleHash());
+    singleton.publishState();
+    setTimeout(() => singleton.handleHash(), 0);
+  }
+  return singleton;
+}
+
+export const player = typeof window !== 'undefined' ? createPlayer() : null;

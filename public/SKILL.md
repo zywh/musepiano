@@ -1,0 +1,126 @@
+---
+name: piano-voice
+description: Control the MusePiano choir practice player (https://piano.onswitch.ca) over MCP, browser JS, or URL hash from one spoken or typed agent command in English (play, pause, part, measure, tempo, staff score, karaoke, profiles, UI language).
+---
+
+# Piano Voice Control (`piano.onswitch.ca`)
+
+Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Claude), asks to control choir rehearsal playback: play, stop, pause, continue, next/previous part, solo a part (SATB / piano), jump to a measure or lyric, adjust tempo, loop bars, toggle the metronome click, switch between Staff Score and Karaoke views, switch UI language (Chinese / English), or apply a rehearsal profile.
+
+## Facts (reason from these, do not assume more)
+
+- The hosted player lives at `https://piano.onswitch.ca` (old `/piano/` paths on `onswitch.ca` redirect there with 301).
+- A published copy of this skill lives at `https://piano.onswitch.ca/SKILL.md` (source: `public/SKILL.md` in the MusePiano repo).
+- **Streamable HTTP MCP server**: `https://piano.onswitch.ca/mcp?room=XXXX` bridges any MCP-capable agent directly to the live browser tab over a Cloudflare Durable Object WebSocket — the agent does **not** need browser automation or to be on the same laptop!
+  - Find or edit the room code in the player header pill (`MCP · XXXX`) or **Setup → MCP Agent**.
+  - Pass the room via `?room=XXXX` in the MCP URL, `X-Piano-Room: XXXX` header, or the optional `room` argument on any tool call (defaults to `DEFAULT`).
+- **Bilingual UI (Chinese / English)**:
+  - Full Chinese (`lang: 'zh'`) and English (`lang: 'en'`) support across the header, staff score headers/badges, Karaoke stage, Setup drawer, agent toasts, and built-in demos (a Chinese SATB demo for `zh`, *Amazing Grace* for `en`).
+  - Switch via `lang: 'zh' | 'en'` in `piano_set_view` / `piano_control`, URL `#lang=zh|en`, or the header language toggle (persisted in `localStorage`).
+- **Views, Live Piano Keyboard & Profiles**:
+  - **Score view** (`view: 'score'`): live-synced staff notation with part badges, active-note highlighting, lyrics, and click-to-jump measures.
+  - **Karaoke view** (`view: 'karaoke'`): atmospheric animated concert-stage background with large synced lyrics and smooth syllable sweep.
+  - **Always-on live piano keyboard**: docked persistently at the bottom above the transport bar in **both** views, lighting up live as notes sound.
+  - **Profiles** (in **Setup → Profiles**): built-in presets `choir-midi` (Choir Rehearsal MIDI), `choir-audio` (Choir Practice Speakers), and `karaoke` (Karaoke Sing-Along), plus custom saved profiles.
+- **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
+  Supports `.mid`, `.mscz`, `.mscx`, `.musicxml`, `.mxl` files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
+- **Input aliases**: the part argument also accepts Chinese voice-part names as aliases — soprano = 女高, alto = 女低, tenor = 男高, bass = 男低, piano = 钢琴, all = 全部, voices = 声部. Everything else in this document is English; the aliases exist so Chinese-speaking users can name parts in their own language.
+
+## One utterance = one call = one line back
+
+Do not explore the DOM, take screenshots, or chain unnecessary steps. Pick the first route you have:
+
+### Route 1 — Streamable HTTP MCP (preferred, works from any device)
+
+Configure your MCP client (Muse, Antigravity, Claude, Codex) with:
+
+```json
+{
+  "mcpServers": {
+    "piano": {
+      "type": "http",
+      "url": "https://piano.onswitch.ca/mcp?room=XXXX"
+    }
+  }
+}
+```
+
+Available MCP tools:
+
+1. **`piano_control`** — single-call rehearsal control:
+   - `action`: `'play' | 'pause' | 'stop' | 'next' | 'prev' | 'status'`
+   - `part`: `'soprano' | 'alto' | 'tenor' | 'bass' | 'piano' | 'all' | 'voices'`, a Chinese alias (see Facts), or track name/index
+   - `measure`: bar number (1-based)
+   - `tempoPct`: `40–160`
+   - `transpose`: `-12–12` semitones from the original key (`0` = original)
+   - `click`: `boolean`
+   - `output`: `'auto' | 'midi' | 'audio'`
+   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`)
+   - `masterVol`: `0–100`
+   - `view`: `'karaoke' | 'score'`
+   - `lang`: `'zh' | 'en'` (switch UI language)
+   - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
+   - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
+   - `room`: optional room code override
+2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
+3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), or `profile` without restarting playback.
+4. **`piano_list_tracks`** — list all tracks/parts (SATB & piano) with mute, solo, volume, and timbre.
+5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping.
+6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a MIDI/MuseScore/MusicXML URL (`{ url: "https://..." }`).
+
+### Route 2 — Browser JavaScript fallback (same laptop)
+
+Wait for `window.__PIANO_READY__`, then make one call:
+
+```js
+await PlayerAPI.applyCommand({
+  action: 'play', part: 'tenor', measure: 12, tempoPct: 85,
+  view: 'score', lang: 'en'
+})
+```
+
+Pure state read: `PlayerAPI.state()`. Demo piece: `await PlayerAPI.loadDemo('en')` or `await PlayerAPI.loadDemo('zh')` (defaults to active `lang`). Measures + lyrics: `PlayerAPI.getMeasures(start, end)`.
+
+### Route 3 — URL Hash fallback (no MCP / no JS access)
+
+Reply with one ready link (executes on load and on hash change):
+
+`https://piano.onswitch.ca/#solo=tenor&jump=12&tempo=85&view=score&lang=en`
+
+Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> tempo=<40-160> transpose=<-12..12> click=1|0 preset=all|piano|voices output=auto|midi|audio timbre=<part>:<timbre> view=karaoke|score lang=zh|en profile=<id> room=<XXXX>`.
+
+## Mapping speech to a single call
+
+| User says | Call (`piano_control`, `piano_set_view`, or `piano_load_song`) |
+|---|---|
+| play / continue | `piano_control({ action: 'play' })` |
+| stop | `piano_control({ action: 'stop' })` — always first |
+| pause | `piano_control({ action: 'pause' })` |
+| next part / previous part | `piano_control({ action: 'next' })` (`prev` for previous) |
+| tenor only | `piano_control({ action: 'play', part: 'tenor' })` |
+| switch to alto (while playing, no restart) | `piano_control({ action: 'status', part: 'alto' })` |
+| from bar 30 again | `piano_control({ action: 'play', measure: 30 })` |
+| loop bars 8–16 | `piano_control({ action: 'play', loopStart: 8, loopEnd: 16 })` |
+| clear loop | `piano_control({ action: 'status', clearLoop: true })` |
+| slower / faster | read `piano_get_state()`, then `piano_control({ action: 'status', tempoPct: ∓10 })` |
+| key up / key down | read `piano_get_state()`, then `piano_control({ action: 'status', transpose: current ±1 })` |
+| original key | `piano_control({ action: 'status', transpose: 0 })` |
+| click on / off | `piano_control({ action: 'status', click: true/false })` |
+| all together / piano only / voices only | `part: 'all'` · `part: 'piano'` · `part: 'voices'` |
+| built-in audio / laptop speakers | `piano_control({ action: 'play', output: 'audio' })` |
+| tenor as strings | `piano_control({ action: 'status', timbre: 'tenor:strings' })` |
+| score mode | `piano_set_view({ view: 'score' })` |
+| karaoke mode | `piano_set_view({ view: 'karaoke' })` |
+| switch to Chinese / switch to English | `piano_set_view({ lang: 'zh' })` · `piano_set_view({ lang: 'en' })` |
+| choir midi profile | `piano_set_view({ profile: 'choir-midi' })` |
+| play the demo | `piano_load_song({ demo: true })` |
+
+Combine everything in one utterance into one call ("alto, from bar 12, a bit slower, score view, in Chinese" → single `piano_control` with `lang: 'zh'`, `part: 'alto'`, `measure: 12`, `tempoPct: 85`, `view: 'score'`, `action: 'play'`). Use `play` when the user wants to hear it now; use `status` or `piano_set_view` for live changes that must not restart playback.
+
+## Reply and edge rules
+
+- Match the user's language and reply with at most one short line from the returned state, e.g. `▶ Tenor · Bar 12 · 85%`. Keep voice responses brief so the room hears music, not narration.
+- If no browser tab is connected to the room, ask the user in one line to open `https://piano.onswitch.ca` and check the room code in **Setup → MCP Agent**.
+- If `state.loaded` is false, offer to load the demo (`piano_load_song({ demo: true })`) or ask the human to drop a MIDI/MuseScore/MusicXML file on the page.
+- If a part name matches no track, list `state.tracks[].name` in one line and ask which one. Never guess silently.
+- Human controls on the page always stay authoritative; re-read state once if playback does not match your last call.

@@ -1,0 +1,52 @@
+# MusePiano
+
+**MusePiano — an AI-controlled web piano practice player: play MuseScore/MIDI on a real piano over Web MIDI, practice voice parts, or sing along in karaoke mode — driven by Muse over MCP.**
+
+Live demo: **https://piano.onswitch.ca** — no account, no install. Open the page, drop in a score, press play.
+
+## Highlight: AI-native piano operation over MCP
+
+MusePiano is built to be operated by an AI. It exposes a full **Model Context Protocol (MCP)** endpoint, so any major LLM can run your rehearsal in plain language — play, stop, solo a voice part, slow the tempo, jump to a measure, loop a passage, load a song — while the music plays on your piano or speakers.
+
+> **Recommended: use it with Muse — connect once, then just talk to your piano.**
+> *(Recommended — personally tested by the author. Other MCP clients are compatible but not personally tested.)*
+
+How it works: every open player page shows a short **room code**. Give that room's MCP endpoint (`https://piano.onswitch.ca/mcp?room=XXXX`) to your AI once, then just talk to it: *"Play."* — *"Tenor only."* — *"A bit slower."* — *"Loop measures 20 to 30."*
+
+Setup per client, the room concept, and the full tool list: see **[docs/DEVELOPERS.md](docs/DEVELOPERS.md)**. The agent instruction file itself is **[SKILL.md](public/SKILL.md)** (also served at https://piano.onswitch.ca/SKILL.md).
+
+## Three modes
+
+1. **MIDI Output Mode** — the page plays the score out through a connected MIDI device, so the instrument itself sounds. Connect a digital piano (e.g. a Casio AP-45) by USB-MIDI and MusePiano plays *the piano*, not a recording.
+2. **Practice Mode** — no MIDI device needed: built-in audio playback for part practice. Solo or mute individual voice parts (soprano / alto / tenor / bass), switch the piano part on or off, control tempo, jump to any measure, set an A–B loop, and rehearse with a metronome click.
+3. **Karaoke Mode** — a follow-along karaoke-style stage view with large synced lyrics, for singing along with the parts.
+
+The on-screen controls cover all three modes — and everything they do can also be driven by voice/chat through the MCP connection above.
+
+## Screenshots
+
+![Score view with the four voice parts and part controls](docs/screenshots/practice-score-view.png)
+*Practice Mode / Score view — a sample SATB score loaded, with per-part controls, tempo and key controls, and the live keyboard.*
+
+![Karaoke mode playing, with the live keyboard lit by part](docs/screenshots/karaoke-mode.png)
+*Karaoke Mode — follow-along stage view while playing; the docked keyboard lights up in each part's colour.*
+
+## Sample scores
+
+The [`samples/`](samples/) folder ships a few public-domain scores (Bach, Beethoven, Amazing Grace) in every format the player opens — `.mid`, `.musicxml`, `.mxl`, `.mscx` — each with provenance and licence notes in [samples/README.md](samples/README.md). MusePiano itself ships **without** a music library: you bring your own files.
+
+Supported formats: `.mid` · `.mscz` · `.mscx` · `.musicxml` · `.mxl`
+
+## Documentation
+
+- **[USER_MANUAL.md](USER_MANUAL.md)** — for users: open the site, load a score, play; the three modes; voice commands.
+- **[docs/DEVELOPERS.md](docs/DEVELOPERS.md)** — for developers: architecture, running/deploying your own copy, and the MCP integration in detail.
+- **[public/SKILL.md](public/SKILL.md)** — the instruction file an AI agent reads to operate the player.
+
+## Contributing
+
+Contributions are welcome via pull requests — see [CONTRIBUTING.md](CONTRIBUTING.md). Please keep all documentation and code comments in English, and only contribute music files that are public domain or freely licensed (with provenance noted).
+
+## License
+
+[MIT](LICENSE). Sample scores keep their own licences — see [samples/README.md](samples/README.md).

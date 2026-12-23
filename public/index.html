@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="piano-api-version" content="4">
+  <meta name="theme-color" content="#091426">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091426'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23e2bc63'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
+  <title>Choir Practice & Karaoke — piano.onswitch.ca</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/notation.css">
+  <link rel="stylesheet" href="/css/hers.css">
+</head>
+<body data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop MIDI, MuseScore, or MusicXML file to load">
+  <input type="file" id="f" data-testid="file-input" accept=".mid,.midi,.mscz,.mscx,.musicxml,.mxl,.xml" aria-label="Load MIDI, MuseScore, or MusicXML file" hidden>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" title="piano.onswitch.ca">
+          <span class="brand-mark" aria-hidden="true">♪</span>
+          <span class="brand-name">piano</span>
+        </div>
+        <div class="song-heading">
+          <h1 id="song-title" data-testid="song-title">Choir Practice Studio</h1>
+          <span id="song-meta" class="song-meta" hidden></span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="seg-group view-toggle" data-testid="view-toggle" role="group" aria-label="View mode">
+          <button type="button" class="seg-btn" data-view="karaoke" data-testid="view-tab-karaoke" data-i18n="viewKaraoke" aria-pressed="false">Karaoke</button>
+          <button type="button" class="seg-btn" data-view="score" data-testid="view-tab-score" data-i18n="viewScore" aria-pressed="true">Score</button>
+        </div>
+
+        <button type="button" id="mcp-pill" class="pill mcp-pill" data-testid="mcp-pill" data-status="connecting" title="MCP Agent connection — click to configure">
+          <span class="mcp-dot" aria-hidden="true"></span>
+          <span class="mcp-label">MCP · <strong id="mcp-room-badge">----</strong></span>
+        </button>
+
+        <button type="button" id="lang-toggle" class="pill lang-pill" data-testid="lang-toggle" title="Switch language (中文 / English)" aria-label="Switch language">
+          <span class="lang-opt" data-lang-opt="zh">中</span>
+          <span class="lang-sep" aria-hidden="true">/</span>
+          <span class="lang-opt is-active" data-lang-opt="en">EN</span>
+        </button>
+
+        <label class="profile-pill-wrap" title="Switch practice profile">
+          <span class="sr-only" data-i18n="profileSelectAria">Quick profile selector</span>
+          <select id="profile-select" class="pill profile-pill" data-testid="profile-pill" aria-label="Quick profile selector"></select>
+        </label>
+
+        <button type="button" id="setup-btn" class="pill setup-btn" data-testid="setup-btn" aria-haspopup="dialog" aria-controls="setup-drawer" aria-expanded="false">
+          <span aria-hidden="true">⚙</span>
+          <span data-i18n="setupBtn">Setup</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-intrusive Agent Command Toast -->
+    <div id="agent-toast" class="agent-toast" data-testid="agent-toast" role="status" aria-live="polite" hidden>
+      <span class="toast-spark" aria-hidden="true">✦</span>
+      <span id="agent-toast-text"></span>
+    </div>
+
+    <!-- Main Stage -->
+    <main class="stage">
+      <!-- Empty State (no song loaded) -->
+      <section id="empty-state" class="empty-state" data-testid="empty-state" aria-label="Welcome">
+        <div class="empty-card">
+          <div class="empty-emblem" aria-hidden="true">𝄞</div>
+          <h2 data-i18n="emptyTitle">Ready to sing?</h2>
+          <p id="empty-sub" class="empty-sub">
+            Follow the score, practise your part, or switch to karaoke.
+          </p>
+          <div class="empty-actions">
+            <button type="button" id="empty-demo-btn" class="btn btn-gold" data-testid="load-demo-btn">
+              <span aria-hidden="true">♪</span> <span id="empty-demo-label">Try a demo song</span>
+            </button>
+            <button type="button" id="empty-file-btn" class="btn btn-outline" data-testid="load-file-btn">
+              <span aria-hidden="true">↑</span> <span data-i18n="emptyLoadFile">Open your own song</span>
+            </button>
+          </div>
+          <p class="empty-hint">
+            <span data-i18n="emptyHintPrefix">Works with </span><code>.mid</code>, <code>.mscz</code>, <code>.mscx</code>, <code>.musicxml</code><span data-i18n="emptyHintSuffix"> files. You can also drop one here.</span><strong id="empty-room-code">----</strong>
+          </p>
+        </div>
+      </section>
+
+      <!-- Use Case 1: Choir Practice — Live Staff Sheet Music View -->
+      <section id="view-score" class="view-pane view-score" data-testid="view-score" aria-label="Live Sheet Music" hidden>
+        <div class="score-toolbar">
+          <span class="staff-badge" data-i18n="staffBadge">𝄞 Staff Score</span>
+
+          <div id="score-lyric-bar" class="score-lyric-bar" data-testid="score-lyric-bar" aria-live="off">
+            <span class="score-lyric-cur" id="score-lyric-cur"></span>
+            <span class="score-lyric-next" id="score-lyric-next"></span>
+          </div>
+
+          <div class="score-toolbar-right">
+            <span id="loop-badge" class="loop-badge" hidden>
+              <span id="loop-badge-text">Loop 1–4</span>
+              <button type="button" id="loop-badge-clear" class="icon-mini" title="Clear loop" aria-label="Clear loop">×</button>
+            </span>
+          </div>
+        </div>
+
+        <div id="score-container" class="score-container" data-testid="score-container" tabindex="0"></div>
+      </section>
+
+      <!-- Use Case 2: Karaoke — Atmospheric Stage View with Animated Background -->
+      <section id="view-karaoke" class="view-pane view-karaoke" data-testid="view-karaoke" aria-label="Karaoke Lyrics" hidden>
+        <div class="karaoke-bg" data-testid="karaoke-bg" aria-hidden="true">
+          <div class="aurora-orb orb-1"></div>
+          <div class="aurora-orb orb-2"></div>
+          <div class="aurora-orb orb-3"></div>
+          <div class="stage-beam beam-left"></div>
+          <div class="stage-beam beam-right"></div>
+          <canvas id="karaoke-canvas" class="karaoke-canvas" data-testid="karaoke-bg-canvas"></canvas>
+          <div class="karaoke-vignette"></div>
+        </div>
+
+        <div class="karaoke-top">
+          <div id="karaoke-meta" class="karaoke-meta" data-testid="karaoke-meta">
+            <span id="km-bar">Bar 1 / 16</span>
+            <span class="meta-sep">·</span>
+            <span id="km-key">C major</span>
+            <span class="meta-sep">·</span>
+            <span id="km-time">4/4</span>
+            <span class="meta-sep">·</span>
+            <span id="km-bpm">♩=84</span>
+          </div>
+        </div>
+
+        <div id="karaoke-lyrics" class="karaoke-lyrics" data-testid="lyrics">
+          <div id="ly-cue" class="ly-cue" aria-hidden="true"></div>
+          <div id="ly-prev" class="ly-line ly-prev"></div>
+          <div id="ly-cur" class="ly-line ly-cur"></div>
+          <div id="ly-next" class="ly-line ly-next"></div>
+        </div>
+
+        <div id="karaoke-viz" class="karaoke-viz" aria-hidden="true"></div>
+      </section>
+    </main>
+
+    <!-- Persistent Live Piano Keyboard Strip (always visible in both Score & Karaoke modes) -->
+    <section id="kb-dock" class="kb-dock" data-testid="keyboard" aria-label="Live piano keyboard">
+      <div id="kb-bar" class="kb-bar" hidden>
+        <div id="kb-legend" class="kb-legend"></div>
+      </div>
+      <div id="kb" class="kb" aria-hidden="true"></div>
+    </section>
+
+    <!-- Shared Bottom Transport Bar -->
+    <footer class="transport-bar" data-testid="transport-bar" aria-label="Playback Controls">
+      <div id="progress-wrap" class="progress-wrap" data-testid="progress-bar" role="slider" tabindex="0" aria-label="Measure progress" aria-valuemin="1" aria-valuemax="16" aria-valuenow="1">
+        <div class="progress-track">
+          <div id="prog-loop" class="prog-loop" hidden></div>
+          <div id="prog-fill" class="prog-fill"></div>
+          <div id="prog-thumb" class="prog-thumb"></div>
+        </div>
+        <div id="prog-tip" class="prog-tip" hidden>Bar 1</div>
+      </div>
+
+      <div class="transport-row">
+        <div class="transport-left">
+          <button type="button" id="play" class="btn-play" data-testid="play" aria-label="Play or pause">
+            <span id="play-icon" aria-hidden="true">▶</span>
+            <span id="play-label" class="play-label">Play</span>
+          </button>
+          <button type="button" id="stop" class="btn-stop" data-testid="stop" aria-label="Stop playback" title="Stop">■</button>
+          <span id="pos" class="pos-badge" data-testid="position-label">Bar – / –</span>
+        </div>
+
+        <div id="part-pills" class="part-pills" data-testid="part-pills" role="group" aria-label="Quick voice part filter">
+          <button type="button" class="part-pill is-active" data-part="all" aria-pressed="true">All</button>
+        </div>
+
+        <div class="transport-right">
+          <div class="tempo-stepper" role="group" aria-labelledby="transpose-label">
+            <span id="transpose-label" class="step-label" data-i18n="transposeLabel">Key</span>
+            <button type="button" id="transpose-down" class="step-btn" data-testid="transpose-down" aria-label="Lower by a semitone">−</button>
+            <button type="button" id="transpose-val" class="tempo-val transpose-val" data-testid="transpose-value" aria-live="polite">0</button>
+            <button type="button" id="transpose-up" class="step-btn" data-testid="transpose-up" aria-label="Raise by a semitone">+</button>
+          </div>
+          <div class="tempo-stepper" role="group" aria-labelledby="tempo-label">
+            <span id="tempo-label" class="step-label" data-i18n="tempoLabel">Tempo</span>
+            <button type="button" id="tempo-down" class="step-btn" data-testid="tempo-down" aria-label="Slower tempo">−</button>
+            <span id="tv" class="tempo-val" data-testid="tempo-value">100%</span>
+            <button type="button" id="tempo-up" class="step-btn" data-testid="tempo-up" aria-label="Faster tempo">+</button>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Collapsible Setup & Profiles Slide-Over Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" data-testid="drawer-backdrop" hidden></div>
+  <aside id="setup-drawer" class="setup-drawer" data-testid="setup-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-head">
+      <h2 id="drawer-title" data-i18n="drawerTitle">Setup &amp; Profiles</h2>
+      <button type="button" id="drawer-close" class="icon-close" data-testid="drawer-close" aria-label="Close setup">✕</button>
+    </div>
+
+    <nav class="drawer-tabs" role="tablist" aria-label="Setup categories">
+      <button type="button" role="tab" class="drawer-tab is-active" data-tab="profiles" data-testid="tab-profiles" data-i18n="tabProfiles" aria-selected="true">Profiles</button>
+      <button type="button" role="tab" class="drawer-tab" data-tab="tracks" data-testid="tab-tracks" data-i18n="tabTracks" aria-selected="false">Tracks</button>
+      <button type="button" role="tab" class="drawer-tab" data-tab="audio" data-testid="tab-audio" data-i18n="tabAudio" aria-selected="false">Audio &amp; MIDI</button>
+      <button type="button" role="tab" class="drawer-tab" data-tab="mcp" data-testid="tab-mcp" data-i18n="tabMcp" aria-selected="false">MCP Agent</button>
+      <button type="button" role="tab" class="drawer-tab" data-tab="display" data-testid="tab-display" data-i18n="tabDisplay" aria-selected="false">Display</button>
+    </nav>
+
+    <div class="drawer-body">
+      <!-- Tab 1: Profiles -->
+      <section class="drawer-panel" data-panel="profiles" data-testid="panel-profiles">
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="builtinPresets">Built-in Presets</h3>
+          <div id="builtin-profiles" class="profile-list" data-testid="builtin-profiles"></div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="saveProfileLabel">Save Current as Profile</h3>
+          <form id="save-profile-form" class="inline-form">
+            <input type="text" id="new-profile-name" class="input" data-testid="new-profile-name" data-i18n-placeholder="newProfilePlaceholder" placeholder="e.g. Tenor Slow Study" maxlength="40" required>
+            <button type="submit" class="btn btn-gold btn-sm" data-testid="save-profile-btn" data-i18n="saveBtn">Save</button>
+          </form>
+        </div>
+
+        <div class="panel-group" id="custom-profiles-group" hidden>
+          <h3 class="panel-label" data-i18n="savedProfiles">Saved Profiles</h3>
+          <div id="custom-profiles" class="profile-list" data-testid="custom-profiles"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Tracks -->
+      <section class="drawer-panel" data-panel="tracks" data-testid="panel-tracks" hidden>
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="quickMixPresets">Quick Mix Presets</h3>
+          <div class="preset-chips">
+            <button type="button" class="chip" data-preset="all" data-testid="preset-all" data-i18n="presetAll">All</button>
+            <button type="button" class="chip" data-preset="voices" data-testid="preset-voices" data-i18n="presetVoices">Voices Only</button>
+            <button type="button" class="chip" data-preset="piano" data-testid="preset-piano" data-i18n="presetPiano">Piano Only</button>
+            <button type="button" class="chip" data-preset="karaoke" data-testid="preset-karaoke" data-i18n="presetKaraoke">Quiet Guide</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="partsAndInstruments">Parts &amp; Instruments</h3>
+          <div id="tracks-container" class="tracks-list" data-testid="tracks-container">
+            <div class="drawer-empty" data-testid="tracks-empty" data-i18n="tracksEmpty">Load a song to adjust per-track volume, mute, solo, and timbres.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Audio & MIDI -->
+      <section class="drawer-panel" data-panel="audio" data-testid="panel-audio" hidden>
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="soundOutput">Sound Output</h3>
+          <div class="field-row">
+            <label for="omode" data-i18n="outputMode">Output Mode</label>
+            <select id="omode" class="input" data-testid="output-mode-select">
+              <option value="auto" data-i18n="outputAuto">Auto (MIDI, fallback Built-in Audio)</option>
+              <option value="midi" data-i18n="outputMidi">MIDI Device Only</option>
+              <option value="audio" data-i18n="outputAudio">Built-in Audio (Speakers)</option>
+            </select>
+          </div>
+          <p id="out-status" class="help-text" data-testid="output-status"></p>
+
+          <div class="field-row">
+            <label for="dev" data-i18n="midiDevice">MIDI Device</label>
+            <select id="dev" class="input" data-testid="device-select">
+              <option value="" data-i18n="noMidiDevice">(No MIDI output device found)</option>
+            </select>
+          </div>
+
+          <div class="field-row" id="sink-field" hidden>
+            <label for="sink" data-i18n="audioSpeaker">Audio Output Speaker</label>
+            <select id="sink" class="input" data-testid="sink-select">
+              <option value="" data-i18n="systemDefault">System Default</option>
+            </select>
+          </div>
+
+          <div class="field-row">
+            <label for="master"><span data-i18n="masterVolume">Master Volume</span> <strong id="mv" data-testid="master-volume-value">90%</strong></label>
+            <input type="range" id="master" class="range" data-testid="master-volume" min="0" max="100" value="90">
+          </div>
+
+          <div class="field-row field-switch">
+            <label for="click" data-i18n="metronomeClick">Metronome Click</label>
+            <input type="checkbox" id="click" class="switch" data-testid="click-toggle">
+          </div>
+
+          <div class="field-actions">
+            <button type="button" id="test-btn" class="btn btn-outline btn-sm" data-testid="test-btn" data-i18n="playTestNotes">Play Test Notes</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="abLoop">A–B Measure Loop</h3>
+          <div class="loop-grid">
+            <label class="mini-field">
+              <span data-i18n="fromBar">From Bar</span>
+              <input type="number" id="la" class="input" data-testid="loop-from" min="1" value="1">
+            </label>
+            <label class="mini-field">
+              <span data-i18n="toBar">To Bar</span>
+              <input type="number" id="lb" class="input" data-testid="loop-to" min="1" value="4">
+            </label>
+          </div>
+          <div class="field-actions">
+            <button type="button" id="loop-apply" class="btn btn-gold btn-sm" data-testid="loop-apply" data-i18n="enableLoop">Enable Loop</button>
+            <button type="button" id="loop-clear" class="btn btn-outline btn-sm" data-testid="loop-clear" data-i18n="clearLoop">Clear Loop</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="loadSong">Load Song</h3>
+          <div class="field-actions">
+            <button type="button" id="drawer-file-btn" class="btn btn-outline btn-sm" data-i18n="loadLocalFile">Load Local File…</button>
+            <button type="button" id="drawer-demo-zh-btn" class="btn btn-gold btn-sm" data-testid="drawer-demo-zh-btn" data-i18n="loadDemoZh">Demo (中文)</button>
+            <button type="button" id="drawer-demo-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-btn" data-i18n="loadDemoEn">Demo (English)</button>
+          </div>
+          <form id="load-url-form" class="inline-form" style="margin-top:10px">
+            <input type="url" id="load-url-input" class="input" data-testid="load-url-input" data-i18n-placeholder="loadUrlPlaceholder" placeholder="https://…/song.musicxml or .mid" required>
+            <button type="submit" class="btn btn-outline btn-sm" data-testid="load-url-btn" data-i18n="loadUrlBtn">Load URL</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Tab 4: MCP Agent -->
+      <section class="drawer-panel" data-panel="mcp" data-testid="panel-mcp" hidden>
+        <div class="panel-group">
+          <div class="mcp-status-card">
+            <div class="mcp-status-row">
+              <span class="mcp-dot" id="drawer-mcp-dot"></span>
+              <strong id="drawer-mcp-status" data-testid="mcp-status">Connecting…</strong>
+            </div>
+            <span id="webmcp-status" class="help-text"></span>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="roomCode">Room Code</h3>
+          <form id="mcp-room-form" class="inline-form">
+            <input type="text" id="mcp-room-input" class="input mono" data-testid="mcp-room-input" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Room code">
+            <button type="submit" class="btn btn-gold btn-sm" data-testid="mcp-room-save" data-i18n="connectBtn">Connect</button>
+            <button type="button" id="mcp-new-room" class="btn btn-outline btn-sm" data-testid="mcp-new-room" data-i18n="newCodeBtn">New Code</button>
+          </form>
+        </div>
+
+        <div class="panel-group">
+          <div class="panel-head-row">
+            <h3 class="panel-label" data-i18n="mcpEndpointLabel">Streamable HTTP MCP Endpoint</h3>
+            <button type="button" id="copy-mcp-url" class="copy-btn" data-testid="copy-mcp-url" data-i18n="copyUrl">Copy URL</button>
+          </div>
+          <code id="mcp-endpoint-url" class="code-box mono" data-testid="mcp-endpoint-url"></code>
+        </div>
+
+        <div class="panel-group">
+          <div class="panel-head-row">
+            <h3 class="panel-label" data-i18n="mcpConfigLabel">MCP Config (Muse / Antigravity / Claude)</h3>
+            <button type="button" id="copy-mcp-config" class="copy-btn" data-testid="copy-mcp-config" data-i18n="copyJson">Copy JSON</button>
+          </div>
+          <pre id="mcp-config-snippet" class="code-pre mono" data-testid="mcp-config-snippet"></pre>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="recentMcpCommands">Recent MCP Commands</h3>
+          <div id="mcp-log" class="mcp-log" data-testid="mcp-log">
+            <div class="drawer-empty" data-i18n="mcpLogEmpty">No agent commands received yet in this session.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Display -->
+      <section class="drawer-panel" data-panel="display" data-testid="panel-display" hidden>
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="languageLabel">Language / 语言</h3>
+          <div class="seg-group seg-full" data-testid="display-lang-toggle" role="group" aria-label="Language">
+            <button type="button" class="seg-btn" data-display-lang="zh" data-testid="display-lang-zh" data-i18n="langZh">中文</button>
+            <button type="button" class="seg-btn" data-display-lang="en" data-testid="display-lang-en" data-i18n="langEn">English</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="lyricSizeLabel">Karaoke Lyric Size</h3>
+          <div class="seg-group seg-full" data-testid="lyric-size" role="group" aria-label="Lyric size">
+            <button type="button" class="seg-btn" data-lyric-size-btn="s" data-i18n="lyricSizeS">S · Compact</button>
+            <button type="button" class="seg-btn" data-lyric-size-btn="m" data-i18n="lyricSizeM">M · Stage</button>
+            <button type="button" class="seg-btn" data-lyric-size-btn="l" data-i18n="lyricSizeL">L · Room</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="windowLabel">Window</h3>
+          <button type="button" id="fullscreen-btn" class="btn btn-outline btn-sm" data-testid="fullscreen-toggle" data-i18n="toggleFullscreen">Toggle Fullscreen</button>
+        </div>
+
+        <div class="panel-group">
+          <h3 class="panel-label" data-i18n="shortcutsLabel">Keyboard Shortcuts</h3>
+          <div class="shortcut-list">
+            <div><kbd>Space</kbd> <span data-i18n="scPlayPause">Play / Pause</span></div>
+            <div><kbd>1</kbd>–<kbd>9</kbd> <span data-i18n="scMute">Mute / Unmute part</span></div>
+            <div><kbd>↑</kbd> / <kbd>↓</kbd> <span data-i18n="scTempo">Tempo ±5%</span></div>
+            <div><kbd>C</kbd> <span data-i18n="scMetronome">Metronome click</span></div>
+            <div><kbd>Esc</kbd> <span data-i18n="scClose">Close Setup</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Backward-compatible state & status mirrors for agents -->
+  <output id="piano-state-json" data-testid="state-json" class="sr-only" aria-hidden="true"></output>
+  <span id="st" data-testid="status" class="sr-only" role="status" aria-live="polite"></span>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

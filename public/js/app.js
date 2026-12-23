@@ -1,0 +1,1409 @@
+import { createPlayer } from './player.js';
+import { INSTRUMENTS } from './audio.js';
+import { listProfiles } from './profiles.js';
+import { ScoreRenderer } from './notation.js';
+import { createMcpClient } from './mcp-client.js';
+import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName } from './i18n.js';
+
+const ROLE_COLORS = {
+  soprano: '#f472b6',
+  alto: '#38bdf8',
+  tenor: '#34d399',
+  bass: '#a78bfa',
+  piano: '#94a3b8',
+  other: '#fbbf24',
+};
+const FALLBACK_COLORS = ['#f472b6', '#38bdf8', '#34d399', '#a78bfa', '#94a3b8', '#fbbf24', '#fb7185', '#2dd4bf'];
+const trackColor = (track, idx = 0) => (track && track.role && ROLE_COLORS[track.role]) || FALLBACK_COLORS[idx % FALLBACK_COLORS.length];
+const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
+const isCJK = (s) => /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\u3040-\u30ff]/.test(s || '');
+const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const $ = (id) => document.getElementById(id);
+
+const player = createPlayer();
+const api = window.PlayerAPI;
+const mcp = createMcpClient(api);
+window.McpClient = mcp;
+
+let scoreRenderer = null;
+let currentScore = null;
+let lastLyricLineIdx = -2;
+let lyricSpans = [];
+let toastTimer = null;
+let kbKeys = new Map();
+let kbRangeSig = '';
+let lastTrackSig = '';
+let lastMidiSig = '';
+let lastAppliedLang = '';
+let sinkInitDone = false;
+
+function currentLang(st) {
+  const s = st || api.state();
+  if (s && (s.lang === 'zh' || s.lang === 'en')) return s.lang;
+  return document.body.dataset.lang === 'zh' ? 'zh' : 'en';
+}
+
+/* ===== Helpers ===== */
+function shortPartLabel(track, lang) {
+  const role = (track.role || '').toLowerCase();
+  if (role === 'soprano') return t('partSoprano', lang);
+  if (role === 'alto') return t('partAlto', lang);
+  if (role === 'tenor') return t('partTenor', lang);
+  if (role === 'bass') return t('partBass', lang);
+  if (role === 'piano') return t('partPiano', lang);
+  const nm = (track.name || '').trim();
+  if (/soprano|女高/i.test(nm)) return t('partSoprano', lang);
+  if (/alto|女低/i.test(nm)) return t('partAlto', lang);
+  if (/tenor|男高/i.test(nm)) return t('partTenor', lang);
+  if (/bass|男低/i.test(nm)) return t('partBass', lang);
+  if (/piano|钢琴/i.test(nm)) return t('partPiano', lang);
+  return nm.length > 8 ? nm.slice(0, 7) + '…' : nm || `P${track.index + 1}`;
+}
+
+function getActiveTrackIndices(tracks) {
+  if (!tracks || !tracks.length) return [];
+  return tracks.filter(tr => !tr.mute).map(tr => tr.index);
+}
+
+function fillTimbreSelect(sel, includeNone, lang) {
+  sel.innerHTML = '';
+  if (includeNone) sel.appendChild(new Option(t('addLayer', lang), ''));
+  const groups = {};
+  for (const [id, info] of Object.entries(INSTRUMENTS || {})) {
+    const enLabel = Array.isArray(info) ? info[0] : (info.label || id);
+    const grp = Array.isArray(info) ? (info[2] || 'Other') : (info.group || 'Other');
+    if (!groups[grp]) {
+      groups[grp] = document.createElement('optgroup');
+      groups[grp].label = timbreGroupName(grp, lang);
+      sel.appendChild(groups[grp]);
+    }
+    groups[grp].appendChild(new Option(timbreDisplayName(id, enLabel, lang), id));
+  }
+}
+
+function showToast(text) {
+  if (!text) return;
+  const el = $('agent-toast');
+  $('agent-toast-text').textContent = text;
+  el.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
+async function copyText(text, btn) {
+  await navigator.clipboard.writeText(text);
+  const lang = currentLang();
+  const prevKey = btn.dataset.i18n;
+  btn.textContent = t('copied', lang);
+  setTimeout(() => {
+    btn.textContent = prevKey ? t(prevKey, currentLang()) : text;
+  }, 1600);
+}
+
+function formatOutputStatus(st, lang) {
+  const mode = st.output || 'auto';
+  const devName = st.midiDevice && typeof st.midiDevice === 'object' ? st.midiDevice.name : '';
+  if (mode === 'audio') {
+    return t(st.smplrLoaded ? 'outStatusAudioReady' : 'outStatusAudioPending', lang);
+  }
+  if (mode === 'midi') {
+    return devName ? t('outStatusMidiConnected', lang, { name: devName }) : t('outStatusMidiNone', lang);
+  }
+  return devName ? t('outStatusAutoMidi', lang, { name: devName }) : t('outStatusAutoFallback', lang);
+}
+
+/* ===== Karaoke Animated Stage Canvas ===== */
+const karaokeBg = (() => {
+  let rafId = 0;
+  let running = false;
+  let width = 0;
+  let height = 0;
+  let energy = 0.15;
+  let targetEnergy = 0.15;
+  let particles = [];
+  let pulses = [];
+  let lastPitchCount = 0;
+
+  const PALETTE = [
+    [226, 188, 99],  // warm stage gold
+    [139, 92, 246],  // concert violet
+    [96, 165, 250],  // sapphire mist
+    [244, 114, 182], // subtle rose highlight
+  ];
+
+  function seedParticles() {
+    particles = Array.from({ length: 56 }, (_, i) => {
+      const col = PALETTE[i % PALETTE.length];
+      return {
+        x: Math.random(),
+        y: Math.random(),
+        r: 1.2 + Math.random() * 3.2,
+        vy: 0.008 + Math.random() * 0.022,
+        vx: (Math.random() - 0.5) * 0.009,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.6 + Math.random() * 1.4,
+        col,
+      };
+    });
+  }
+
+  function resize() {
+    const canvas = $('karaoke-canvas');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function pulseFromNotes(count, isPlaying) {
+    targetEnergy = isPlaying ? Math.min(1, 0.35 + count * 0.14) : 0.14;
+    if (isPlaying && count > lastPitchCount && pulses.length < 6) {
+      const col = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+      pulses.push({
+        x: width * (0.25 + Math.random() * 0.5),
+        y: height * (0.35 + Math.random() * 0.35),
+        r: 24,
+        maxR: Math.max(width, height) * 0.36,
+        alpha: 0.24,
+        col,
+      });
+    }
+    lastPitchCount = count;
+  }
+
+  function drawFrame(nowMs) {
+    const canvas = $('karaoke-canvas');
+    if (!canvas) return;
+    if (!width || !height) resize();
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !width || !height) return;
+
+    const sec = nowMs * 0.001;
+    energy += (targetEnergy - energy) * 0.06;
+
+    ctx.clearRect(0, 0, width, height);
+
+    // 1. Flowing aurora light ribbons across the stage
+    const waves = [
+      { yFrac: 0.34, amp: 34, freq: 0.0032, speed: 0.48, rgb: '99, 102, 241', alpha: 0.16 + energy * 0.08 },
+      { yFrac: 0.52, amp: 44, freq: 0.0025, speed: -0.38, rgb: '168, 85, 247', alpha: 0.15 + energy * 0.09 },
+      { yFrac: 0.68, amp: 30, freq: 0.0038, speed: 0.56, rgb: '226, 188, 99', alpha: 0.14 + energy * 0.1 },
+    ];
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let w = 0; w < waves.length; w++) {
+      const cfg = waves[w];
+      const baseY = height * cfg.yFrac;
+      const amp = cfg.amp * (0.85 + energy * 0.55);
+      const grad = ctx.createLinearGradient(0, baseY - amp * 2, 0, baseY + amp * 2.4);
+      grad.addColorStop(0, `rgba(${cfg.rgb}, 0)`);
+      grad.addColorStop(0.45, `rgba(${cfg.rgb}, ${cfg.alpha.toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${cfg.rgb}, 0)`);
+
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let x = 0; x <= width + 32; x += 28) {
+        const y = baseY
+          + Math.sin(x * cfg.freq + sec * cfg.speed + w * 1.4) * amp
+          + Math.cos(x * cfg.freq * 0.55 - sec * cfg.speed * 0.7) * (amp * 0.45);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    // 2. Subtle expanding harmonic light rings when notes strike
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const p = pulses[i];
+      p.r += 2.6 + energy * 2.2;
+      p.alpha *= 0.965;
+      if (p.alpha < 0.008 || p.r > p.maxR) {
+        pulses.splice(i, 1);
+        continue;
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, ${p.alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // 3. Floating luminous bokeh & stardust particles
+    const dt = 0.016;
+    for (const p of particles) {
+      p.y -= p.vy * (0.7 + energy * 0.9) * dt;
+      p.x += (p.vx + Math.sin(sec * 0.5 + p.phase) * 0.004) * dt;
+      if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+      if (p.x < -0.05) p.x = 1.05;
+      if (p.x > 1.05) p.x = -0.05;
+
+      const px = p.x * width;
+      const py = p.y * height;
+      const twinkle = 0.45 + 0.55 * Math.sin(sec * p.speed + p.phase);
+      const radius = p.r * (0.9 + energy * 0.45);
+      const alpha = (0.18 + twinkle * 0.42) * (0.75 + energy * 0.4);
+
+      const g = ctx.createRadialGradient(px, py, 0, px, py, radius * 4.2);
+      g.addColorStop(0, `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, ${alpha.toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, ${(alpha * 0.35).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, 0)`);
+
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, radius * 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function loop(nowMs) {
+    if (!running) return;
+    drawFrame(nowMs);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function setActive(active) {
+    if (!particles.length) seedParticles();
+    if (active) {
+      resize();
+      if (prefersReducedMotion()) {
+        running = false;
+        drawFrame(performance.now());
+        return;
+      }
+      if (!running) {
+        running = true;
+        rafId = requestAnimationFrame(loop);
+      }
+    } else if (running) {
+      running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  return { setActive, resize, pulseFromNotes };
+})();
+
+/* ===== Static DOM Localization ===== */
+function applyLanguageChrome(lang) {
+  if (lang === lastAppliedLang) return;
+  lastAppliedLang = lang;
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.body.dataset.lang = lang;
+  document.body.dataset.dropHint = t('dropHint', lang);
+  document.title = t('pageTitle', lang);
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n, lang);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder, lang);
+  });
+
+  $('empty-sub').innerHTML = t('emptySubHtml', lang);
+  $('empty-demo-label').textContent = t(lang === 'zh' ? 'emptyDemoZh' : 'emptyDemoEn', lang);
+  $('mcp-pill').title = t('mcpTitle', lang);
+  $('lang-toggle').title = t('langToggleTitle', lang);
+  $('profile-select').setAttribute('aria-label', t('profileSelectAria', lang));
+  $('loop-badge-clear').title = t('clearLoopTitle', lang);
+  $('stop').title = t('stopTitle', lang);
+  $('drawer-close').setAttribute('aria-label', t('drawerCloseAria', lang));
+
+  document.querySelectorAll('[data-lang-opt]').forEach((el) => {
+    el.classList.toggle('is-active', el.dataset.langOpt === lang);
+  });
+  document.querySelectorAll('[data-display-lang]').forEach((btn) => {
+    const active = btn.dataset.displayLang === lang;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // Force dynamic lists to rebuild with localized labels
+  lastTrackSig = '';
+  lastMidiSig = '';
+  $('part-pills').dataset.sig = '';
+  $('karaoke-viz').innerHTML = '';
+  renderMcpUi();
+  renderMcpLog();
+}
+
+/* ===== ScoreRenderer Setup ===== */
+function initScoreRenderer() {
+  scoreRenderer = new ScoreRenderer($('score-container'), {
+    onMeasureClick: (measureNum) => {
+      const st = api.state();
+      api.applyCommand({
+        action: st.playing ? 'play' : 'status',
+        measure: measureNum
+      }, 'ui');
+    }
+  });
+}
+
+function syncScoreOptions(st) {
+  if (!scoreRenderer || !currentScore) return;
+  const activeIndices = getActiveTrackIndices(st.tracks);
+  scoreRenderer.setOptions({
+    mode: 'staff',
+    trackFilter: 'active',
+    activeTrackIndices: activeIndices,
+    showLyrics: true,
+    lang: currentLang(st)
+  });
+}
+
+/* ===== Persistent Live Piano Keyboard ===== */
+function buildKeyboard() {
+  const el = $('kb');
+  if (!el || !el.clientWidth) return;
+
+  let lo = 21;
+  let hi = 108;
+  if (el.clientWidth < 570) {
+    lo = 48;
+    hi = 84;
+    if (currentScore && currentScore.tracks && currentScore.tracks.length) {
+      let minP = 127;
+      let maxP = 0;
+      for (const tr of currentScore.tracks) {
+        for (const n of tr.notes || []) {
+          const p = n.pitch ?? n.n;
+          if (p < minP) minP = p;
+          if (p > maxP) maxP = p;
+        }
+      }
+      if (maxP > minP) {
+        lo = Math.max(21, minP - (minP % 12));
+        hi = Math.min(108, maxP - (maxP % 12) + 11);
+      }
+    }
+  }
+  if (isBlackKey(lo)) lo--;
+  if (isBlackKey(hi)) hi++;
+
+  let whites = 0;
+  for (let n = lo; n <= hi; n++) if (!isBlackKey(n)) whites++;
+  const w = 100 / whites;
+  const showC = (el.clientWidth / whites) >= 14;
+  const sig = `${lo}-${hi}-${showC}`;
+  if (sig === kbRangeSig) return;
+  kbRangeSig = sig;
+
+  el.innerHTML = '';
+  kbKeys.clear();
+  let x = 0;
+  for (let n = lo; n <= hi; n++) {
+    const black = isBlackKey(n);
+    const k = document.createElement('div');
+    k.className = 'key ' + (black ? 'b' : 'w');
+    k.style.left = (black ? x * w - w * 0.3 : x * w) + '%';
+    k.style.width = (black ? w * 0.6 : w) + '%';
+    if (!black) {
+      x++;
+      if (showC && n % 12 === 0) {
+        const lbl = document.createElement('span');
+        lbl.textContent = 'C' + (n / 12 - 1);
+        k.appendChild(lbl);
+      }
+    }
+    el.appendChild(k);
+    kbKeys.set(n, k);
+  }
+}
+
+function updateKeyboardLegend(tracks, lang) {
+  const bar = $('kb-bar');
+  const legend = $('kb-legend');
+  if (!legend || !bar) return;
+  const list = tracks || [];
+  bar.hidden = list.length === 0;
+  legend.innerHTML = '';
+  list.forEach((tr, i) => {
+    const span = document.createElement('span');
+    const dot = document.createElement('i');
+    dot.style.background = trackColor(tr, tr.index ?? i);
+    span.append(dot, trackDisplayName(tr, lang));
+    legend.appendChild(span);
+  });
+}
+
+function getSoundingNoteEntries(activePitches) {
+  const tracks = api.state().tracks || [];
+  if (player && Array.isArray(player.activeNotes) && player.activeNotes.length) {
+    const lagMs = player.audio ? player.audio.getLatencySec() * 1000 : 0;
+    const nowMs = performance.now() - lagMs;
+    const entries = [];
+    for (const a of player.activeNotes) {
+      if (a.onMs <= nowMs && a.offMs > nowMs) {
+        entries.push({ pitch: a.pitch, trackIdx: a.trackIdx ?? 0, color: trackColor(tracks[a.trackIdx], a.trackIdx ?? 0) });
+      }
+    }
+    if (entries.length) return entries;
+  }
+  return (activePitches || []).map((item) => {
+    const pitch = typeof item === 'number' ? item : item.pitch;
+    const trackIdx = typeof item === 'number' ? 0 : (item.trackIndex ?? item.track ?? 0);
+    return { pitch, trackIdx, color: trackColor(tracks[trackIdx], trackIdx) };
+  }).filter((e) => e.pitch != null);
+}
+
+function updateKeyboardNotes(activePitches) {
+  const lit = new Map();
+  for (const item of getSoundingNoteEntries(activePitches)) {
+    if (!lit.has(item.pitch)) lit.set(item.pitch, []);
+    if (!lit.get(item.pitch).includes(item.color)) lit.get(item.pitch).push(item.color);
+  }
+
+  for (const [pitch, keyEl] of kbKeys.entries()) {
+    const colors = lit.get(pitch);
+    if (!colors || !colors.length) {
+      if (keyEl.classList.contains('on')) {
+        keyEl.classList.remove('on');
+        keyEl.style.backgroundColor = '';
+        keyEl.style.backgroundImage = '';
+      }
+    } else {
+      keyEl.classList.add('on');
+      keyEl.style.backgroundColor = colors[0];
+      keyEl.style.backgroundImage = colors.length > 1
+        ? `linear-gradient(90deg, ${colors.map((c, idx) => `${c} ${idx * 100 / colors.length}% ${(idx + 1) * 100 / colors.length}%`).join(', ')})`
+        : '';
+    }
+  }
+}
+
+/* ===== Synced Karaoke & Score Lyrics ===== */
+function renderKaraokeLyrics(tick, st) {
+  const lang = currentLang(st);
+  const lines = (currentScore && currentScore.lyricLines) || [];
+  const prevEl = $('ly-prev');
+  const curEl = $('ly-cur');
+  const nextEl = $('ly-next');
+  const cueEl = $('ly-cue');
+  const scoreCur = $('score-lyric-cur');
+  const scoreNext = $('score-lyric-next');
+
+  if (!lines.length) {
+    lastLyricLineIdx = -1;
+    lyricSpans = [];
+    prevEl.textContent = '';
+    curEl.textContent = st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : '');
+    nextEl.textContent = st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : '');
+    cueEl.textContent = '';
+    scoreCur.textContent = st.currentLyric || '';
+    scoreNext.textContent = st.nextLyric || '';
+    return;
+  }
+
+  const tpb = currentScore.tpb || 480;
+  let idx = lines.findIndex(l => l.endTick > tick - tpb * 0.25);
+  if (idx < 0) idx = lines.length - 1;
+
+  const line = lines[idx];
+  const prevLine = idx > 0 ? lines[idx - 1] : null;
+  const nextLine = idx + 1 < lines.length ? lines[idx + 1] : null;
+
+  if (idx !== lastLyricLineIdx) {
+    lastLyricLineIdx = idx;
+    lyricSpans = [];
+    prevEl.textContent = prevLine ? prevLine.text : '';
+    nextEl.textContent = nextLine ? nextLine.text : '';
+    scoreCur.textContent = line.text || '';
+    scoreNext.textContent = nextLine ? nextLine.text : '';
+
+    curEl.innerHTML = '';
+    const syls = line.syllables && line.syllables.length ? line.syllables : [{ tick: line.startTick, endTick: line.endTick, text: line.text }];
+    syls.forEach((syl, i) => {
+      const sp = document.createElement('span');
+      sp.className = 'ly-syl';
+      sp.textContent = syl.text;
+      curEl.appendChild(sp);
+      lyricSpans.push({ el: sp, start: syl.tick, end: Math.max(syl.tick + 1, syl.endTick || (syls[i + 1]?.tick || line.endTick)) });
+      const nextSyl = syls[i + 1];
+      if (nextSyl && !isCJK(syl.text) && !isCJK(nextSyl.text) && !syl.text.endsWith('-') && !syl.join) {
+        curEl.append(' ');
+      }
+    });
+  }
+
+  for (const s of lyricSpans) {
+    const pct = Math.round(Math.max(0, Math.min(1, (tick - s.start) / (s.end - s.start))) * 100);
+    s.el.style.setProperty('--p', pct + '%');
+  }
+
+  const beatsLeft = (line.startTick - tick) / tpb;
+  if (st.playing && beatsLeft > 0.15) {
+    cueEl.textContent = beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft)));
+  } else {
+    cueEl.textContent = '';
+  }
+}
+
+function renderKaraokeViz(tracks, activePitches, lang) {
+  const viz = $('karaoke-viz');
+  if (!viz) return;
+  const soundingTracks = new Set(getSoundingNoteEntries(activePitches).map((e) => e.trackIdx));
+  if (viz.children.length !== (tracks || []).length) {
+    viz.innerHTML = '';
+    (tracks || []).forEach((tr, i) => {
+      const chip = document.createElement('span');
+      chip.className = 'viz-chip';
+      chip.dataset.trackIndex = String(tr.index ?? i);
+      const dot = document.createElement('i');
+      dot.style.background = trackColor(tr, tr.index ?? i);
+      chip.append(dot, shortPartLabel(tr, lang));
+      viz.appendChild(chip);
+    });
+  }
+  (tracks || []).forEach((tr, i) => {
+    const chip = viz.children[i];
+    if (!chip) return;
+    chip.classList.toggle('is-muted', !!tr.mute);
+    chip.classList.toggle('is-sounding', !tr.mute && (tr.active || soundingTracks.has(tr.index ?? i)));
+  });
+}
+
+/* ===== Part Pills & Track Rows ===== */
+function renderPartPills(tracks, lang) {
+  const wrap = $('part-pills');
+  const sig = lang + '|' + (tracks || []).map(tr => `${tr.index}:${tr.name}`).join('|');
+  if (sig !== wrap.dataset.sig) {
+    wrap.dataset.sig = sig;
+    wrap.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'part-pill';
+    allBtn.dataset.part = 'all';
+    allBtn.textContent = t('partAll', lang);
+    allBtn.title = t('partAllTitle', lang);
+    allBtn.onclick = () => {
+      const cur = api.state().tracks || [];
+      if (cur.length && cur.every(tr => !tr.mute)) cur.forEach((_, i) => api.setMute(i, true));
+      else api.applyCommand({ action: 'status', part: 'all' }, 'ui');
+    };
+    wrap.appendChild(allBtn);
+
+    (tracks || []).forEach((tr, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'part-pill';
+      btn.dataset.part = tr.role && tr.role !== 'other' ? tr.role : String(i + 1);
+      btn.dataset.trackIndex = String(i);
+      btn.title = t('partToggleTitle', lang, { name: trackDisplayName(tr, lang) });
+      const dot = document.createElement('span');
+      dot.className = 'p-dot';
+      dot.style.background = trackColor(tr, i);
+      btn.append(dot, shortPartLabel(tr, lang));
+      btn.onclick = () => {
+        const cur = api.state().tracks || [];
+        if (cur[i]) api.setMute(i, !cur[i].mute);
+      };
+      wrap.appendChild(btn);
+    });
+  }
+
+  const list = tracks || [];
+  const allUnmuted = list.length > 0 && list.every(tr => !tr.mute);
+
+  for (const btn of wrap.querySelectorAll('.part-pill')) {
+    const active = btn.dataset.part === 'all'
+      ? (allUnmuted || !list.length)
+      : !list[Number(btn.dataset.trackIndex)]?.mute;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function renderTrackRows(tracks, lang) {
+  const container = $('tracks-container');
+  const list = tracks || [];
+  if (!list.length) {
+    lastTrackSig = '';
+    container.innerHTML = `<div class="drawer-empty" data-testid="tracks-empty">${t('tracksEmpty', lang)}</div>`;
+    return;
+  }
+
+  const sig = lang + '|' + list.map(tr => `${tr.index}:${tr.name}`).join('|');
+  if (sig !== lastTrackSig) {
+    lastTrackSig = sig;
+    container.innerHTML = '';
+    list.forEach((tr, i) => {
+      const displayName = trackDisplayName(tr, lang);
+      const row = document.createElement('div');
+      row.className = 'track-row';
+      row.dataset.testid = 'track-row';
+      row.dataset.trackIndex = String(i);
+      row.dataset.trackName = tr.name;
+
+      const top = document.createElement('div');
+      top.className = 'track-top';
+      const idWrap = document.createElement('div');
+      idWrap.className = 'track-id';
+      const dot = document.createElement('span');
+      dot.className = 'track-dot';
+      dot.style.background = trackColor(tr, i);
+      const name = document.createElement('span');
+      name.className = 'track-name';
+      name.textContent = displayName;
+      idWrap.append(dot, name);
+      const badge = document.createElement('span');
+      badge.className = 'track-badge';
+      badge.dataset.role = 'load-badge';
+      top.append(idWrap, badge);
+
+      const ctrl = document.createElement('div');
+      ctrl.className = 'track-controls';
+      const vol = document.createElement('input');
+      vol.type = 'range';
+      vol.min = '0';
+      vol.max = '100';
+      vol.dataset.testid = 'track-volume';
+      vol.dataset.trackIndex = String(i);
+      vol.setAttribute('aria-label', `${displayName}`);
+      const vv = document.createElement('span');
+      vv.className = 'track-vv';
+
+      const muteLbl = document.createElement('label');
+      muteLbl.className = 'track-mute-lbl';
+      const muteCb = document.createElement('input');
+      muteCb.type = 'checkbox';
+      muteCb.dataset.testid = 'track-mute';
+      muteCb.dataset.trackIndex = String(i);
+      muteCb.setAttribute('aria-label', `${t('mute', lang)}: ${displayName}`);
+      muteLbl.append(muteCb, t('mute', lang));
+
+      const soloBtn = document.createElement('button');
+      soloBtn.type = 'button';
+      soloBtn.className = 'track-solo-btn';
+      soloBtn.dataset.testid = 'track-solo';
+      soloBtn.dataset.trackIndex = String(i);
+      soloBtn.textContent = t('solo', lang);
+
+      ctrl.append(vol, vv, muteLbl, soloBtn);
+
+      const timbres = document.createElement('div');
+      timbres.className = 'track-timbres';
+      const tmSel = document.createElement('select');
+      tmSel.className = 'input';
+      tmSel.dataset.testid = 'track-timbre';
+      tmSel.dataset.trackIndex = String(i);
+      fillTimbreSelect(tmSel, false, lang);
+
+      const laySel = document.createElement('select');
+      laySel.className = 'input';
+      laySel.dataset.testid = 'track-layer';
+      laySel.dataset.trackIndex = String(i);
+      fillTimbreSelect(laySel, true, lang);
+      timbres.append(tmSel, laySel);
+
+      vol.oninput = () => {
+        const pct = Number(vol.value);
+        vv.textContent = pct + '%';
+        api.setVolume(i, pct);
+      };
+      muteCb.onchange = () => api.setMute(i, muteCb.checked);
+      soloBtn.onclick = () => api.applyCommand({ action: 'status', part: String(i + 1) }, 'ui');
+      tmSel.onchange = () => api.setTimbre(i, tmSel.value);
+      laySel.onchange = () => api.setLayer(i, laySel.value);
+
+      row.append(top, ctrl, timbres);
+      container.appendChild(row);
+    });
+  }
+
+  const soloCount = list.filter(tr => !tr.mute).length;
+  list.forEach((tr, i) => {
+    const row = container.children[i];
+    if (!row) return;
+    row.classList.toggle('muted', !!tr.mute);
+    row.classList.toggle('soloed', soloCount === 1 && !tr.mute);
+    const vol = row.querySelector('[data-testid="track-volume"]');
+    const vv = row.querySelector('.track-vv');
+    const cb = row.querySelector('[data-testid="track-mute"]');
+    const tm = row.querySelector('[data-testid="track-timbre"]');
+    const ly = row.querySelector('[data-testid="track-layer"]');
+    const badge = row.querySelector('[data-role="load-badge"]');
+
+    const pct = Math.round((tr.vol != null ? tr.vol : 0.8) * 100);
+    if (document.activeElement !== vol) vol.value = String(pct);
+    vv.textContent = pct + '%';
+    cb.checked = !!tr.mute;
+    if (tr.timbre && tm.value !== tr.timbre) tm.value = tr.timbre;
+    const layerVal = tr.layer || '';
+    if (ly.value !== layerVal) ly.value = layerVal;
+    const loadState = tr.loadState || '';
+    badge.dataset.state = loadState;
+    badge.textContent = loadState === 'loading' ? t('loadLoading', lang) : loadState === 'ready' ? t('loadReady', lang) : loadState === 'failed' ? t('loadSynth', lang) : '';
+  });
+}
+
+/* ===== Profiles UI ===== */
+function renderProfiles(activeId, lang) {
+  const all = listProfiles();
+  const builtins = all.filter(p => p.builtin);
+  const customs = all.filter(p => !p.builtin);
+
+  const select = $('profile-select');
+  select.innerHTML = '';
+  for (const p of all) {
+    select.appendChild(new Option(profileDisplayName(p, lang), p.id));
+  }
+  if (activeId && all.some(p => p.id === activeId)) {
+    select.value = activeId;
+  }
+
+  const makeCard = (p) => {
+    const card = document.createElement('div');
+    card.className = 'profile-card' + (p.id === activeId ? ' is-active' : '');
+    card.dataset.testid = `profile-card-${p.id}`;
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+
+    const main = document.createElement('div');
+    main.className = 'profile-card-main';
+    const nameRow = document.createElement('div');
+    nameRow.className = 'profile-card-name';
+    nameRow.textContent = profileDisplayName(p, lang);
+    if (p.id === activeId) {
+      const tag = document.createElement('span');
+      tag.className = 'profile-active-tag';
+      tag.textContent = t('activeTag', lang);
+      nameRow.appendChild(tag);
+    }
+    const meta = document.createElement('div');
+    meta.className = 'profile-card-meta';
+    const viewLbl = p.view === 'karaoke' ? t('metaKaraoke', lang) : t('metaScore', lang);
+    const outLbl = p.output === 'midi' ? t('metaMidi', lang) : p.output === 'audio' ? t('metaSpeakers', lang) : t('metaAuto', lang);
+    meta.textContent = `${viewLbl} · ${outLbl}`;
+    main.append(nameRow, meta);
+    card.appendChild(main);
+
+    const apply = () => api.applyCommand({ action: 'status', profile: p.id }, 'ui');
+    card.onclick = apply;
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply(); } };
+
+    if (!p.builtin) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'profile-del';
+      del.dataset.testid = `delete-profile-${p.id}`;
+      del.textContent = t('deleteBtn', lang);
+      del.onclick = (e) => {
+        e.stopPropagation();
+        api.deleteProfile(p.id);
+        renderProfiles(api.state().profile, currentLang());
+      };
+      card.appendChild(del);
+    }
+    return card;
+  };
+
+  const bWrap = $('builtin-profiles');
+  bWrap.innerHTML = '';
+  builtins.forEach(p => bWrap.appendChild(makeCard(p)));
+
+  const cGroup = $('custom-profiles-group');
+  const cWrap = $('custom-profiles');
+  cWrap.innerHTML = '';
+  customs.forEach(p => cWrap.appendChild(makeCard(p)));
+  cGroup.hidden = customs.length === 0;
+}
+
+/* ===== Audio Output Speaker Picker ===== */
+async function initAudioSinkPicker() {
+  if (sinkInitDone || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  sinkInitDone = true;
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
+  if (!devs.length) return;
+  const sel = $('sink');
+  const lang = currentLang();
+  sel.innerHTML = `<option value="">${t('systemDefault', lang)}</option>`;
+  devs.forEach((d, i) => {
+    sel.appendChild(new Option(d.label || `${t('metaSpeakers', lang)} ${i + 1}`, d.deviceId));
+  });
+  $('sink-field').hidden = false;
+  sel.onchange = () => {
+    api.setAudioSink(sel.value);
+  };
+}
+
+/* ===== MCP Drawer UI ===== */
+function renderMcpUi() {
+  const lang = currentLang();
+  const status = mcp.getStatus();
+  const room = mcp.getRoom();
+  const pill = $('mcp-pill');
+  pill.dataset.status = status;
+  $('mcp-room-badge').textContent = room;
+  $('empty-room-code').textContent = room;
+
+  const dot = $('drawer-mcp-dot');
+  dot.dataset.status = status;
+  $('drawer-mcp-status').textContent = status === 'connected'
+    ? t('mcpConnected', lang, { room })
+    : status === 'connecting'
+      ? t('mcpConnecting', lang, { room })
+      : t('mcpReconnecting', lang, { room });
+  $('webmcp-status').textContent = mcp.hasWebMcp()
+    ? t('webMcpActive', lang)
+    : t('webMcpReady', lang);
+
+  const roomInput = $('mcp-room-input');
+  if (document.activeElement !== roomInput) roomInput.value = room;
+  $('mcp-endpoint-url').textContent = mcp.getEndpointUrl();
+  $('mcp-config-snippet').textContent = mcp.getConfigSnippet();
+}
+
+function renderMcpLog() {
+  const lang = currentLang();
+  const wrap = $('mcp-log');
+  const items = mcp.getLog();
+  if (!items.length) {
+    wrap.innerHTML = `<div class="drawer-empty">${t('mcpLogEmpty', lang)}</div>`;
+    return;
+  }
+  wrap.innerHTML = '';
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'mcp-log-item' + (item.ok ? '' : ' is-err');
+    const msg = document.createElement('span');
+    msg.className = 'mcp-log-msg';
+    msg.textContent = `${item.ok ? '✓' : '✕'} ${item.summary}`;
+    const time = document.createElement('span');
+    time.className = 'mcp-log-time';
+    time.textContent = item.time;
+    row.append(msg, time);
+    wrap.appendChild(row);
+  }
+}
+
+/* ===== Drawer Control ===== */
+function setDrawerTab(tabName) {
+  document.querySelectorAll('.drawer-tab').forEach(btn => {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.drawer-panel').forEach(panel => {
+    panel.hidden = panel.dataset.panel !== tabName;
+  });
+  if (tabName === 'audio') initAudioSinkPicker();
+  if (tabName === 'mcp') {
+    renderMcpUi();
+    renderMcpLog();
+  }
+}
+
+function openDrawer(tabName) {
+  if (tabName) setDrawerTab(tabName);
+  $('drawer-backdrop').hidden = false;
+  $('setup-drawer').hidden = false;
+  $('setup-btn').setAttribute('aria-expanded', 'true');
+}
+
+function closeDrawer() {
+  $('drawer-backdrop').hidden = true;
+  $('setup-drawer').hidden = true;
+  $('setup-btn').setAttribute('aria-expanded', 'false');
+}
+
+/* ===== Main State Renderer ===== */
+function renderState(st) {
+  if (!st) return;
+  const lang = currentLang(st);
+  applyLanguageChrome(lang);
+
+  // Backward-compatible state mirrors
+  $('piano-state-json').textContent = JSON.stringify(st);
+  $('st').textContent = st.status || '';
+  document.body.dataset.playing = String(!!st.playing);
+  document.body.dataset.loaded = String(!!st.loaded);
+  document.body.dataset.measure = String(st.measure || 0);
+  document.body.dataset.view = st.view || 'score';
+  document.body.dataset.notation = 'staff';
+
+  const keyDisplay = formatKeyDisplay(st.keyName || 'C major', lang);
+
+  // Header song title & meta
+  $('song-title').textContent = st.loaded ? (st.title || t('untitledScore', lang)) : t('defaultSongTitle', lang);
+  const metaEl = $('song-meta');
+  if (st.loaded) {
+    const bits = [keyDisplay, st.timeSig, st.bpm ? `♩=${Math.round(st.bpm)}` : ''].filter(Boolean);
+    metaEl.textContent = bits.join(' · ');
+    metaEl.hidden = bits.length === 0;
+  } else {
+    metaEl.hidden = true;
+  }
+
+  // Stage pane visibility
+  const view = st.view || 'score';
+  const showKaraoke = !!st.loaded && view === 'karaoke';
+  $('empty-state').hidden = !!st.loaded;
+  $('view-score').hidden = !st.loaded || view !== 'score';
+  $('view-karaoke').hidden = !showKaraoke;
+  document.body.classList.toggle('view-karaoke', showKaraoke);
+  karaokeBg.setActive(showKaraoke);
+  if (!st.playing) karaokeBg.pulseFromNotes(0, false);
+
+  // View toggle buttons
+  document.querySelectorAll('button[data-view]').forEach(btn => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // Always keep keyboard built & visible
+  buildKeyboard();
+
+  // Transport Play / Pause
+  $('play-icon').textContent = st.playing ? '⏸' : '▶';
+  $('play-label').textContent = t(st.playing ? 'pause' : 'play', lang);
+  $('play').setAttribute('aria-label', t(st.playing ? 'pause' : 'play', lang));
+
+  // Measure & Progress
+  const curM = st.measure || 1;
+  const totM = st.totalMeasures || 1;
+  $('pos').textContent = st.loaded ? t('barPos', lang, { cur: curM, total: totM }) : t('barEmpty', lang);
+  const pct = Math.max(0, Math.min(100, (st.progress || 0) * 100));
+  $('prog-fill').style.width = pct + '%';
+  $('prog-thumb').style.left = pct + '%';
+  const progWrap = $('progress-wrap');
+  progWrap.setAttribute('aria-valuemax', String(totM));
+  progWrap.setAttribute('aria-valuenow', String(curM));
+
+  // Karaoke metadata badge
+  $('km-bar').textContent = t('barPos', lang, { cur: curM, total: totM });
+  $('km-key').textContent = keyDisplay;
+  $('km-time').textContent = st.timeSig || '4/4';
+  $('km-bpm').textContent = `♩=${Math.round(st.bpm || 84)}`;
+
+  // Tempo
+  $('tv').textContent = `${Math.round(st.tempoPct || 100)}%`;
+
+  // Transpose
+  const shift = st.transpose || 0;
+  $('transpose-val').textContent = shift > 0 ? `+${shift}` : shift < 0 ? `−${-shift}` : '0';
+  $('transpose-val').classList.toggle('is-shifted', shift !== 0);
+  $('transpose-val').title = t('transposeReset', lang, { key: keyDisplay });
+  $('transpose-down').title = t('transposeDown', lang);
+  $('transpose-up').title = t('transposeUp', lang);
+  $('transpose-down').setAttribute('aria-label', t('transposeDown', lang));
+  $('transpose-up').setAttribute('aria-label', t('transposeUp', lang));
+  $('transpose-down').disabled = !st.loaded || shift <= -12;
+  $('transpose-up').disabled = !st.loaded || shift >= 12;
+
+  // Loop UI
+  const loop = st.loop;
+  const loopActive = !!(loop && loop.enabled && loop.start && loop.end);
+  $('loop-badge').hidden = !loopActive;
+  $('prog-loop').hidden = !loopActive;
+  if (loopActive) {
+    $('loop-badge-text').textContent = t('loopBadge', lang, { start: loop.start, end: loop.end });
+    const leftPct = ((loop.start - 1) / Math.max(1, totM)) * 100;
+    const widthPct = ((loop.end - loop.start + 1) / Math.max(1, totM)) * 100;
+    $('prog-loop').style.left = `${Math.max(0, leftPct)}%`;
+    $('prog-loop').style.width = `${Math.min(100 - leftPct, Math.max(2, widthPct))}%`;
+  }
+  if (loop && loop.start && document.activeElement !== $('la')) $('la').value = String(loop.start);
+  if (loop && loop.end && document.activeElement !== $('lb')) $('lb').value = String(loop.end);
+  $('la').max = String(totM);
+  $('lb').max = String(totM);
+
+  // Audio & MIDI drawer controls
+  const omode = $('omode');
+  if (st.output && omode.value !== st.output) omode.value = st.output;
+  $('out-status').textContent = formatOutputStatus(st, lang);
+
+  const midiDevices = st.midiDevices || [];
+  const midiSig = lang + '|' + midiDevices.map(d => `${d.id}:${d.name}`).join('|');
+  if (midiSig !== lastMidiSig) {
+    lastMidiSig = midiSig;
+    const devSel = $('dev');
+    devSel.innerHTML = '';
+    if (!midiDevices.length) {
+      devSel.appendChild(new Option(t('noMidiDevice', lang), ''));
+    } else {
+      for (const d of midiDevices) devSel.appendChild(new Option(d.name, d.id));
+    }
+  }
+  const midiId = st.midiDevice && typeof st.midiDevice === 'object' ? st.midiDevice.id : (st.midiDevice || '');
+  if (midiId && $('dev').value !== midiId) $('dev').value = midiId;
+
+  const mvPct = Math.round((st.masterVol != null ? (st.masterVol <= 1 ? st.masterVol * 100 : st.masterVol) : 90));
+  if (document.activeElement !== $('master')) $('master').value = String(mvPct);
+  $('mv').textContent = mvPct + '%';
+  $('click').checked = !!st.click;
+
+  // Dynamic Part Pills, Tracks, Keyboard Legend & Profiles
+  renderPartPills(st.tracks, lang);
+  renderTrackRows(st.tracks, lang);
+  updateKeyboardLegend(st.tracks, lang);
+  renderProfiles(st.profile, lang);
+  renderKaraokeViz(st.tracks, [], lang);
+
+  // Sync score renderer options, current measure & lyrics
+  syncScoreOptions(st);
+  if (scoreRenderer && st.loaded && view === 'score' && !st.playing) {
+    scoreRenderer.updatePlayhead({
+      tick: st.tick || 0,
+      measure: curM,
+      beat: 1,
+      activeNoteIds: [],
+      playing: false
+    });
+  }
+  renderKaraokeLyrics(st.tick || 0, st);
+}
+
+/* ===== Progress Scrub Bar ===== */
+function bindScrubBar() {
+  const wrap = $('progress-wrap');
+  const tip = $('prog-tip');
+  let dragging = false;
+
+  const measureFromClientX = (clientX) => {
+    const rect = wrap.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const tot = Math.max(1, api.state().totalMeasures || 1);
+    return { frac, measure: Math.max(1, Math.min(tot, Math.floor(frac * tot) + 1)) };
+  };
+
+  const seekAt = (clientX) => {
+    const st = api.state();
+    if (!st.loaded) return;
+    const { measure } = measureFromClientX(clientX);
+    api.applyCommand({ action: st.playing ? 'play' : 'status', measure }, 'ui');
+  };
+
+  wrap.addEventListener('pointerdown', (e) => {
+    if (!api.state().loaded) return;
+    dragging = true;
+    wrap.setPointerCapture(e.pointerId);
+    seekAt(e.clientX);
+  });
+
+  wrap.addEventListener('pointermove', (e) => {
+    if (!api.state().loaded) return;
+    const { frac, measure } = measureFromClientX(e.clientX);
+    tip.textContent = t('barTip', currentLang(), { n: measure });
+    tip.style.left = `${frac * 100}%`;
+    tip.hidden = false;
+    if (dragging) seekAt(e.clientX);
+  });
+
+  wrap.addEventListener('pointerup', () => { dragging = false; });
+  wrap.addEventListener('pointerleave', () => { if (!dragging) tip.hidden = true; });
+}
+
+/* ===== Wire DOM Events ===== */
+function bindEvents() {
+  // File loading
+  const triggerFile = () => $('f').click();
+  $('empty-file-btn').onclick = triggerFile;
+  $('drawer-file-btn').onclick = triggerFile;
+  $('f').onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    await api.load(buf, file.name);
+    e.target.value = '';
+    closeDrawer();
+  };
+
+  // Demo song loading
+  $('empty-demo-btn').onclick = async () => {
+    await api.loadDemo(currentLang());
+    closeDrawer();
+  };
+  $('drawer-demo-btn').onclick = async () => {
+    await api.loadDemo('en');
+    closeDrawer();
+  };
+  $('drawer-demo-zh-btn').onclick = async () => {
+    await api.loadDemo('zh');
+    closeDrawer();
+  };
+
+  // Load URL
+  $('load-url-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const url = $('load-url-input').value.trim();
+    if (!url) return;
+    await api.loadUrl(url);
+    $('load-url-input').value = '';
+    closeDrawer();
+  };
+
+  // Drag & Drop anywhere on page
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    document.body.classList.add('dropping');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget == null) document.body.classList.remove('dropping');
+  });
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    document.body.classList.remove('dropping');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) await api.load(await file.arrayBuffer(), file.name);
+  });
+
+  // Language toggle (topbar pill + Display drawer buttons)
+  const setLang = (nextLang) => {
+    api.applyCommand({ action: 'status', lang: nextLang }, 'ui');
+  };
+  $('lang-toggle').onclick = () => {
+    setLang(currentLang() === 'zh' ? 'en' : 'zh');
+  };
+  document.querySelectorAll('[data-display-lang]').forEach((btn) => {
+    btn.onclick = () => setLang(btn.dataset.displayLang);
+  });
+
+  // Transport controls
+  $('play').onclick = () => {
+    const st = api.state();
+    api.applyCommand({ action: st.playing ? 'pause' : 'play' }, 'ui');
+  };
+  $('stop').onclick = () => api.applyCommand({ action: 'stop' }, 'ui');
+
+  $('tempo-down').onclick = () => {
+    const next = Math.max(40, (api.state().tempoPct || 100) - 5);
+    api.applyCommand({ action: 'status', tempoPct: next }, 'ui');
+  };
+  $('tempo-up').onclick = () => {
+    const next = Math.min(160, (api.state().tempoPct || 100) + 5);
+    api.applyCommand({ action: 'status', tempoPct: next }, 'ui');
+  };
+
+  const shiftKey = (n) => api.applyCommand({ action: 'status', transpose: n }, 'ui');
+  $('transpose-down').onclick = () => shiftKey((api.state().transpose || 0) - 1);
+  $('transpose-up').onclick = () => shiftKey((api.state().transpose || 0) + 1);
+  $('transpose-val').onclick = () => shiftKey(0);
+
+  // View toggle
+  document.querySelectorAll('button[data-view]').forEach(btn => {
+    btn.onclick = () => api.applyCommand({ action: 'status', view: btn.dataset.view }, 'ui');
+  });
+
+  // Header MCP pill, Profile selector, Setup button
+  $('mcp-pill').onclick = () => openDrawer('mcp');
+  $('setup-btn').onclick = () => openDrawer();
+  $('drawer-close').onclick = closeDrawer;
+  $('drawer-backdrop').onclick = closeDrawer;
+
+  $('profile-select').onchange = (e) => {
+    api.applyCommand({ action: 'status', profile: e.target.value }, 'ui');
+  };
+
+  // Drawer tabs
+  document.querySelectorAll('.drawer-tab').forEach(btn => {
+    btn.onclick = () => setDrawerTab(btn.dataset.tab);
+  });
+
+  // Save custom profile
+  $('save-profile-form').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('new-profile-name').value.trim();
+    if (!name) return;
+    const saved = api.saveCurrentProfile(name);
+    $('new-profile-name').value = '';
+    renderProfiles(saved.id, currentLang());
+  };
+
+  // Track preset chips
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.onclick = () => {
+      const p = btn.dataset.preset;
+      if (p === 'karaoke') api.karaokeLevels();
+      else api.applyCommand({ action: 'status', part: p }, 'ui');
+    };
+  });
+
+  // Audio & MIDI controls
+  $('omode').onchange = (e) => api.applyCommand({ action: 'status', output: e.target.value }, 'ui');
+  $('dev').onchange = (e) => api.selectMidiDevice(e.target.value);
+  $('master').oninput = (e) => {
+    const val = Number(e.target.value);
+    $('mv').textContent = val + '%';
+    api.setMasterVolume(val);
+  };
+  $('click').onchange = (e) => api.applyCommand({ action: 'status', click: e.target.checked }, 'ui');
+  $('test-btn').onclick = () => api.playTestNotes();
+
+  // A-B Loop controls
+  $('loop-apply').onclick = () => {
+    const start = Math.max(1, parseInt($('la').value, 10) || 1);
+    const end = Math.max(start, parseInt($('lb').value, 10) || start);
+    api.applyCommand({ action: 'status', loopStart: start, loopEnd: end }, 'ui');
+  };
+  const clearLoop = () => api.applyCommand({ action: 'status', clearLoop: true }, 'ui');
+  $('loop-clear').onclick = clearLoop;
+  $('loop-badge-clear').onclick = clearLoop;
+
+  // MCP Agent controls
+  $('mcp-room-form').onsubmit = (e) => {
+    e.preventDefault();
+    mcp.setRoom($('mcp-room-input').value);
+    renderMcpUi();
+  };
+  $('mcp-new-room').onclick = () => {
+    mcp.generateRoom();
+    renderMcpUi();
+  };
+  $('copy-mcp-url').onclick = (e) => copyText(mcp.getEndpointUrl(), e.currentTarget);
+  $('copy-mcp-config').onclick = (e) => copyText(mcp.getConfigSnippet(), e.currentTarget);
+
+  // Display controls: lyric size & fullscreen
+  const applyLyricSize = (sz) => {
+    document.body.dataset.lyricSize = sz;
+    localStorage.setItem('piano.lyricSize', sz);
+    document.querySelectorAll('[data-lyric-size-btn]').forEach(b => {
+      const active = b.dataset.lyricSizeBtn === sz;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+  };
+  applyLyricSize(localStorage.getItem('piano.lyricSize') || 'm');
+  document.querySelectorAll('[data-lyric-size-btn]').forEach(btn => {
+    btn.onclick = () => applyLyricSize(btn.dataset.lyricSizeBtn);
+  });
+
+  $('fullscreen-btn').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  };
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeDrawer();
+      return;
+    }
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.code === 'Space') {
+      if (tag === 'BUTTON') return;
+      e.preventDefault();
+      const st = api.state();
+      api.applyCommand({ action: st.playing ? 'pause' : 'play' }, 'ui');
+    } else if (/^[1-9]$/.test(e.key)) {
+      const idx = parseInt(e.key, 10) - 1;
+      const tr = (api.state().tracks || [])[idx];
+      if (tr) api.setMute(idx, !tr.mute);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      api.applyCommand({ action: 'status', tempoPct: Math.min(160, (api.state().tempoPct || 100) + 5) }, 'ui');
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      api.applyCommand({ action: 'status', tempoPct: Math.max(40, (api.state().tempoPct || 100) - 5) }, 'ui');
+    } else if (e.key === 'c' || e.key === 'C') {
+      api.applyCommand({ action: 'status', click: !api.state().click }, 'ui');
+    }
+  });
+
+  bindScrubBar();
+}
+
+/* ===== Player & MCP Event Listeners ===== */
+window.addEventListener('piano:loaded', () => {
+  currentScore = api.getScore();
+  lastLyricLineIdx = -2;
+  const st = api.state();
+  if (scoreRenderer && currentScore) {
+    scoreRenderer.setScore(currentScore);
+    syncScoreOptions(st);
+  }
+  updateKeyboardLegend(st.tracks, currentLang(st));
+  buildKeyboard();
+  renderState(st);
+});
+
+window.addEventListener('piano:transposed', () => {
+  if (scoreRenderer && currentScore) scoreRenderer.setScore(currentScore);
+});
+
+window.addEventListener('piano:statechange', (e) => {
+  renderState(e.detail || api.state());
+});
+
+window.addEventListener('piano:playing', (e) => {
+  renderState(e.detail || api.state());
+});
+
+window.addEventListener('piano:stopped', (e) => {
+  const st = e.detail || api.state();
+  updateKeyboardNotes([]);
+  karaokeBg.pulseFromNotes(0, false);
+  if (scoreRenderer) {
+    scoreRenderer.updatePlayhead({ tick: st.tick || 0, measure: st.measure || 1, beat: 1, activeNoteIds: [], playing: false });
+  }
+  renderState(st);
+});
+
+window.addEventListener('piano:tick', (e) => {
+  const d = e.detail || {};
+  const st = api.state();
+  const lang = currentLang(st);
+  const curM = d.measure || st.measure || 1;
+  const totM = st.totalMeasures || 1;
+  const pct = Math.max(0, Math.min(100, (d.progress != null ? d.progress : (st.progress || 0)) * 100));
+
+  $('pos').textContent = t('barPos', lang, { cur: curM, total: totM });
+  $('km-bar').textContent = t('barPos', lang, { cur: curM, total: totM });
+  $('prog-fill').style.width = pct + '%';
+  $('prog-thumb').style.left = pct + '%';
+  $('progress-wrap').setAttribute('aria-valuenow', String(curM));
+
+  if (scoreRenderer && st.view === 'score') {
+    scoreRenderer.updatePlayhead({
+      tick: d.tick || 0,
+      measure: curM,
+      beat: d.beat || 1,
+      activeNoteIds: d.activeNoteIds || [],
+      playing: !!st.playing
+    });
+  }
+
+  const pitches = d.activePitches || [];
+  renderKaraokeLyrics(d.tick || 0, st);
+  renderKaraokeViz(st.tracks, pitches, lang);
+  updateKeyboardNotes(pitches);
+  karaokeBg.pulseFromNotes(pitches.length, !!st.playing);
+});
+
+window.addEventListener('piano:command', (e) => {
+  const d = e.detail || {};
+  if (!d.summary || d.source === 'ui') return;
+  const lang = currentLang();
+  const prefix = d.source === 'hash' ? t('toastPrefixHash', lang) : t('toastPrefixMuse', lang);
+  showToast(`${prefix}${d.summary}`);
+});
+
+window.addEventListener('piano:mcp-status', renderMcpUi);
+window.addEventListener('piano:mcp-log', renderMcpLog);
+
+if (window.ResizeObserver) {
+  new ResizeObserver(() => buildKeyboard()).observe($('kb-dock'));
+  new ResizeObserver(() => karaokeBg.resize()).observe($('karaoke-canvas'));
+}
+window.addEventListener('resize', () => karaokeBg.resize());
+
+/* ===== Boot ===== */
+initScoreRenderer();
+bindEvents();
+renderMcpUi();
+renderMcpLog();
+renderState(api.state());
