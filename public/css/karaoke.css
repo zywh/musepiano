@@ -14,7 +14,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #0d1b33;
+  background: var(--panel);
   border-left: 1px solid var(--line);
 }
 .queue-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; }
@@ -40,7 +40,7 @@
 .q-row.is-current { padding: 8px 10px; margin: 0 -10px; border: 0; border-radius: 10px; background: var(--gold-dim); }
 .q-row.is-current .q-num, .q-row.is-current .q-title { color: var(--gold-bright); }
 .q-row.is-past .q-title { color: var(--dim); font-weight: 500; }
-.q-row.is-error .q-num, .q-row.is-error .q-by { color: #ff9aa5; }
+.q-row.is-error .q-num, .q-row.is-error .q-by { color: var(--error-ink); }
 .q-actions { flex: none; display: flex; gap: 2px; }
 .q-btn {
   width: 34px; height: 34px;
@@ -76,7 +76,7 @@
   position: absolute; inset: 0; z-index: 5;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   padding: 24px; text-align: center;
-  background: rgba(7, 14, 28, 0.9);
+  background: var(--stage-veil);
 }
 .intro-label { color: var(--gold); font-size: 16px; }
 .song-intro strong { font-size: clamp(28px, 6vw, 60px); line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
@@ -106,7 +106,7 @@
 .dock-guide .step-label { padding: 0 8px 0 12px; font-size: 13px; }
 .dock-seg { height: 38px; padding: 0 12px; border-color: transparent; background: transparent; }
 .dock-queue { margin-left: auto; }
-.dock-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--gold); color: #091426; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.dock-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--gold); color: var(--on-gold); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 .mixer {
   position: absolute; left: 312px; bottom: calc(100% + 8px); z-index: 40;
@@ -114,7 +114,7 @@
   display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
   padding: 16px;
   border: 1px solid var(--line-strong); border-radius: 14px;
-  background: #0d1b33; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  background: var(--panel); box-shadow: 0 16px 40px var(--shadow);
 }
 .mixer .help-text { grid-column: 1 / -1; margin: 0; }
 .mixer .mini-field { min-width: 0; font-size: 13px; }
@@ -123,13 +123,13 @@
 .dialog {
   width: min(400px, calc(100vw - 32px)); padding: 22px;
   border: 1px solid var(--line-strong); border-radius: 16px;
-  background: #0d1b33; color: var(--ink);
+  background: var(--panel); color: var(--ink);
 }
-.dialog::backdrop { background: rgba(4, 10, 20, 0.7); }
+.dialog::backdrop { background: var(--backdrop); }
 .dialog h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .dialog form { display: flex; flex-direction: column; gap: 12px; }
 .dialog p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.5; }
-.dialog .dialog-error { min-height: 21px; color: #ff9aa5; }
+.dialog .dialog-error { min-height: 21px; color: var(--error-ink); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .help-dialog { width: min(680px, calc(100vw - 24px)); max-height: min(760px, calc(100dvh - 32px)); padding: 0; overflow: hidden; }
@@ -138,7 +138,7 @@
 .help-content details { border-bottom: 1px solid var(--line); }
 .help-content summary { padding: 14px 0; font-size: 16px; font-weight: 600; cursor: pointer; }
 .help-content ol, .help-content ul { margin: 0 0 14px; padding-left: 22px; }
-.help-content li, .help-content p { font-size: 14.5px; line-height: 1.65; color: #c3d0e6; }
+.help-content li, .help-content p { font-size: 14.5px; line-height: 1.65; color: var(--body-ink); }
 .help-content li { margin-bottom: 6px; }
 .help-content p { margin: 0 0 14px; }
 .help-content b { color: var(--ink); font-weight: 600; }
@@ -177,7 +177,7 @@
 .qr-card .qr-box { width: 104px; }
 .qr-card-text { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.45; color: var(--dim); }
 .qr-card-text strong { font-size: 16px; color: var(--gold-bright); }
-.member.is-agent { color: #9fd0ff; }
+.member.is-agent { color: var(--agent-ink); }
 #queue-mcp { text-decoration: none; }
 .invite-dialog { width: min(860px, calc(100vw - 32px)); padding: 28px; }
 .invite-dialog[open] { display: flex; align-items: center; gap: 32px; }

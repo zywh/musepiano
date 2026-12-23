@@ -500,6 +500,7 @@ export class McpClient {
             masterVol: { type: 'number' },
             view: { type: 'string', enum: ['karaoke', 'score'] },
             lang: { type: 'string', enum: ['zh', 'en'] },
+            theme: { type: 'string', enum: ['dark', 'light'] },
             profile: { type: 'string' },
             loopStart: { type: 'number' },
             loopEnd: { type: 'number' },
@@ -522,12 +523,13 @@ export class McpClient {
       },
       {
         name: 'piano_set_view',
-        description: 'Switch view (karaoke/score), language (zh/en), or apply a profile.',
+        description: 'Switch view (karaoke/score), language (zh/en), colour theme (dark/light), or apply a profile.',
         inputSchema: {
           type: 'object',
           properties: {
             view: { type: 'string', enum: ['karaoke', 'score'] },
             lang: { type: 'string', enum: ['zh', 'en'] },
+            theme: { type: 'string', enum: ['dark', 'light'] },
             profile: { type: 'string' }
           }
         },

@@ -14,9 +14,101 @@
   --green: #38d39f;
   --amber: #f2b84b;
   --red: #e85d6c;
+  --on-gold: #091426;
+  --panel: #0d1b33;
+  --field: #091426;
+  --code-bg: #071020;
+  --code-ink: #cde0ff;
+  --body-ink: #c3d0e6;
+  --error-ink: #ff9aa5;
+  --agent-ink: #9fd0ff;
+  --well: rgba(9, 20, 38, 0.65);
+  --bar: rgba(9, 20, 38, 0.78);
+  --bar-soft: rgba(16, 32, 59, 0.56);
+  --dock: rgba(7, 16, 32, 0.94);
+  --transport: rgba(11, 23, 44, 0.95);
+  --toast: rgba(16, 32, 59, 0.96);
+  --outline-fill: rgba(22, 43, 77, 0.55);
+  --card: linear-gradient(180deg, rgba(22, 43, 77, 0.72), rgba(16, 32, 59, 0.72));
+  --track: rgba(146, 170, 207, 0.18);
+  --drop-veil: rgba(9, 20, 38, 0.86);
+  --backdrop: rgba(4, 10, 20, 0.58);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --page-glow: rgba(35, 68, 124, 0.45);
+  --stage-bg: radial-gradient(ellipse 110% 90% at 50% 45%, #121c3a 0%, #091227 65%, #060c1a 100%);
+  --stage-vignette: radial-gradient(ellipse 68% 58% at 50% 48%, rgba(7, 15, 31, 0.44) 0%, rgba(7, 15, 31, 0.18) 55%, rgba(5, 11, 24, 0.56) 100%);
+  --stage-blend: screen;
+  --stage-chip: rgba(12, 24, 46, 0.78);
+  --stage-veil: rgba(7, 14, 28, 0.9);
+  --lyric-sung: var(--gold-bright);
+  --lyric-rest: rgba(238, 242, 249, 0.92);
+  --lyric-prev: rgba(203, 218, 240, 0.62);
+  --lyric-next: rgba(214, 226, 245, 0.82);
+  --lyric-shadow: rgba(4, 9, 20, 0.72);
+  --staff-rgb: 148, 170, 201;
+  --staff-hover: rgba(255, 255, 255, 0.045);
+  --staff-lyric: rgba(241, 245, 251, 0.9);
+  --note-edge: #fff3d1;
+  --part-ink-mix: 100%;
   --radius: 12px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+}
+
+/* Light theme. js/theme.js sets data-theme on <html>; every colour that differs is a token. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-2: #e8edf5;
+  --surface-glass: rgba(255, 255, 255, 0.9);
+  --ink: #16233b;
+  --dim: #4b5f80;
+  --muted: #5f7190;
+  --gold: #885c00;
+  --gold-bright: #7a5200;
+  --gold-dim: rgba(201, 146, 26, 0.16);
+  --line: rgba(40, 66, 110, 0.18);
+  --line-strong: rgba(143, 98, 0, 0.42);
+  --green: #0b7a55;
+  --amber: #8a5a00;
+  --red: #c2323f;
+  --on-gold: #ffffff;
+  --panel: #f8fafc;
+  --field: #ffffff;
+  --code-bg: #eaeff7;
+  --code-ink: #23406e;
+  --body-ink: #33445f;
+  --error-ink: #b3261e;
+  --agent-ink: #1d5fa8;
+  --well: rgba(40, 66, 110, 0.08);
+  --bar: rgba(255, 255, 255, 0.86);
+  --bar-soft: rgba(255, 255, 255, 0.6);
+  --dock: rgba(229, 234, 243, 0.96);
+  --transport: rgba(255, 255, 255, 0.96);
+  --toast: rgba(255, 255, 255, 0.98);
+  --outline-fill: #ffffff;
+  --card: #ffffff;
+  --track: rgba(40, 66, 110, 0.18);
+  --drop-veil: rgba(243, 245, 249, 0.92);
+  --backdrop: rgba(22, 35, 59, 0.34);
+  --shadow: rgba(22, 35, 59, 0.18);
+  --page-glow: rgba(170, 196, 238, 0.4);
+  --stage-bg: radial-gradient(ellipse 110% 90% at 50% 45%, #ffffff 0%, #eef2fa 65%, #dfe6f3 100%);
+  --stage-vignette: radial-gradient(ellipse 68% 58% at 50% 48%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.4) 55%, rgba(255, 255, 255, 0) 100%);
+  --stage-blend: multiply;
+  --stage-chip: rgba(255, 255, 255, 0.84);
+  --stage-veil: rgba(247, 249, 253, 0.94);
+  --lyric-sung: #b86200;
+  --lyric-rest: #16233b;
+  --lyric-prev: #5a6b88;
+  --lyric-next: #3d4f6e;
+  --lyric-shadow: transparent;
+  --staff-rgb: 52, 72, 106;
+  --staff-hover: rgba(40, 66, 110, 0.06);
+  --staff-lyric: #16233b;
+  --note-edge: #5c3e00;
+  --part-ink-mix: 42%;
 }
 
 * {
@@ -35,7 +127,7 @@ html, body {
 
 body {
   background:
-    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(35, 68, 124, 0.45), transparent 70%),
+    radial-gradient(ellipse 80% 55% at 50% -10%, var(--page-glow), transparent 70%),
     radial-gradient(ellipse 60% 40% at 85% 100%, rgba(226, 188, 99, 0.08), transparent 65%),
     var(--bg);
 }
@@ -49,7 +141,7 @@ body.dropping::after {
   place-items: center;
   border: 2px dashed var(--gold);
   border-radius: 18px;
-  background: rgba(9, 20, 38, 0.86);
+  background: var(--drop-veil);
   backdrop-filter: blur(8px);
   color: var(--gold-bright);
   font-size: 20px;
@@ -100,7 +192,7 @@ button, select, input {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px;
-  background: rgba(9, 20, 38, 0.78);
+  background: var(--bar);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
   z-index: 20;
@@ -277,9 +369,9 @@ button, select, input {
   gap: 9px;
   padding: 9px 18px;
   border-radius: 999px;
-  background: rgba(16, 32, 59, 0.96);
+  background: var(--toast);
   border: 1px solid var(--gold);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(226, 188, 99, 0.12);
+  box-shadow: 0 12px 32px var(--shadow), 0 0 0 1px rgba(226, 188, 99, 0.12);
   color: var(--ink);
   font-size: 13.5px;
   font-weight: 500;
@@ -331,9 +423,9 @@ button, select, input {
   text-align: center;
   padding: 40px 32px;
   border-radius: 22px;
-  background: linear-gradient(180deg, rgba(22, 43, 77, 0.72), rgba(16, 32, 59, 0.72));
+  background: var(--card);
   border: 1px solid var(--line);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 24px 64px var(--shadow);
 }
 
 .empty-emblem {
@@ -415,7 +507,7 @@ button, select, input {
 
 .btn-gold {
   background: var(--gold);
-  color: #0b162a;
+  color: var(--on-gold);
 }
 
 .btn-gold:hover {
@@ -423,7 +515,7 @@ button, select, input {
 }
 
 .btn-outline {
-  background: rgba(22, 43, 77, 0.55);
+  background: var(--outline-fill);
   border-color: var(--line-strong);
   color: var(--ink);
 }
@@ -445,7 +537,7 @@ button, select, input {
   display: inline-flex;
   padding: 3px;
   border-radius: 10px;
-  background: rgba(9, 20, 38, 0.65);
+  background: var(--well);
   border: 1px solid var(--line);
   gap: 2px;
 }
@@ -479,7 +571,7 @@ button, select, input {
 .seg-btn[aria-pressed="true"],
 .seg-btn.is-active {
   background: var(--gold);
-  color: #0b162a;
+  color: var(--on-gold);
 }
 
 /* ===== View 1: Score View ===== */
@@ -490,7 +582,7 @@ button, select, input {
   justify-content: space-between;
   gap: 14px;
   padding: 9px 20px;
-  background: rgba(16, 32, 59, 0.56);
+  background: var(--bar-soft);
   border-bottom: 1px solid var(--line);
 }
 
@@ -606,7 +698,7 @@ button, select, input {
 .kb-dock {
   flex: none;
   padding: 6px 16px 8px;
-  background: rgba(7, 16, 32, 0.94);
+  background: var(--dock);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
   z-index: 22;
@@ -716,7 +808,7 @@ section.view-karaoke {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse 110% 90% at 50% 45%, #121c3a 0%, #091227 65%, #060c1a 100%);
+  background: var(--stage-bg);
 }
 
 .karaoke-canvas {
@@ -733,7 +825,7 @@ section.view-karaoke {
   filter: blur(72px);
   opacity: 0.52;
   will-change: transform, opacity;
-  mix-blend-mode: screen;
+  mix-blend-mode: var(--stage-blend);
 }
 
 .orb-1 {
@@ -803,8 +895,7 @@ body[data-playing="true"] .stage-beam {
 .karaoke-vignette {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 68% 58% at 50% 48%, rgba(7, 15, 31, 0.44) 0%, rgba(7, 15, 31, 0.18) 55%, rgba(5, 11, 24, 0.56) 100%);
+  background: var(--stage-vignette);
 }
 
 @keyframes orb-drift-1 {
@@ -853,7 +944,7 @@ body[data-playing="true"] .stage-beam {
   gap: 10px;
   padding: 6px 16px;
   border-radius: 999px;
-  background: rgba(12, 24, 46, 0.78);
+  background: var(--stage-chip);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(226, 188, 99, 0.24);
   color: var(--dim);
@@ -893,10 +984,10 @@ body[data-playing="true"] .stage-beam {
 .ly-prev {
   font-size: clamp(17px, 2.1vw, 23px);
   font-weight: 500;
-  color: rgba(203, 218, 240, 0.62);
+  color: var(--lyric-prev);
   opacity: 0.72;
   min-height: 1.35em;
-  text-shadow: 0 2px 12px rgba(5, 11, 24, 0.65);
+  text-shadow: 0 2px 12px var(--lyric-shadow);
 }
 
 .ly-cur {
@@ -906,16 +997,16 @@ body[data-playing="true"] .stage-beam {
   letter-spacing: -0.01em;
   min-height: 1.35em;
   color: var(--ink);
-  text-shadow: 0 6px 32px rgba(4, 9, 20, 0.78), 0 0 24px rgba(226, 188, 99, 0.16);
+  text-shadow: 0 6px 32px var(--lyric-shadow), 0 0 24px rgba(226, 188, 99, 0.16);
 }
 
 .ly-next {
   font-size: clamp(19px, 2.4vw, 27px);
   font-weight: 500;
-  color: rgba(214, 226, 245, 0.82);
+  color: var(--lyric-next);
   opacity: 0.86;
   min-height: 1.35em;
-  text-shadow: 0 2px 14px rgba(5, 11, 24, 0.68);
+  text-shadow: 0 2px 14px var(--lyric-shadow);
 }
 
 body[data-lyric-size="s"] .ly-cur {
@@ -933,7 +1024,7 @@ body[data-lyric-size="l"] .ly-next {
 .ly-syl {
   display: inline;
   color: transparent;
-  background: linear-gradient(90deg, var(--gold-bright) var(--p, 0%), rgba(238, 242, 249, 0.92) var(--p, 0%));
+  background: linear-gradient(90deg, var(--lyric-sung) var(--p, 0%), var(--lyric-rest) var(--p, 0%));
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -953,7 +1044,7 @@ body[data-lyric-size="l"] .ly-next {
   gap: 6px;
   padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(16, 32, 59, 0.65);
+  background: var(--well);
   border: 1px solid var(--line);
   font-size: 12px;
   color: var(--dim);
@@ -980,7 +1071,7 @@ body[data-lyric-size="l"] .ly-next {
 /* ===== Shared Bottom Transport Bar ===== */
 .transport-bar {
   flex: none;
-  background: rgba(11, 23, 44, 0.95);
+  background: var(--transport);
   backdrop-filter: blur(16px);
   border-top: 1px solid var(--line);
   padding: 0 20px calc(12px + env(safe-area-inset-bottom, 0px));
@@ -1003,7 +1094,7 @@ body[data-lyric-size="l"] .ly-next {
   width: 100%;
   height: 5px;
   border-radius: 999px;
-  background: rgba(146, 170, 207, 0.18);
+  background: var(--track);
   transition: height 0.14s ease;
 }
 
@@ -1038,9 +1129,9 @@ body[data-lyric-size="l"] .ly-next {
   height: 14px;
   border-radius: 50%;
   background: var(--gold-bright);
-  border: 2px solid #091426;
+  border: 2px solid var(--field);
   transform: translate(-50%, -50%) scale(0.85);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 8px var(--shadow);
   transition: transform 0.14s ease;
 }
 
@@ -1089,7 +1180,7 @@ body[data-lyric-size="l"] .ly-next {
   border: 0;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--gold-bright), var(--gold));
-  color: #091426;
+  color: var(--on-gold);
   font-size: 15.5px;
   font-weight: 700;
   cursor: pointer;
@@ -1248,7 +1339,7 @@ body[data-lyric-size="l"] .ly-next {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 10, 20, 0.58);
+  background: var(--backdrop);
   backdrop-filter: blur(4px);
   z-index: 80;
 }
@@ -1262,9 +1353,9 @@ body[data-lyric-size="l"] .ly-next {
   z-index: 90;
   display: flex;
   flex-direction: column;
-  background: #0d1b33;
+  background: var(--panel);
   border-left: 1px solid var(--line-strong);
-  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.52);
+  box-shadow: -18px 0 48px var(--shadow);
   animation: drawer-in 0.2s ease-out;
 }
 
@@ -1442,7 +1533,7 @@ body[data-lyric-size="l"] .ly-next {
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--gold);
-  color: #091426;
+  color: var(--on-gold);
 }
 
 .profile-card-meta {
@@ -1482,7 +1573,7 @@ body[data-lyric-size="l"] .ly-next {
   padding: 0 11px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: #091426;
+  background: var(--field);
   color: var(--ink);
   font-size: 13.5px;
   width: 100%;
@@ -1641,7 +1732,7 @@ body[data-lyric-size="l"] .ly-next {
   color: var(--muted);
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(9, 20, 38, 0.7);
+  background: var(--well);
 }
 
 .track-badge[data-state="ready"] {
@@ -1739,14 +1830,14 @@ body[data-lyric-size="l"] .ly-next {
 
 .copy-btn:hover {
   background: var(--gold);
-  color: #091426;
+  color: var(--on-gold);
 }
 
 .code-box {
   display: block;
   padding: 10px 12px;
   border-radius: 9px;
-  background: #071020;
+  background: var(--code-bg);
   border: 1px solid var(--line);
   color: var(--gold-bright);
   font-size: 12px;
@@ -1757,9 +1848,9 @@ body[data-lyric-size="l"] .ly-next {
   margin: 0;
   padding: 12px;
   border-radius: 9px;
-  background: #071020;
+  background: var(--code-bg);
   border: 1px solid var(--line);
-  color: #cde0ff;
+  color: var(--code-ink);
   font-size: 11.5px;
   line-height: 1.5;
   overflow-x: auto;

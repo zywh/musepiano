@@ -1021,6 +1021,7 @@ export class ChoirPlayer {
     }
     if (cmd.testSound) this.audio.playTestNotes();
     if (cmd.lyricSize != null && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('piano:lyric-size', { detail: cmd.lyricSize }));
+    if (cmd.theme != null && typeof window !== 'undefined') window.PianoTheme?.set(cmd.theme);
     if (cmd.saveProfile) parts.push(this.saveCurrentProfile(String(cmd.saveProfile)).name);
     if (cmd.deleteProfile) deleteProfile(String(cmd.deleteProfile));
     if (cmd.masterVol != null) this.setMasterVolume(Number(cmd.masterVol));

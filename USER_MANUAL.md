@@ -59,6 +59,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 - **A–B loop** — set a start and end measure and the passage repeats until you clear it.
 - **Click** — turn the metronome click on or off.
 - **Profiles** (in Setup) — one-tap presets: Choir Rehearsal MIDI, Choir Practice Speakers, Karaoke Sing-Along.
+- **Theme** (Setup → Display) — Dark or Light, remembered on each device.
 
 ## Connecting a USB-MIDI piano
 

@@ -40,6 +40,12 @@ const PASSWORD_PROP = {
     "Room password or room key. Only for a private room whose MCP URL does not already carry its key.",
 };
 
+const THEME_PROP = {
+  type: "string",
+  enum: ["dark", "light"],
+  description: "Colour theme of the page on the main display.",
+};
+
 const LANG_PROP = {
   type: "string",
   enum: ["zh", "en"],
@@ -190,6 +196,7 @@ const TOOLS: McpTool[] = [
         },
         testSound: { type: "boolean", description: "Play a few test notes through the current output." },
         lyricSize: { type: "string", enum: ["s", "m", "l"], description: "Size of the karaoke lyrics on the display." },
+        theme: THEME_PROP,
         tracks: {
           type: "array",
           description: "Set single tracks without soloing. Get the indexes from piano_list_tracks.",
@@ -229,7 +236,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_set_view",
     description:
-      "Switch the player view ('karaoke' | 'score'), UI language ('zh' (Chinese) | 'en' (English)), or apply a rehearsal profile without interrupting playback.",
+      "Switch the player view ('karaoke' | 'score'), UI language ('zh' (Chinese) | 'en' (English)), colour theme ('dark' | 'light'), or apply a rehearsal profile without interrupting playback.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -240,6 +247,7 @@ const TOOLS: McpTool[] = [
           description: "Display mode: 'karaoke' or 'score'.",
         },
         lang: LANG_PROP,
+        theme: THEME_PROP,
         profile: {
           type: "string",
           description:

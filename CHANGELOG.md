@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.2.0 - 2026-12-23
+
+### Added
+
+- **Light theme.** Choose Dark or Light under **Setup → Display**. Each device remembers its own choice, and an AI agent can switch the main display with `theme` in `piano_control` or `piano_set_view`.
+
 ## 1.1.0 - 2026-12-23
 
 ### Added

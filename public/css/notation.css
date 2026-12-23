@@ -1,5 +1,5 @@
 /* Live-synced Choir Sheet Music Renderer — Standard Staff Notation (SVG)
-   Compatible with dark midnight-concert CSS custom properties (--bg, --surface, --ink, --gold, --dim, --line) */
+   Coloured by the theme custom properties in app.css (--bg, --surface, --ink, --gold, --dim, --line) */
 
 .score-root {
   --score-bg: var(--bg, #091426);
@@ -75,7 +75,7 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(9, 20, 38, 0.65);
+  background: var(--well);
   border: 1px solid var(--score-line);
   font-size: 0.85em;
   font-variant-numeric: tabular-nums;
@@ -105,7 +105,7 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(9, 20, 38, 0.55);
+  background: var(--well);
   border: 1px solid color-mix(in srgb, var(--part-color, #e2bc63) 45%, transparent);
   font-size: 0.8em;
   font-weight: 600;
@@ -160,7 +160,7 @@
 }
 
 .staff-measure:hover .staff-measure-bg {
-  fill: rgba(255, 255, 255, 0.045);
+  fill: var(--staff-hover);
 }
 
 .staff-measure.is-current .staff-measure-bg {
@@ -194,12 +194,12 @@
 }
 
 .staff-line {
-  stroke: rgba(148, 170, 201, 0.44);
+  stroke: rgba(var(--staff-rgb), 0.44);
   stroke-width: 1;
 }
 
 .staff-barline {
-  stroke: rgba(148, 170, 201, 0.58);
+  stroke: rgba(var(--staff-rgb), 0.58);
   stroke-width: 1.2;
 }
 
@@ -209,7 +209,7 @@
 }
 
 .staff-system-barline {
-  stroke: rgba(148, 170, 201, 0.72);
+  stroke: rgba(var(--staff-rgb), 0.72);
   stroke-width: 1.8;
 }
 
@@ -221,13 +221,13 @@
 }
 
 .staff-part-pill {
-  fill: color-mix(in srgb, var(--part-color, #e2bc63) 18%, #091426);
+  fill: color-mix(in srgb, var(--part-color, #e2bc63) 18%, var(--field));
   stroke: var(--part-color, #e2bc63);
   stroke-width: 1.2;
 }
 
 .staff-part-label {
-  fill: var(--part-color, #e2bc63);
+  fill: color-mix(in srgb, var(--part-color, #e2bc63) var(--part-ink-mix), var(--score-ink));
   font-size: 12px;
   font-weight: 800;
 }
@@ -273,7 +273,7 @@
 }
 
 .staff-ledger {
-  stroke: rgba(148, 170, 201, 0.65);
+  stroke: rgba(var(--staff-rgb), 0.65);
   stroke-width: 1.2;
 }
 
@@ -320,7 +320,7 @@
 }
 
 .staff-lyric {
-  fill: rgba(241, 245, 251, 0.9);
+  fill: var(--staff-lyric);
   font-size: 12.5px;
   font-weight: 500;
 }
@@ -332,7 +332,7 @@
 /* Active sounding note in Staff SVG */
 .staff-note.is-active .staff-notehead {
   fill: var(--score-gold);
-  stroke: #fff3d1;
+  stroke: var(--note-edge);
   filter: drop-shadow(0 0 6px var(--score-gold-glow));
 }
 
