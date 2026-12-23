@@ -43,6 +43,12 @@ export default {
       );
     }
 
+    const join = /^\/api\/rooms\/([\w-]+)\/join$/.exec(path);
+    if (join && request.method === "POST") {
+      const room = normalizeRoom(join[1]);
+      return env.PIANO_ROOM.getByName(room).fetch(new Request(`https://piano-room/join?room=${room}`, request));
+    }
+
     // Song files of a room's queue. No CORS headers: only pages on this site use these.
     const songs = /^\/api\/rooms\/([\w-]+)(\/songs(?:\/[\w-]+)?)$/.exec(path);
     if (songs && (request.method === "GET" || request.method === "POST")) {

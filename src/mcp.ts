@@ -25,8 +25,8 @@ const SERVER_INSTRUCTIONS =
   "Controls the live MusePiano choir practice player at https://musepiano.ca. " +
   "Match the 4-character room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
   "Combine voice commands into a single `piano_control` call whenever possible. " +
-  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs. " +
-  "A private room needs its key in the URL (?key=) or the `password` argument.";
+  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. " +
+  "A private room needs its key in the URL (?key=), or the password or key in the `password` argument.";
 
 const ROOM_PROP = {
   type: "string",
@@ -37,7 +37,7 @@ const ROOM_PROP = {
 const PASSWORD_PROP = {
   type: "string",
   description:
-    "Room password. Only for a private room whose MCP URL does not already carry its key.",
+    "Room password or room key. Only for a private room whose MCP URL does not already carry its key.",
 };
 
 const LANG_PROP = {
@@ -180,6 +180,34 @@ const TOOLS: McpTool[] = [
           description:
             "Karaoke only: second accompaniment instrument played along with the main one, e.g. 'violin'; 'none' for no second instrument.",
         },
+        midiDevice: {
+          type: "string",
+          description: "MIDI device on the main display to play through: its name or part of it (see midiDevices in the state).",
+        },
+        speaker: {
+          type: "string",
+          description: "Speaker or sound card on the main display: its name or part of it (see audioSinks in the state), or 'default'.",
+        },
+        testSound: { type: "boolean", description: "Play a few test notes through the current output." },
+        lyricSize: { type: "string", enum: ["s", "m", "l"], description: "Size of the karaoke lyrics on the display." },
+        tracks: {
+          type: "array",
+          description: "Set single tracks without soloing. Get the indexes from piano_list_tracks.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["index"],
+            properties: {
+              index: { type: "integer", minimum: 0 },
+              mute: { type: "boolean" },
+              vol: { type: "integer", minimum: 0, maximum: 100 },
+              timbre: { type: "string" },
+              layer: { type: "string", description: "Second instrument played along with the track; '' for none." },
+            },
+          },
+        },
+        saveProfile: { type: "string", description: "Save the current view, output and click as a profile with this name." },
+        deleteProfile: { type: "string", description: "ID of a saved profile to delete." },
         room: ROOM_PROP,
         password: PASSWORD_PROP,
       },
@@ -261,7 +289,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_load_song",
     description:
-      "Load the built-in 4-part SATB choir demo piece (demo: true; lang: 'zh' for the Chinese demo or 'en' for Amazing Grace) or load a MIDI / MuseScore / MusicXML score from a URL (url).",
+      "Load the built-in 4-part SATB choir demo piece (demo: true; lang: 'zh' for the Chinese demo or 'en' for Amazing Grace) or load a score from a URL (url), straight into the player. In a karaoke room use karaoke_queue `add` instead, so that nobody's song is interrupted.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -289,7 +317,7 @@ const TOOLS: McpTool[] = [
   {
     name: "karaoke_queue",
     description:
-      "The room's shared karaoke song queue (点歌). List it, skip to the next song (下一首/切歌), go back to the previous song (上一首), play a given song now, add a song by URL or the built-in demo, move a song to the front (插队/置顶), remove one, or clear the waiting songs. The queue plays on by itself. Returns the current song and what is up next.",
+      "The room's shared karaoke song queue (点歌). List it, skip to the next song (下一首/切歌), go back to the previous song (上一首), play a given song now, add a song (by URL, from the file's content, or the built-in demo), move a song to the front (插队/置顶), remove one, or clear the waiting songs. The queue plays on by itself. Returns the current song and what is up next.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -299,7 +327,7 @@ const TOOLS: McpTool[] = [
           type: "string",
           enum: ["list", "next", "prev", "play", "add", "top", "remove", "clear"],
           description:
-            "'next'/'prev' change the song; 'play', 'top' and 'remove' need `song`; 'add' needs `url` or `demo`.",
+            "'next'/'prev' change the song; 'play', 'top' and 'remove' need `song`; 'add' needs `url`, `content` with `filename`, or `demo`.",
         },
         song: {
           type: "string",
@@ -310,6 +338,16 @@ const TOOLS: McpTool[] = [
           type: "string",
           description: "For 'add': HTTPS link to a score file.",
         },
+        content: {
+          type: "string",
+          description:
+            "For 'add': the score itself, for a file you have or a tune you wrote. Text formats (.abc, .musicxml, .mei, .krn, UltraStar .txt) go in as they are; set `base64` for others.",
+        },
+        filename: {
+          type: "string",
+          description: "For 'add' with `content`: file name with the format's ending, e.g. 'song.abc'.",
+        },
+        base64: { type: "boolean", description: "For 'add': `content` is a base64-encoded file, e.g. a .mid or .mscz." },
         title: {
           type: "string",
           description: "For 'add': title to show instead of the file name.",
@@ -322,6 +360,34 @@ const TOOLS: McpTool[] = [
         singer: {
           type: "string",
           description: "Name of the person who will sing the added song.",
+        },
+        room: ROOM_PROP,
+        password: PASSWORD_PROP,
+      },
+    },
+  },
+  {
+    name: "karaoke_room",
+    description:
+      "The karaoke room itself. With no arguments: who is here, the link to invite others, the settings, and which page makes the sound. With arguments: move the sound to another page, or (organiser's agent only) change the settings.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        playOn: {
+          type: "string",
+          description: "Make this page play the sound: 'display' for the main display, or a name from `pages`.",
+        },
+        autoplay: { type: "boolean", description: "Organiser only: start the next song automatically." },
+        songsPerPerson: {
+          type: "integer",
+          minimum: 0,
+          maximum: 20,
+          description: "Organiser only: waiting songs allowed per person; 0 for no limit.",
+        },
+        newPassword: {
+          type: "string",
+          description: "Organiser only: make the room private with this password (4 to 64 characters), or '' to open it to everyone. Members must then connect again.",
         },
         room: ROOM_PROP,
         password: PASSWORD_PROP,
@@ -378,6 +444,8 @@ function resolveBaseRoom(request: Request): string {
 interface Caller {
   key: string;
   name: string;
+  hostKey: string;
+  origin: string;
   ip: string;
 }
 
@@ -386,6 +454,8 @@ function resolveCaller(request: Request): Caller {
   return {
     key: q.get("key") ?? request.headers.get("X-Piano-Key") ?? "",
     name: q.get("name") ?? "",
+    hostKey: q.get("host") ?? "",
+    origin: `https://${new URL(request.url).host}`,
     ip: request.headers.get("CF-Connecting-IP") ?? "unknown",
   };
 }
@@ -403,7 +473,7 @@ async function callRoomRpc(
     new Request(`https://piano-room/rpc?room=${encodeURIComponent(room)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": caller.ip },
-      body: JSON.stringify({ method, params, room, password, key: caller.key, name: caller.name }),
+      body: JSON.stringify({ method, params, room, password, key: caller.key, name: caller.name, hostKey: caller.hostKey, origin: caller.origin }),
     })
   );
   return (await res.json()) as RpcResult;
@@ -484,6 +554,11 @@ async function executeTool(
       const { action, ...params } = rest;
       rpcMethod = `queue.${String(action ?? "list")}`;
       rpcParams = params;
+      break;
+    }
+    case "karaoke_room": {
+      rpcMethod = "room";
+      rpcParams = rest;
       break;
     }
     default:

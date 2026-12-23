@@ -25,17 +25,19 @@ The **?** button at the top opens a short help guide in the page's language.
 
 A karaoke room is one queue of songs that several people share.
 
-1. Choose **Karaoke**, then press **Invite** in the queue panel and send the link.
-2. Everyone enters their name and presses **Add songs**. You can pick several files at once, or drop them on the page.
-3. Press nothing: songs play one after another. ▶ plays a song now, ↑ moves it to the front, ✕ removes it.
+1. On the computer connected to your sound system, choose **Karaoke**. This is the main display.
+2. Everyone else scans the QR code in the queue panel. **Invite** enlarges it and has a link to copy. The page that opens on the phone connects Muse or another AI to the room, or turns the phone into a remote control.
+3. Ask your AI to add a song, or open the remote, enter your name and press **Add songs**. You can pick several files at once, or drop them on the page.
+4. Press nothing: songs play one after another. ▶ plays a song now, ↑ moves it to the front, ✕ removes it.
 
-**One device makes the sound**: the first page in the room. The others are remote controls. **Play on this device** moves the sound.
+**One device makes the sound**: the main display. Phones are remote controls and never take over the sound by themselves. **Play on this device** moves the sound.
 
 **Room settings** (organiser only, that is, the first person in):
 
-- **Private room** — people need the password you set. Afterwards, copy the Muse address again, because it carries the new room key.
+- **Private room** — people need the password you set. Afterwards, everyone's AI has to connect again: scan the code once more.
 - **Play the next song automatically** — switch off to wait for someone to press Next song.
 - **Waiting songs per person** — keeps the queue fair.
+- **Connect the organiser's phone** — a separate QR code. An AI connected through it can also change these settings, so let only the organiser scan it.
 
 A room and its songs are deleted 24 hours after it was last used.
 

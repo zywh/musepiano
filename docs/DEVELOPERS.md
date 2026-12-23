@@ -11,18 +11,21 @@ MusePiano is a static web app plus a small Cloudflare Worker:
   - `POST /mcp?room=XXXX` — a Streamable HTTP MCP server.
   - `GET /ws` — the WebSocket the open player page connects to.
   - `/api/rooms/XXXX/songs` — upload (`POST`) and fetch (`GET …/ID`) the files of queued songs. Both need the `X-Room-Key` header.
+  - `POST /api/rooms/XXXX/join` — what the phone join page asks: checks the password and returns the room key.
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
-- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`).
+- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_room`).
 
 There is no account system. A room's queue, songs (at most 60, 5 MB each and 60 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 24 hours after the room was last used.
 
 ### How a karaoke room plays
 
-One page is the **stage**: it makes the sound and answers playback commands. The first page in is the stage, and any member can take over. The other pages show the stage's state and send it commands. The server owns the queue: each change of song raises `seq`, the stage loads the song for that `seq`, and reports `ended` when it is done.
+One page is the **stage**: it makes the sound and answers playback commands. The first display in is the stage, and any member can take over. Phones that joined by QR code (`?remote=1`) become the stage only when someone asks for it. The other pages show the stage's state and send it commands. The server owns the queue: each change of song raises `seq`, the stage loads the song for that `seq`, and reports `ended` when it is done.
 
 | File | Role |
 |---|---|
 | `public/js/karaoke.js` | Queue panel, karaoke controls, playing the queue on the stage |
+| `public/join.html`, `public/js/join.js` | The page behind the QR code: instructions, prompts and addresses for AI agents |
+| `public/js/qr.js` | QR code encoder |
 | `public/js/room-api.js` | `PlayerAPI` for the controls, local or forwarded to the stage |
 | `public/js/mcp-client.js` | WebSocket connection, room state, song upload and download |
 | `public/js/drums.js` | Drum patterns and the two synthesised kits |
@@ -61,7 +64,7 @@ You only need this if you want your own instance — the hosted one at musepiano
 
 Every open player page displays a short **room code** (header pill `MCP · XXXX`, or Setup → MCP Agent). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. Without an open page, nothing plays; the song queue is kept for 24 hours.
 
-The page's **Copy Muse address** button adds `&name=` (shown as the singer on songs the agent adds) and `&key=` (the room key, needed once the room is private). Agents can also pass the room's `password` with a tool call.
+The page behind the QR code builds each person's address. It adds `&name=` (shown as the singer on songs the agent adds), `&key=` (the room key, needed once the room is private) and, for the organiser, `&host=` (allows changing the room settings). An agent that is already connected can move to another room by passing `room`, and `password` (the password or the room key), with a tool call.
 
 ### Connect an AI client
 
@@ -101,13 +104,14 @@ These routes follow the MCP standard and should work, but they are **not persona
 
 | Tool | What it does |
 |---|---|
-| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments |
+| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single tracks, MIDI device, speaker, lyric size, saved profiles |
 | `piano_get_state` | Live player state (loaded song, position, parts, tempo, view, profile, loop, current lyric) |
 | `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
 | `piano_list_tracks` | All parts with mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
 | `piano_load_song` | Load the built-in demo, or a score from a URL, straight into the player |
-| `karaoke_queue` | The room's shared queue: list, next, prev, play, add (URL or demo), top, remove, clear |
+| `karaoke_queue` | The room's shared queue: list, next, prev, play, add (URL, file content or demo), top, remove, clear |
+| `karaoke_room` | Who is here, the invitation link, which page makes the sound; for the organiser's agent, password, autoplay and song limit |
 
 Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand({...})` in the browser console of the same machine, and URL-hash commands such as `https://musepiano.ca/#solo=tenor&jump=12&tempo=85&view=score`. Both are documented in [SKILL.md](../public/SKILL.md).
 

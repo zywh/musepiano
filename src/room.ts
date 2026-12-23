@@ -14,6 +14,10 @@ export interface RpcRequestBody {
   password?: string;
   /** Who is asking, used as the singer name on songs added over MCP. */
   name?: string;
+  /** The organiser's key, needed to change the room settings. */
+  hostKey?: string;
+  /** The site the agent connected to, for invitation links. */
+  origin?: string;
 }
 
 export interface RpcResult {
@@ -35,6 +39,8 @@ interface Attachment {
   authed: boolean;
   host: boolean;
   stage: boolean;
+  /** A phone that joined to control the room. It makes sound only if someone asks it to. */
+  remote: boolean;
   ip: string;
 }
 
@@ -58,6 +64,7 @@ const MAX_SONGS = 60;
 const KEEP_PLAYED = 10;
 const MAX_BAD_PASSWORDS = 8;
 const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
+const AGENT_SEEN_MS = 30 * 60 * 1000;
 const PBKDF2_ITERATIONS = 100_000;
 
 export function normalizeRoom(raw: string | null | undefined): string {
@@ -128,6 +135,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       );
       sql.exec("CREATE TABLE IF NOT EXISTS chunks (song TEXT NOT NULL, i INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (song, i))");
       sql.exec("CREATE TABLE IF NOT EXISTS bad_passwords (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, since INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, seen INTEGER NOT NULL)");
       this.schemaReady = true;
       this.roomCode = this.meta("code") || this.roomCode;
       if ((await this.ctx.storage.getAlarm()) == null) await this.touch();
@@ -202,11 +210,12 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   private async assertAccess(key: unknown, password: unknown, ip: string): Promise<void> {
-    if (!this.isPrivate || this.hasKey(key)) return;
+    // An agent that is already connected can pass the key of a new room as its password.
+    if (!this.isPrivate || this.hasKey(key) || this.hasKey(password)) return;
     if (typeof password === "string" && password && (await this.checkPassword(password, ip))) return;
     throw new RoomError(
       "locked",
-      `Room "${this.roomCode}" is private. Copy the MCP URL again from the room page (it carries the room key), or pass the room password as the "password" argument.`
+      `Room "${this.roomCode}" is private. Scan the room's QR code again to get an MCP URL that carries the room key, or pass the room password as the "password" argument.`
     );
   }
 
@@ -222,7 +231,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
-      const att: Attachment = { clientId: "", name: "", authed: false, host: false, stage: false, ip };
+      const att: Attachment = { clientId: "", name: "", authed: false, host: false, stage: false, remote: false, ip };
       server.serializeAttachment(att);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -242,13 +251,39 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
       if (url.pathname === "/rpc" && request.method === "POST") {
         const body = (await request.json()) as RpcRequestBody;
-        await this.assertAccess(body.key, body.password, ip);
+        const isHost = !!body.hostKey && body.hostKey === this.meta("hostKey");
+        if (!isHost) await this.assertAccess(body.key, body.password, ip);
         await this.touch();
         const params = body.params ?? {};
-        const result = body.method.startsWith("queue.")
-          ? { ok: true, connected: true, room: this.roomCode, result: await this.agentQueue(body.method.slice(6), params, cleanText(body.name, 24)) }
-          : await this.dispatchRpc(body.method, params);
-        return Response.json(result);
+        const name = cleanText(body.name, 24);
+        this.sawAgent(name);
+        const reply = (result: unknown) => Response.json({ ok: true, connected: true, room: this.roomCode, result });
+        if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name));
+        if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
+        return Response.json(
+          await this.dispatchRpc(body.method, body.method === "applyCommand" && name ? { ...params, by: name } : params)
+        );
+      }
+
+      // The phone join page: checks the password and hands over the room key.
+      if (url.pathname === "/join" && request.method === "POST") {
+        const body = (await request.json()) as RpcRequestBody;
+        const host = !!body.hostKey && body.hostKey === this.meta("hostKey");
+        const open = !this.isPrivate || host || this.hasKey(body.key);
+        if (!open && body.password && !(await this.checkPassword(String(body.password), ip))) {
+          throw new RoomError("bad_password", "Wrong password.");
+        }
+        const joined = open || !!body.password;
+        const members = this.members();
+        return Response.json({
+          ok: true,
+          room: this.roomCode,
+          private: this.isPrivate,
+          joined,
+          host,
+          displayOpen: members.some((ws) => !this.att(ws).remote),
+          ...(joined ? { key: this.isPrivate ? this.meta("accessKey") : "" } : {}),
+        });
       }
 
       if (url.pathname === "/songs" && request.method === "POST") {
@@ -261,6 +296,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
           duration: Number(url.searchParams.get("duration")) || 0,
           singer: cleanText(url.searchParams.get("singer"), 24),
         });
+        this.notice(song.singer, "add", song.title);
         return Response.json({ ok: true, id: song.id });
       }
 
@@ -277,7 +313,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       }
     } catch (err) {
       if (!(err instanceof RoomError)) throw err;
-      const status = err.code === "locked" ? 401 : err.code === "too_many_tries" ? 429 : err.code === "not_found" ? 404 : 400;
+      const status = err.code === "locked" || err.code === "bad_password" ? 401 : err.code === "too_many_tries" ? 429 : err.code === "not_found" ? 404 : 400;
       return Response.json({ ok: false, connected: true, room: this.roomCode, code: err.code, error: err.message }, { status });
     }
 
@@ -322,15 +358,16 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (msg.type === "hello") {
       att.clientId = cleanText(msg.clientId, 40) || crypto.randomUUID();
       att.name = cleanText(msg.name, 24);
+      att.remote = msg.remote === true;
       const hostKey = this.meta("hostKey");
       let newHostKey: string | undefined;
-      if (!hostKey) {
+      if (!hostKey && !att.remote) {
         // The first page to open a fresh room is its organiser.
         newHostKey = randomKey();
         this.setMeta("hostKey", newHostKey);
         att.host = true;
       } else {
-        att.host = msg.hostKey === hostKey;
+        att.host = !!hostKey && msg.hostKey === hostKey;
       }
       att.authed = !this.isPrivate || att.host || this.hasKey(msg.key);
       ws.serializeAttachment(att);
@@ -406,9 +443,13 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         return;
       }
 
-      case "queue":
-        await this.queueOp(String(msg.op ?? ""), msg, att.name);
+      case "queue": {
+        const op = String(msg.op ?? "");
+        const title = this.songs().find((s) => s.id === msg.id)?.title;
+        await this.queueOp(op, msg, att.name);
+        this.notice(att.name, op, title);
         return;
+      }
 
       case "settings":
         if (!att.host) throw new RoomError("host_only", "Only the organiser can change the room settings.");
@@ -421,8 +462,12 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const att = this.att(ws);
     const others = this.members(ws);
     const stageId = this.meta("stageId");
-    // A returning stage takes its role back; otherwise only a page that is alone becomes the stage.
-    if (!others.some((o) => this.att(o).stage) && (stageId === att.clientId || others.length === 0)) {
+    // A returning stage takes its role back, and so does the organiser's display. Otherwise
+    // only a page that is alone, apart from phones used as remote controls, becomes the stage.
+    if (
+      !others.some((o) => this.att(o).stage) &&
+      (stageId === att.clientId || (!att.remote && (att.host || others.every((o) => this.att(o).remote))))
+    ) {
       this.makeStage(ws);
     }
     this.send(ws, {
@@ -652,17 +697,22 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   /** Queue commands from MCP: songs are named by title, or by their number in the waiting list. */
   private async agentQueue(action: string, params: Record<string, unknown>, name: string): Promise<unknown> {
     const singer = cleanText(params.singer, 24) || name;
+    let title: string | undefined;
     if (action === "add") {
       if (params.demo === true) await this.queueOp("demo", { lang: params.lang, singer }, singer);
       else {
-        const { data, filename } = await fetchSong(String(params.url ?? ""));
+        const { data, filename } = params.content != null ? songContent(params) : await fetchSong(String(params.url ?? ""));
         await this.addSong({ data, filename, title: cleanText(params.title, 120), duration: 0, singer });
       }
+      title = this.songs().at(-1)?.title;
     } else if (action === "play" || action === "top" || action === "remove") {
-      await this.queueOp(action, { id: this.findSong(params.song).id }, singer);
+      const song = this.findSong(params.song);
+      title = song.title;
+      await this.queueOp(action, { id: song.id }, singer);
     } else if (action !== "list") {
       await this.queueOp(action, {}, singer);
     }
+    if (action !== "list") this.notice(name || singer, action, title);
 
     const songs = this.songs();
     const brief = (s: SongRow) => ({ title: s.title, singer: s.singer });
@@ -677,6 +727,74 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       singersInRoom: this.members().map((ws) => this.att(ws).name || "Guest"),
       ...(stage ? {} : { warning: "No page in this room is set as the player, so nothing will sound until someone opens the room." }),
     };
+  }
+
+  /** Tell every page who changed the queue, so that people in the room see it happen. */
+  private notice(by: string, op: string, title = ""): void {
+    this.broadcast({ type: "notice", by, op, title });
+  }
+
+  /** Room commands from MCP. Changing the settings takes the organiser's key. */
+  private async agentRoom(params: Record<string, unknown>, isHost: boolean, origin = "https://musepiano.ca"): Promise<unknown> {
+    const changes: Record<string, unknown> = {};
+    if (typeof params.autoplay === "boolean") changes.autoplay = params.autoplay;
+    if (typeof params.songsPerPerson === "number") changes.limit = params.songsPerPerson;
+    if (typeof params.newPassword === "string") {
+      changes.private = params.newPassword !== "";
+      changes.password = params.newPassword;
+    }
+    if (Object.keys(changes).length) {
+      if (!isHost) {
+        throw new RoomError(
+          "host_only",
+          "Only the organiser's agent can change the room settings. On the main display, open Room settings, press \"Connect the organiser's phone\" and connect with the address from there."
+        );
+      }
+      await this.changeSettings(changes);
+    }
+    if (params.playOn != null) {
+      const q = String(params.playOn).trim().toLowerCase();
+      const members = this.members();
+      const target =
+        q === "display"
+          ? (members.find((ws) => !this.att(ws).remote && this.att(ws).host) ?? members.find((ws) => !this.att(ws).remote))
+          : members.find((ws) => this.att(ws).name.toLowerCase() === q);
+      if (!target) throw new RoomError("not_found", `No open page belongs to "${q}". Use a name from "pages", or "display".`);
+      this.makeStage(target);
+      this.changed();
+    }
+
+    const stage = this.stageSocket();
+    return {
+      room: this.roomCode,
+      joinLink: `${origin}/join?room=${encodeURIComponent(this.roomCode)}`,
+      private: this.isPrivate,
+      autoplay: this.autoplay,
+      songsPerPerson: this.limit || "unlimited",
+      youAreOrganiser: isHost,
+      pages: this.members().map((ws) => {
+        const a = this.att(ws);
+        return { name: a.name || "Guest", kind: a.remote ? "phone" : "display", organiser: a.host, makesTheSound: a.stage };
+      }),
+      agents: this.agents(),
+      ...(stage ? {} : { warning: "The main display is not open, so nothing will sound." }),
+    };
+  }
+
+  private sawAgent(name: string): void {
+    const sql = this.ctx.storage.sql;
+    const who = name || "AI";
+    const known = this.agents().includes(who);
+    sql.exec("INSERT INTO agents (name, seen) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET seen = excluded.seen", who, Date.now());
+    if (!known) this.changed();
+  }
+
+  /** People whose agent has been active lately. An agent holds no open connection, so this is the nearest thing. */
+  private agents(): string[] {
+    return this.ctx.storage.sql
+      .exec<{ name: string }>("SELECT name FROM agents WHERE seen > ? ORDER BY seen DESC LIMIT 20", Date.now() - AGENT_SEEN_MS)
+      .toArray()
+      .map((r) => r.name);
   }
 
   private findSong(query: unknown): SongRow {
@@ -733,6 +851,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         const a = this.att(ws);
         return { name: a.name, host: a.host, stage: a.stage };
       }),
+      agents: this.agents(),
       hasStage: members.some((ws) => this.att(ws).stage),
     };
     for (const ws of members) this.send(ws, { ...snapshot, isStage: this.att(ws).stage });
@@ -767,7 +886,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const members = this.members();
     const stage = members.find((ws) => this.att(ws).stage);
     if (stage) return stage;
-    if (members.length !== 1) return null;
+    if (members.length !== 1 || this.att(members[0]).remote) return null;
     this.makeStage(members[0]);
     this.changed();
     return members[0];
@@ -828,13 +947,28 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 const SCORE_EXTENSIONS =
   /\.(mid|midi|kar|rmi|smf|mscz|mscx|musicxml|mxl|xml|abc|mei|krn|kern|gp|gp3|gp4|gp5|gpx|capx|txt)$/i;
 
+/** A score that an agent passes in the call itself: text such as ABC or MusicXML, or a base64 file. */
+function songContent(params: Record<string, unknown>): { data: ArrayBuffer; filename: string } {
+  const filename = cleanText(params.filename, 160);
+  if (!SCORE_EXTENSIONS.test(filename)) {
+    throw new RoomError("bad_request", "Pass `filename` with the format's ending, such as song.abc, song.musicxml or song.mid.");
+  }
+  const text = String(params.content);
+  if (params.base64 !== true) return { data: new TextEncoder().encode(text).buffer as ArrayBuffer, filename };
+  try {
+    return { data: Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer as ArrayBuffer, filename };
+  } catch {
+    throw new RoomError("bad_request", "`content` is not valid base64.");
+  }
+}
+
 /** Fetch a score that an agent named by URL, so that every page in the room can play it. */
 async function fetchSong(raw: string): Promise<{ data: ArrayBuffer; filename: string }> {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new RoomError("bad_url", "Pass `url` as a full https:// link to a score file, or `demo: true`.");
+    throw new RoomError("bad_url", "Pass `url` as a full https:// link to a score file, or pass `content` with `filename`, or `demo: true`.");
   }
   if (url.protocol !== "https:") throw new RoomError("bad_url", "Only https:// links can be added.");
   const filename = cleanText(safeDecode(url.pathname.split("/").pop() ?? ""), 160);

@@ -163,3 +163,32 @@
   .help-btn { width: 44px; height: 44px; flex: none; }
   body[data-view="karaoke"] .kb-dock { display: none; }
 }
+
+/* ===== Scan to join ===== */
+.qr-box { display: block; flex: none; border-radius: 10px; overflow: hidden; background: #fff; line-height: 0; }
+.qr-box svg { display: block; width: 100%; height: auto; }
+.qr-card {
+  display: flex; align-items: center; gap: 14px; padding: 10px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); color: var(--ink); text-align: left; cursor: pointer;
+}
+.qr-card:hover { border-color: var(--line-strong); }
+.qr-card .qr-box { width: 104px; }
+.qr-card-text { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.45; color: var(--dim); }
+.qr-card-text strong { font-size: 16px; color: var(--gold-bright); }
+.member.is-agent { color: #9fd0ff; }
+#queue-mcp { text-decoration: none; }
+.invite-dialog { width: min(860px, calc(100vw - 32px)); padding: 28px; }
+.invite-dialog[open] { display: flex; align-items: center; gap: 32px; }
+.invite-dialog .qr-box { width: min(380px, 42vw); }
+.invite-dialog h2 { font-size: 26px; padding-right: 40px; }
+.invite-dialog .icon-close { position: absolute; top: 16px; right: 16px; }
+.invite-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.invite-dialog p, .invite-dialog li { font-size: 16px; line-height: 1.55; }
+.invite-dialog ol { margin: 0; padding-left: 22px; }
+.invite-dialog li { margin-bottom: 8px; }
+@media (max-width: 700px) {
+  .invite-dialog[open] { flex-direction: column; gap: 18px; padding: 52px 20px 22px; overflow-y: auto; }
+  .invite-dialog .qr-box { width: min(260px, 70vw); }
+  .invite-dialog h2 { padding: 0; }
+}

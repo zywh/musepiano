@@ -1,6 +1,7 @@
 import { INSTRUMENTS } from './audio.js';
 import { DRUM_STYLES } from './drums.js';
 import { SCORE_ACCEPT } from './formats.js';
+import { drawQr } from './qr.js';
 import { parseScoreBuffer } from './parser.js';
 import { t, timbreDisplayName, timbreGroupName } from './i18n.js';
 
@@ -269,13 +270,19 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     const stage = room.members.find((m) => m.stage);
     $('stage-label').textContent = room.isStage
       ? tr('stageHere')
-      : stage ? tr('stageOther', { name: stage.name || tr('guest') }) : tr('stageNone');
+      : stage ? stage.name ? tr('stageOther', { name: stage.name }) : tr('stageMain') : tr('stageNone');
     $('take-stage').hidden = room.isStage;
     $('members').replaceChildren(...room.members.map((m) => {
       const chip = el('span', 'member' + (m.host ? ' is-host' : ''), m.name || tr('guest'));
       if (m.host) chip.title = tr('organiser');
       return chip;
-    }));
+    }), ...room.agents.map((name) => el('span', 'member is-agent', name === 'AI' ? name : tr('aiMember', { name }))));
+    // The main display shows the code; a phone that is already in gets a way back to the setup steps.
+    $('qr-card').hidden = mcp.isPhone;
+    if (!mcp.isPhone) drawQr($('qr-small'), mcp.getInviteUrl());
+    $('queue-mcp').hidden = !mcp.isPhone;
+    $('queue-mcp').href = mcp.getInviteUrl();
+    $('organiser-btn').hidden = !mcp.isHost;
     if (document.activeElement !== $('singer-name')) $('singer-name').value = mcp.singer;
 
     $('room-settings').hidden = !settingsOpen;
@@ -352,6 +359,19 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     $('own-drums').hidden = !k.songHasDrums;
   }
 
+  // ===== Invitation =====
+  function openInvite(organiser = false) {
+    const room = mcp.getRoom();
+    const url = organiser ? mcp.getOrganiserUrl() : mcp.getInviteUrl();
+    drawQr($('qr-large'), url);
+    $('invite-title').textContent = tr(organiser ? 'organiserTitle' : 'inviteTitle', { room });
+    $('invite-sub').textContent = organiser ? tr('organiserSub') : [tr('inviteSub'), mcp.roomState?.private ? tr('invitePrivate') : ''].join(' ').trim();
+    $('invite-code').hidden = organiser;
+    $('invite-code').textContent = tr('inviteCode', { site: location.host, room });
+    $('invite-copy').onclick = (e) => copyText(url, e.currentTarget);
+    if (!$('invite-dialog').open) $('invite-dialog').showModal();
+  }
+
   function bind() {
     $('song-prev').onclick = () => queue('prev');
     $('song-next').onclick = () => queue('next');
@@ -383,8 +403,11 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     $('singer-name').onchange = (e) => mcp.setSinger(e.target.value);
     $('singer-name').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
     $('take-stage').onclick = () => mcp.request({ type: 'stage' }).catch(fail);
-    $('invite-btn').onclick = (e) => copyText(mcp.getInviteUrl(), e.currentTarget);
-    $('queue-mcp').onclick = (e) => copyText(mcp.getEndpointUrl(), e.currentTarget);
+    $('invite-btn').onclick = () => openInvite();
+    $('qr-card').onclick = () => openInvite();
+    $('organiser-btn').onclick = () => openInvite(true);
+    $('invite-close').onclick = () => $('invite-dialog').close();
+    $('invite-dialog').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
     $('room-settings-btn').onclick = () => { settingsOpen = !settingsOpen; render(); };
 
     const settings = (changes) => mcp.request({ type: 'settings', ...changes }).catch((err) => { fail(err); render(); });
@@ -462,6 +485,10 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
       if (!dialog.open) dialog.showModal();
       $('lock-password').focus();
     } else if (dialog.open) dialog.close();
+  });
+  window.addEventListener('piano:room-notice', (e) => {
+    const { by, op, title } = e.detail;
+    if (inKaraoke() && (!by || by !== mcp.singer)) toast(`${by || tr('guest')}: ${tr('n_' + op, { title })}`);
   });
   let lastRoom = mcp.getRoom();
   window.addEventListener('piano:room', (e) => {

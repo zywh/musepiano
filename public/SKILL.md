@@ -25,7 +25,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
 - **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
   Supports MIDI/KAR, MuseScore, MusicXML, Guitar Pro, ABC, MEI, Humdrum and UltraStar files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
 - **Karaoke rooms**: several people can open the same room and share one song queue. One page (the stage) makes the sound; the others are remote controls. For the next or previous **song**, use `karaoke_queue`; `piano_control` `next`/`prev` change the voice **part**.
-- **Private rooms** need the room key: use the MCP URL exactly as the page's **Copy Muse address** button gives it (`?room=XXXX&key=…&name=…`), or pass `password` with the call. Never read the key or password aloud.
+- **Private rooms** need the room key: use the MCP URL exactly as the join page gives it (`?room=XXXX&key=…&name=…`), or pass the password or key as `password` with the call. Never read the key or password aloud.
 - **Input aliases**: the part argument also accepts Chinese voice-part names as aliases — soprano = 女高, alto = 女低, tenor = 男高, bass = 男低, piano = 钢琴, all = 全部, voices = 声部. Everything else in this document is English; the aliases exist so Chinese-speaking users can name parts in their own language.
 
 ## One utterance = one call = one line back
@@ -64,13 +64,15 @@ Available MCP tools:
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
    - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (humming voice: `'off' | 'female' | 'male'`), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
+   - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `saveProfile` (name), `deleteProfile` (ID)
    - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
 3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), or `profile` without restarting playback.
 4. **`piano_list_tracks`** — list all tracks/parts (SATB & piano) with mute, solo, volume, and timbre.
 5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping.
 6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a score file URL (`{ url: "https://..." }`).
-7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url` (with optional `title`) or `demo: true`, and optional `singer`.
+7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url`, or `content` with `filename` (text such as ABC or MusicXML as it is; other files with `base64: true`), or `demo: true`; plus optional `title` and `singer`.
+8. **`karaoke_room`** — no arguments: who is here, `joinLink` for inviting others, the settings, and which page makes the sound. `playOn`: `'display'` or a page's name moves the sound. Organiser's agent only: `newPassword` (`''` opens the room), `autoplay`, `songsPerPerson` (`0` = no limit).
 
 ### Route 2 — Browser JavaScript fallback (same laptop)
 
@@ -124,6 +126,9 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | sing Amazing Grace now | `karaoke_queue({ action: 'play', song: 'Amazing Grace' })` |
 | put number 3 first / 置顶 / 插队 | `karaoke_queue({ action: 'top', song: '3' })` |
 | add this song (+ link) for Amy / 点歌 | `karaoke_queue({ action: 'add', url: 'https://…', singer: 'Amy' })` |
+| add this file / a tune you wrote | `karaoke_queue({ action: 'add', content: 'X:1…', filename: 'song.abc', title: '…' })` |
+| who's here / 房间里有谁 | `karaoke_room({})` |
+| how do others join / 怎么邀请 | `karaoke_room({})`, then share `joinLink` |
 | drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
 | add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
 | hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male' })` |

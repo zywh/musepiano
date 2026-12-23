@@ -1315,6 +1315,7 @@ function bindEvents() {
     });
   };
   applyLyricSize(localStorage.getItem('piano.lyricSize') || 'm');
+  window.addEventListener('piano:lyric-size', (e) => { if (['s', 'm', 'l'].includes(e.detail)) applyLyricSize(e.detail); });
   document.querySelectorAll('[data-lyric-size-btn]').forEach(btn => {
     btn.onclick = () => applyLyricSize(btn.dataset.lyricSizeBtn);
   });

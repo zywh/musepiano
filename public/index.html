@@ -170,6 +170,10 @@
             <button type="button" id="queue-add" class="btn btn-gold" data-testid="queue-add" data-i18n="addSongs">Add songs</button>
             <button type="button" id="invite-btn" class="btn btn-outline" data-testid="invite-btn" data-i18n="invite">Invite</button>
           </div>
+          <button type="button" id="qr-card" class="qr-card" data-testid="qr-card" hidden>
+            <span id="qr-small" class="qr-box"></span>
+            <span class="qr-card-text"><strong data-i18n="scanTitle">Scan to join</strong><span data-i18n="scanText">Control the room with Muse, another AI or your phone</span></span>
+          </button>
           <label class="singer-field"><span data-i18n="yourName">Your name</span>
             <input type="text" id="singer-name" class="input" data-testid="singer-name" maxlength="24" autocomplete="nickname" data-i18n-placeholder="yourNameHint" placeholder="Shown on songs you add"></label>
 
@@ -184,7 +188,7 @@
               <button type="button" id="take-stage" class="btn btn-outline btn-sm" data-testid="take-stage" data-i18n="takeStage">Play on this device</button></div>
             <div id="members" class="members" data-testid="members"></div>
             <div class="queue-links">
-              <button type="button" id="queue-mcp" class="btn btn-outline btn-sm" data-testid="queue-mcp" data-i18n="copyMuse">Copy Muse address</button>
+              <a id="queue-mcp" class="btn btn-outline btn-sm" data-testid="queue-mcp" data-i18n="connectAi">Connect my AI</a>
               <button type="button" id="room-settings-btn" class="btn btn-outline btn-sm" data-testid="room-settings-btn" aria-expanded="false" aria-controls="room-settings" data-i18n="roomSettings">Room settings</button>
             </div>
 
@@ -211,6 +215,7 @@
                   </select>
                 </div>
               </fieldset>
+              <button type="button" id="organiser-btn" class="btn btn-outline btn-sm" data-testid="organiser-btn" data-i18n="organiserPhone">Connect the organiser’s phone</button>
               <button type="button" id="queue-clear" class="btn btn-outline btn-sm" data-testid="queue-clear" data-i18n="clearQueue">Remove all waiting songs</button>
               <form id="join-form" class="inline-form">
                 <input type="text" id="join-code" class="input mono" data-testid="join-code" maxlength="24" spellcheck="false" autocomplete="off" data-i18n-placeholder="joinHint" placeholder="Another room's code" required>
@@ -532,6 +537,22 @@
         <button type="submit" class="btn btn-gold btn-sm" data-testid="lock-enter" data-i18n="enterRoom">Enter</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="invite-dialog" class="dialog invite-dialog" data-testid="invite-dialog" aria-labelledby="invite-title">
+    <button type="button" id="invite-close" class="icon-close" data-testid="invite-close" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+    <div id="qr-large" class="qr-box" data-testid="qr-large" role="img" data-i18n-aria="scanTitle" aria-label="Scan to join"></div>
+    <div class="invite-text">
+      <h2 id="invite-title"></h2>
+      <p id="invite-sub"></p>
+      <ol>
+        <li data-i18n="invite1">Point your phone’s camera at the code and open the link.</li>
+        <li data-i18n="invite2">Follow the steps to connect Muse, or copy the prompt into another AI.</li>
+        <li data-i18n="invite3">Talk or type: “next song”, “add this one”, “drums off”.</li>
+      </ol>
+      <p id="invite-code"></p>
+      <button type="button" id="invite-copy" class="btn btn-gold btn-sm" data-testid="invite-copy" data-i18n="copyInvite">Copy link</button>
+    </div>
   </dialog>
 
   <dialog id="help-dialog" class="dialog help-dialog" data-testid="help-dialog" aria-labelledby="help-title">

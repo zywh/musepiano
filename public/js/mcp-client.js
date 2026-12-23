@@ -2,7 +2,8 @@ import { t } from './i18n.js';
 
 const ROOM_STORAGE_KEY = 'piano.mcp.room';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PROD_ORIGIN = 'https://musepiano.ca';
+// Agents run in the cloud, so a page served from this computer names the public site.
+const PUBLIC_ORIGIN = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'https://musepiano.ca' : location.origin;
 const MAX_LOG = 25;
 const REQUEST_TIMEOUT_MS = 12000;
 const secretsKey = (room) => `piano.room.${room}`;
@@ -99,6 +100,8 @@ export class McpClient {
     this.remoteState = null; // Player state of the page that makes the sound, when that is not this one.
     this.isHost = false;
     this.locked = false;
+    // A phone that joined through the QR code controls the room, and leaves the sound to the main display.
+    this.isPhone = new URLSearchParams(location.search).get('remote') === '1';
     this.requests = new Map();
 
     this._onStatePush = () => this.sendState();
@@ -176,7 +179,7 @@ export class McpClient {
     const q = new URLSearchParams({ room: this.room });
     if (this._secrets().key) q.set('key', this._secrets().key);
     if (this.singer) q.set('name', this.singer);
-    return `${PROD_ORIGIN}/mcp?${q}`;
+    return `${PUBLIC_ORIGIN}/mcp?${q}`;
   }
 
   getConfigSnippet() {
@@ -231,7 +234,12 @@ export class McpClient {
   }
 
   getInviteUrl() {
-    return `${location.origin}/?room=${encodeURIComponent(this.room)}&view=karaoke`;
+    return `${location.origin}/join?room=${encodeURIComponent(this.room)}`;
+  }
+
+  /** Invitation for the organiser's own phone: whoever holds it can change the room settings. */
+  getOrganiserUrl() {
+    return `${this.getInviteUrl()}#host=${this._secrets().hostKey}`;
   }
 
   setSinger(name) {
@@ -305,6 +313,9 @@ export class McpClient {
         this.remoteState = msg.state;
         window.dispatchEvent(new CustomEvent('piano:remote-state'));
         return true;
+      case 'notice':
+        window.dispatchEvent(new CustomEvent('piano:room-notice', { detail: msg }));
+        return true;
       case 'sync':
         this.sendState();
         return true;
@@ -345,7 +356,7 @@ export class McpClient {
       this.retryMs = 1000;
       this._setStatus('connected');
       const { key, hostKey } = this._secrets();
-      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, state: this._getState() });
+      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, state: this._getState() });
     };
 
     ws.onmessage = async (event) => {

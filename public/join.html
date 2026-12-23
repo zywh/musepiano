@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Join the karaoke room · MusePiano</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/hers.css">
+  <link rel="stylesheet" href="/css/join.css">
+</head>
+<body class="join-body">
+  <main class="join">
+    <header class="join-head">
+      <h1 id="join-title"></h1>
+      <button type="button" id="join-lang" class="btn btn-outline btn-sm" data-testid="join-lang"></button>
+    </header>
+    <p id="join-status" class="join-status" data-testid="join-status" role="status"></p>
+
+    <form id="code-form" class="inline-form" hidden>
+      <input type="text" id="code" class="input mono" data-testid="code" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
+      <button type="submit" class="btn btn-gold btn-sm" data-t="continue"></button>
+    </form>
+
+    <form id="pass-form" class="join-pass" hidden>
+      <label for="pass" data-t="passwordAsk"></label>
+      <div class="inline-form">
+        <input type="password" id="pass" class="input" data-testid="pass" autocomplete="off" required>
+        <button type="submit" class="btn btn-gold btn-sm" data-testid="pass-enter" data-t="enter"></button>
+      </div>
+      <p id="pass-error" class="join-error" data-testid="pass-error" role="alert"></p>
+    </form>
+
+    <div id="joined" hidden>
+      <label class="join-name"><span data-t="name"></span>
+        <input type="text" id="name" class="input" data-testid="name" maxlength="24" autocomplete="nickname"></label>
+
+      <section class="join-main">
+        <h2 data-t="museTitle"></h2>
+        <ol>
+          <li><span data-t="muse1"></span>
+            <button type="button" id="copy-muse" class="btn btn-gold join-wide" data-testid="copy-muse" data-t="copyMuse"></button></li>
+          <li data-t="muse2"></li>
+          <li data-t="muse3"></li>
+        </ol>
+        <details><summary data-t="showMessage"></summary><pre id="muse-text" class="code-pre" data-testid="muse-text"></pre></details>
+      </section>
+
+      <section>
+        <h2 data-t="otherTitle"></h2>
+        <div class="join-tabs" role="group" id="agents"></div>
+        <ol id="agent-steps" data-testid="agent-steps"></ol>
+        <pre id="agent-text" class="code-pre" data-testid="agent-text"></pre>
+        <button type="button" id="copy-agent" class="btn btn-outline join-wide" data-testid="copy-agent"></button>
+      </section>
+
+      <section>
+        <h2 data-t="remoteTitle"></h2>
+        <p data-t="remoteText"></p>
+        <a id="open-remote" class="btn btn-outline join-wide" data-testid="open-remote" data-t="remoteOpen"></a>
+      </section>
+
+      <section>
+        <h2 data-t="sayTitle"></h2>
+        <ul id="phrases" class="join-phrases"></ul>
+      </section>
+      <p id="join-private" class="help-text" data-t="keepPrivate"></p>
+    </div>
+  </main>
+  <script type="module" src="/js/join.js"></script>
+</body>
+</html>
