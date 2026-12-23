@@ -2,6 +2,8 @@
 // drum notes through Web Audio when no MIDI device is in use.
 
 export const DRUM_KITS = { acoustic: 0, electronic: 24 }; // General MIDI program on channel 10
+/** The kits as instrument choices for a part. */
+export const DRUM_TIMBRES = { 'drum-kit': 'acoustic', 'electronic-drums': 'electronic' };
 export const DRUM_STYLES = ['auto', 'ballad', 'pop', 'rock', 'disco', 'bossa', 'swing'];
 
 const KICK = 36, RIM = 37, SNARE = 38, CLAP = 39, HAT = 42, PEDAL = 44, OPEN = 46;

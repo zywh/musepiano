@@ -32,9 +32,10 @@ A karaoke room is one queue of songs that several people share.
 
 **One device makes the sound**: the main display. Phones are remote controls and never take over the sound by themselves. **Play on this device** moves the sound.
 
+**Who can join** (organiser only): a new room is **Public**, so anyone with the code can join. Choose **Private** to set a password, or keep the six digits it suggests. People and AI agents are then asked for it. When a room turns private or its password changes, everyone's AI has to connect again: scan the code once more.
+
 **Room settings** (organiser only, that is, the first person in):
 
-- **Private room** — people need the password you set. Afterwards, everyone's AI has to connect again: scan the code once more.
 - **Play the next song automatically** — switch off to wait for someone to press Next song.
 - **Waiting songs per person** — keeps the queue fair.
 - **Connect the organiser's phone** — a separate QR code. An AI connected through it can also change these settings, so let only the organiser scan it.
@@ -52,7 +53,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 
 ## Main controls
 
-- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list.
+- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**.
 - **Tempo − / +** — slow a hard passage down (or speed up), shown as a percentage.
 - **Key − / +** — transpose up or down by semitones; `0` is the original key.
 - **Jump** — click any measure in Score view to start from there.
@@ -69,7 +70,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 
 ## Driving it with an AI (voice control)
 
-MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Setup is a one-time copy-paste (see [docs/DEVELOPERS.md](docs/DEVELOPERS.md)); the recommended client is **Muse**.
+MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Scan the QR code under **Setup → Connect AI** with your phone and follow the steps; the recommended client is **Muse**.
 
 **You don't click — you talk.** Things you can say:
 
@@ -100,6 +101,6 @@ On an iPhone, the player's built-in audio obeys the hardware **silent switch**: 
 
 - **No sound at all** — check the iPhone silent switch (above); check that a MIDI device is selected if you expect the piano to sound; built-in audio needs the page to have been clicked/tapped once (browser rule).
 - **MIDI piano stays silent** — swap the cable plugs (IN↔OUT crossing, above); use Chrome or Edge; re-grant the MIDI permission.
-- **The AI says no player is connected** — the player page must be open, and the room code in your AI's config must match the code shown on the page (Setup → MCP Agent).
+- **The AI says no player is connected** — the player page must be open, and the room code in your AI's config must match the code shown on the page (Setup → Connect AI).
 - **A file won't load** — check that it is one of the formats listed under Getting started. Guitar Pro, Capella, MEI and Humdrum files need an internet connection the first time.
 - **I'm in the karaoke room but hear nothing** — one device makes the sound for the whole room. Press **Play on this device** in the queue panel to move it to yours.

@@ -2,6 +2,19 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.3.0 - 2026-12-23
+
+### Added
+
+- **Percussion** as an instrument choice under **Setup → Tracks**: an acoustic and an electronic drum kit. In Karaoke, the generated drums are listed there too, with their volume, mute and kit.
+- **Public or private rooms**, chosen under **Who can join** in the queue panel or in Setup. A new room is public. A private room suggests a six-digit password, which the invitation shows to the organiser. An AI agent without the password is told to ask for it.
+- **Copy invitation** copies the link, the room code and the password together.
+
+### Changed
+
+- Drum parts in MuseScore and MusicXML files now play as drums, and stay the same when the key changes.
+- **Setup → MCP Agent** is now **Connect AI**. It shows the QR code in place of the server address and JSON.
+
 ## 1.2.0 - 2026-12-23
 
 ### Added

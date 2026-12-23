@@ -210,7 +210,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (typeof password === "string" && password && (await this.checkPassword(password, ip))) return;
     throw new RoomError(
       "locked",
-      `Room "${this.roomCode}" is private. Scan the room's QR code again to get an MCP URL that carries the room key, or pass the room password as the "password" argument.`
+      `Room "${this.roomCode}" is private. Ask the person for the room password, then repeat the call with it as the "password" argument. Or scan the room's QR code again to get an MCP URL that carries the room key.`
     );
   }
 
@@ -982,7 +982,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         ok: false,
         connected: false,
         room: this.roomCode,
-        error: `Browser tab disconnected from room "${this.roomCode}". Reopen https://musepiano.ca and match the room code in Setup → MCP Agent.`,
+        error: `Browser tab disconnected from room "${this.roomCode}". Reopen https://musepiano.ca and match the room code in Setup → Connect AI.`,
       });
     }
   }
@@ -992,7 +992,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (!stage) {
       const error = this.members().length
         ? `Room "${this.roomCode}" is open, but no page is set as the player. In Karaoke mode, tap "Play on this device" on the device that should make the sound.`
-        : `No browser tab is connected to room "${this.roomCode}". Open https://musepiano.ca and set the matching room code in Setup → MCP Agent (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`;
+        : `No browser tab is connected to room "${this.roomCode}". Open https://musepiano.ca and set the matching room code in Setup → Connect AI (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`;
       return { ok: false, connected: false, room: this.roomCode, error };
     }
 
@@ -1002,7 +1002,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         ok: false,
         connected: false,
         room: this.roomCode,
-        error: `Browser connection in room "${this.roomCode}" is closed. Reload https://musepiano.ca and check Setup → MCP Agent.`,
+        error: `Browser connection in room "${this.roomCode}" is closed. Reload https://musepiano.ca and check Setup → Connect AI.`,
       };
     }
 

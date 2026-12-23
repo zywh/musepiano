@@ -31,7 +31,7 @@ const SERVER_INSTRUCTIONS =
 const ROOM_PROP = {
   type: "string",
   description:
-    "Optional room code matching the open musepiano.ca browser tab (shown in the header MCP pill and Setup → MCP Agent). Overrides ?room= and X-Piano-Room.",
+    "Optional room code matching the open musepiano.ca browser tab (shown in the header MCP pill and Setup → Connect AI). Overrides ?room= and X-Piano-Room.",
 };
 
 const PASSWORD_PROP = {
@@ -109,7 +109,7 @@ const TOOLS: McpTool[] = [
         timbre: {
           type: "string",
           description:
-            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, organ, flute, violin, cello).",
+            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, organ, flute, violin, cello). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
         },
         masterVol: {
           type: "integer",

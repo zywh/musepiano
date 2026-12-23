@@ -12,7 +12,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
 - The hosted player lives at `https://musepiano.ca`.
 - A published copy of this skill lives at `https://musepiano.ca/SKILL.md` (source: `public/SKILL.md` in the MusePiano repo).
 - **Streamable HTTP MCP server**: `https://musepiano.ca/mcp?room=XXXX` bridges any MCP-capable agent directly to the live browser tab over a Cloudflare Durable Object WebSocket — the agent does **not** need browser automation or to be on the same laptop!
-  - Find or edit the room code in the player header pill (`MCP · XXXX`) or **Setup → MCP Agent**.
+  - Find or edit the room code in the player header pill (`MCP · XXXX`) or **Setup → Connect AI**.
   - Pass the room via `?room=XXXX` in the MCP URL, `X-Piano-Room: XXXX` header, or the optional `room` argument on any tool call (defaults to `DEFAULT`).
 - **Bilingual UI (Chinese / English)**:
   - Full Chinese (`lang: 'zh'`) and English (`lang: 'en'`) support across the header, staff score headers/badges, Karaoke stage, Setup drawer, agent toasts, and built-in demos (a Chinese SATB demo for `zh`, *Amazing Grace* for `en`).
@@ -25,7 +25,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
 - **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
   Supports MIDI/KAR, MuseScore, MusicXML, Guitar Pro, ABC, MEI, Humdrum and UltraStar files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
 - **Karaoke rooms**: several people can open the same room and share one song queue. One page (the stage) makes the sound; the others are remote controls. For the next or previous **song**, use `karaoke_queue`; `piano_control` `next`/`prev` change the voice **part**.
-- **Private rooms** need the room key: use the MCP URL exactly as the join page gives it (`?room=XXXX&key=…&name=…`), or pass the password or key as `password` with the call. Never read the key or password aloud.
+- **Private rooms** need the room key: use the MCP URL exactly as the join page gives it (`?room=XXXX&key=…&name=…`), or pass the password or key as `password` with the call. If a call says the room is private, ask the user for the room password. Never read the key or password aloud.
 - **Input aliases**: the part argument also accepts Chinese voice-part names as aliases — soprano = 女高, alto = 女低, tenor = 男高, bass = 男低, piano = 钢琴, all = 全部, voices = 声部. Everything else in this document is English; the aliases exist so Chinese-speaking users can name parts in their own language.
 
 ## One utterance = one call = one line back
@@ -57,7 +57,7 @@ Available MCP tools:
    - `transpose`: `-12–12` semitones from the original key (`0` = original)
    - `click`: `boolean`
    - `output`: `'auto' | 'midi' | 'audio'`
-   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`)
+   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part
    - `masterVol`: `0–100`
    - `view`: `'karaoke' | 'score'`
    - `lang`: `'zh' | 'en'` (switch UI language)
@@ -140,7 +140,7 @@ Combine everything in one utterance into one call ("alto, from bar 12, a bit slo
 ## Reply and edge rules
 
 - Match the user's language and reply with at most one short line from the returned state, e.g. `▶ Tenor · Bar 12 · 85%`. Keep voice responses brief so the room hears music, not narration.
-- If no browser tab is connected to the room, ask the user in one line to open `https://musepiano.ca` and check the room code in **Setup → MCP Agent**.
+- If no browser tab is connected to the room, ask the user in one line to open `https://musepiano.ca` and check the room code in **Setup → Connect AI**.
 - If `state.loaded` is false, offer to load the demo (`piano_load_song({ demo: true })`) or ask the human to drop a MIDI/MuseScore/MusicXML file on the page.
 - If a part name matches no track, list `state.tracks[].name` in one line and ask which one. Never guess silently.
 - Human controls on the page always stay authoritative; re-read state once if playback does not match your last call.

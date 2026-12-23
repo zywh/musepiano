@@ -1,4 +1,4 @@
-import { DrumSynth, DRUM_KITS } from './drums.js';
+import { DrumSynth, DRUM_KITS, DRUM_TIMBRES } from './drums.js';
 import { HumVoice } from './hum.js';
 
 export const INSTRUMENTS = {
@@ -28,6 +28,8 @@ export const INSTRUMENTS = {
   koto: ['Zither (koto)', 'koto', 'East Asian'],
   dulcimer: ['Dulcimer', 'dulcimer', 'East Asian'],
   pad: ['Warm Pad', 'pad_2_warm', 'Synth'],
+  'drum-kit': ['Acoustic Drum Kit', '', 'Percussion'],
+  'electronic-drums': ['Electronic Drum Kit', '', 'Percussion'],
 };
 
 export const TIMBRES = {};
@@ -300,12 +302,12 @@ export class AudioEngine {
     }
   }
 
-  drumSend(pitch, velocity, whenMs, bus, vol) {
+  drumSend(pitch, velocity, whenMs, bus, vol, kit = this.drumKit) {
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (!this.drums) this.drums = new DrumSynth(ctx, this.masterGain);
     const at = Math.max(ctx.currentTime, ctx.currentTime + (whenMs - performance.now()) / 1000);
-    this.drums.play(pitch, velocity, at, this.drumKit, this.getTrackBus(bus, '', vol).input);
+    this.drums.play(pitch, velocity, at, kit, this.getTrackBus(bus, '', vol).input);
   }
 
   /** One hummed note. Speakers get the synthesised singer; a MIDI device gets its "Voice Oohs". */
@@ -411,6 +413,10 @@ export class AudioEngine {
   }
 
   async preloadTrack(trackIdx, timbre, layer = '', trackName = '', trackVol = 0.8) {
+    if (DRUM_TIMBRES[timbre]) { // Synthesised, so there is nothing to download
+      this.onTrackLoadState?.(trackIdx, 'ready');
+      return true;
+    }
     this.onTrackLoadState?.(trackIdx, 'loading');
     try {
       const want = [timbre, layer].filter(Boolean);
@@ -591,8 +597,8 @@ export class AudioEngine {
         this.hum?.silence();
         return;
       }
-      if (ch === 9 && timbre !== 'click') {
-        if (cmd === 0x90 && velocity > 0) this.drumSend(pitch, velocity, ts, trackIdx, 0.8);
+      if (DRUM_TIMBRES[timbre] || (ch === 9 && timbre !== 'click')) {
+        if (cmd === 0x90 && velocity > 0) this.drumSend(pitch, velocity, ts, trackIdx, 0.8, DRUM_TIMBRES[timbre]);
       } else if (timbre !== 'click') {
         const rec = this.smplrInst.get(`${trackIdx == null ? 'test' : trackIdx}|${timbre}`);
         if (rec) {
@@ -610,6 +616,7 @@ export class AudioEngine {
         this.oscSend(msg, ts, trackIdx);
       }
     } else if (this.midiOut) {
+      if (cmd === 0x90 && DRUM_TIMBRES[timbre]) this.sendProgram(9, DRUM_KITS[DRUM_TIMBRES[timbre]], ts);
       this.midiOut.send(msg, ts);
     }
   }

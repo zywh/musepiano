@@ -7,7 +7,7 @@ export const STRINGS = {
     untitledScore: 'Untitled Score',
 
     // Header
-    mcpTitle: 'MCP Agent connection — click to configure',
+    mcpTitle: 'Connect an AI — click for the QR code',
     profileSelectTitle: 'Switch practice profile',
     profileSelectAria: 'Quick profile selector',
     setupBtn: 'Setup',
@@ -80,7 +80,7 @@ export const STRINGS = {
     invite2: 'Follow the steps to connect Muse, or copy the prompt into another AI.',
     invite3: 'Talk or type: “next song”, “add this one”, “drums off”.',
     inviteCode: 'No camera? Open {site}/join and enter {room}.',
-    copyInvite: 'Copy link',
+    copyInvite: 'Copy invitation',
     organiserPhone: 'Connect the organiser’s phone',
     organiserTitle: 'Organiser’s phone',
     organiserSub: 'For the organiser only. Whoever scans this code can change the room settings and password.',
@@ -108,9 +108,17 @@ export const STRINGS = {
     n_clear: 'cleared the queue',
     roomSettings: 'Room settings',
     hostOnly: 'Only the organiser can change these.',
-    privateRoom: 'Private room',
     password: 'Password',
     passwordHint: 'Password, 4 or more characters',
+    accessTitle: 'Who can join',
+    accessPublic: 'Public',
+    accessPrivate: 'Private',
+    accessPublicNote: 'Anyone with the room code can join.',
+    accessPrivateNote: 'People and AI agents need the password to join.',
+    accessChoose: 'Keep this password or type your own, then press Set.',
+    connectHere: 'Connect an AI on this device',
+    invitationText: 'Join my MusePiano karaoke room:',
+    drumsGenerated: 'Percussion (added drums)',
     setPassword: 'Set',
     changePassword: 'Change',
     passwordSaved: 'Password saved. The room is private; connected agents need to scan the code again.',
@@ -193,7 +201,7 @@ export const STRINGS = {
     tabProfiles: 'Profiles',
     tabTracks: 'Tracks',
     tabAudio: 'Audio & MIDI',
-    tabMcp: 'MCP Agent',
+    tabMcp: 'Connect AI',
     tabDisplay: 'Display',
 
     // Profiles tab
@@ -257,20 +265,14 @@ export const STRINGS = {
     loadDemoEn: 'Demo (English)',
     loadDemoZh: 'Demo (中文)',
 
-    // MCP Agent tab
+    // Connect AI tab
     mcpConnected: 'Connected · Room {room}',
     mcpConnecting: 'Connecting to Room {room}…',
     mcpReconnecting: 'Reconnecting to Room {room}…',
-    webMcpActive: 'WebMCP active (6 browser tools registered)',
-    webMcpReady: 'Streamable HTTP MCP bridge ready for external agents',
     roomCode: 'Room Code',
     connectBtn: 'Connect',
     newCodeBtn: 'New Code',
-    mcpEndpointLabel: 'Streamable HTTP MCP Endpoint',
-    copyUrl: 'Copy URL',
-    copyJson: 'Copy JSON',
     copied: 'Copied ✓',
-    mcpConfigLabel: 'MCP Config (Muse / Antigravity / Claude)',
     recentMcpCommands: 'Recent MCP Commands',
     mcpLogEmpty: 'No agent commands received yet in this session.',
 
@@ -315,6 +317,7 @@ export const STRINGS = {
     grp_Winds: 'Winds',
     grp_EastAsian: 'East Asian',
     grp_Synth: 'Synth',
+    grp_Percussion: 'Percussion',
     grp_Other: 'Other',
   },
 
@@ -326,7 +329,7 @@ export const STRINGS = {
     untitledScore: '未命名乐谱',
 
     // Header
-    mcpTitle: 'MCP 代理连接 — 点击配置',
+    mcpTitle: '连接 AI — 点击显示二维码',
     profileSelectTitle: '切换练习配置档',
     profileSelectAria: '快捷配置档选择',
     setupBtn: '设置',
@@ -399,7 +402,7 @@ export const STRINGS = {
     invite2: '按步骤连接 Muse，或把提示词粘贴给其他 AI。',
     invite3: '直接说话或打字：「下一首」「点这首歌」「关掉鼓」。',
     inviteCode: '不能扫码？打开 {site}/join，输入 {room}。',
-    copyInvite: '复制链接',
+    copyInvite: '复制邀请',
     organiserPhone: '连接组织者的手机',
     organiserTitle: '组织者的手机',
     organiserSub: '仅供组织者使用。扫这个码的人可以修改房间设置和密码。',
@@ -427,9 +430,17 @@ export const STRINGS = {
     n_clear: '清空了等待的歌曲',
     roomSettings: '房间设置',
     hostOnly: '只有组织者可以修改这些设置。',
-    privateRoom: '私密房间',
     password: '密码',
     passwordHint: '密码，至少 4 位',
+    accessTitle: '谁可以加入',
+    accessPublic: '公开',
+    accessPrivate: '私密',
+    accessPublicNote: '知道房间号的人都可以加入。',
+    accessPrivateNote: '其他人和 AI 要输入密码才能加入。',
+    accessChoose: '可以用这个密码，也可以改成自己的，然后按「设置」。',
+    connectHere: '在这台设备上连接 AI',
+    invitationText: '来加入我的 MusePiano 点歌房：',
+    drumsGenerated: '打击乐（自动加的鼓）',
     setPassword: '设置',
     changePassword: '修改',
     passwordSaved: '密码已保存，房间已设为私密。已连接的 AI 需要重新扫码。',
@@ -512,7 +523,7 @@ export const STRINGS = {
     tabProfiles: '配置档',
     tabTracks: '声部',
     tabAudio: '音频与 MIDI',
-    tabMcp: 'MCP 代理',
+    tabMcp: '连接 AI',
     tabDisplay: '显示',
 
     // Profiles tab
@@ -576,20 +587,14 @@ export const STRINGS = {
     loadDemoEn: '示例（英文）',
     loadDemoZh: '示例（中文）',
 
-    // MCP Agent tab
+    // Connect AI tab
     mcpConnected: '已连接 · 房间 {room}',
     mcpConnecting: '正在连接房间 {room}…',
     mcpReconnecting: '正在重连房间 {room}…',
-    webMcpActive: 'WebMCP 已启用（已注册 6 个浏览器工具）',
-    webMcpReady: 'Streamable HTTP MCP 桥接已就绪，可供外部代理连接',
     roomCode: '房间号',
     connectBtn: '连接',
     newCodeBtn: '换一个',
-    mcpEndpointLabel: 'Streamable HTTP MCP 地址',
-    copyUrl: '复制地址',
-    copyJson: '复制 JSON',
     copied: '已复制 ✓',
-    mcpConfigLabel: 'MCP 配置（Muse / Antigravity / Claude）',
     recentMcpCommands: '最近 MCP 指令',
     mcpLogEmpty: '本次会话尚未收到代理指令。',
 
@@ -634,6 +639,7 @@ export const STRINGS = {
     grp_Winds: '管乐',
     grp_EastAsian: '民乐',
     grp_Synth: '合成器',
+    grp_Percussion: '打击乐',
     grp_Other: '其他',
   },
 };
@@ -665,6 +671,8 @@ export const TIMBRE_ZH = {
   koto: '古筝 / 筝',
   dulcimer: '扬琴',
   pad: '温暖铺底音色',
+  'drum-kit': '原声鼓组',
+  'electronic-drums': '电子鼓组',
 };
 
 const PROFILE_KEY_MAP = {

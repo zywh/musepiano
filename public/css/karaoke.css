@@ -211,3 +211,18 @@
 .link-row[hidden] { display: none; }
 .link-row input { flex: none; width: 18px; height: 18px; accent-color: var(--gold); }
 .link-row span { min-width: 0; }
+
+/* ===== Public or private room ===== */
+.room-access { display: flex; flex-direction: column; gap: 8px; }
+.room-access[hidden], .room-access [hidden] { display: none; }
+.room-access .panel-label, .room-access .help-text { margin: 0; }
+.room-access .seg-btn { min-height: 36px; }
+.room-access .seg-btn:disabled { cursor: default; }
+.access-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.access-current span, .invite-text .invite-password { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
+
+/* ===== Connect AI tab ===== */
+.connect-box { align-items: center; }
+.connect-box ol { margin: 4px 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--dim); }
+.connect-box a { text-decoration: none; }
+.drawer-qr { width: min(240px, 70%); padding: 0; border: 0; background: none; cursor: pointer; }

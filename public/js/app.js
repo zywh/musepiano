@@ -1,11 +1,13 @@
 import { createPlayer } from './player.js';
 import { INSTRUMENTS } from './audio.js';
+import { DRUM_TIMBRES } from './drums.js';
 import { listProfiles } from './profiles.js';
 import { ScoreRenderer } from './notation.js';
 import { createMcpClient } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createKaraoke } from './karaoke.js';
 import { openHelp } from './help.js';
+import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
 import { SCORE_ACCEPT } from './formats.js';
 import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName } from './i18n.js';
@@ -76,13 +78,15 @@ function getActiveTrackIndices(tracks) {
   return tracks.filter(tr => !tr.mute).map(tr => tr.index);
 }
 
-function fillTimbreSelect(sel, includeNone, lang) {
+/** `percussion`: true lists only the drum kits, false leaves them out, undefined lists everything. */
+function fillTimbreSelect(sel, includeNone, lang, percussion) {
   sel.innerHTML = '';
   if (includeNone) sel.appendChild(new Option(t('addLayer', lang), ''));
   const groups = {};
   for (const [id, info] of Object.entries(INSTRUMENTS || {})) {
     const enLabel = Array.isArray(info) ? info[0] : (info.label || id);
     const grp = Array.isArray(info) ? (info[2] || 'Other') : (info.group || 'Other');
+    if (percussion != null && percussion !== (grp === 'Percussion')) continue;
     if (!groups[grp]) {
       groups[grp] = document.createElement('optgroup');
       groups[grp].label = timbreGroupName(grp, lang);
@@ -642,6 +646,44 @@ function renderPartPills(tracks, lang) {
   }
 }
 
+/** Karaoke's generated drums are not a part of the score, but belong in the same list. */
+function renderDrumRow(container, k, lang) {
+  const on = document.body.dataset.view === 'karaoke' && !!k && !k.songHasDrums;
+  let row = $('drum-row');
+  if (!on) { row?.remove(); return; }
+  if (!row) {
+    row = document.createElement('div');
+    row.id = 'drum-row';
+    row.className = 'track-row';
+    row.dataset.testid = 'drum-row';
+    row.innerHTML = `<div class="track-top"><div class="track-id"><span class="track-dot" style="background: var(--gold)"></span><span class="track-name"></span></div></div>
+      <div class="track-controls"><input type="range" min="0" max="100"><span class="track-vv"></span><label class="track-mute-lbl"><input type="checkbox"><span></span></label></div>
+      <div class="track-timbres"><select class="input"></select></div>`;
+    container.append(row);
+    const [vol, mute] = row.querySelectorAll('input');
+    const kit = row.querySelector('select');
+    fillTimbreSelect(kit, false, lang, true);
+    row.querySelector('.track-name').textContent = t('drumsGenerated', lang);
+    row.querySelector('.track-mute-lbl span').textContent = t('mute', lang);
+    vol.setAttribute('aria-label', t('drumVolume', lang));
+    mute.setAttribute('aria-label', `${t('mute', lang)}: ${t('drums', lang)}`);
+    kit.setAttribute('aria-label', t('drumKit', lang));
+    vol.oninput = () => { row.querySelector('.track-vv').textContent = `${vol.value}%`; };
+    vol.onchange = () => api.setKaraoke({ drumVol: Number(vol.value) / 100 });
+    mute.onchange = () => api.setKaraoke({ drum: !mute.checked });
+    kit.onchange = () => api.setKaraoke({ drumKit: DRUM_TIMBRES[kit.value] });
+  }
+  const [vol, mute] = row.querySelectorAll('input');
+  const pct = Math.round(k.drumVol * 100);
+  if (document.activeElement !== vol) {
+    vol.value = String(pct);
+    row.querySelector('.track-vv').textContent = `${pct}%`;
+  }
+  mute.checked = !k.drum;
+  row.classList.toggle('muted', !k.drum);
+  row.querySelector('select').value = Object.keys(DRUM_TIMBRES).find((id) => DRUM_TIMBRES[id] === k.drumKit);
+}
+
 function renderTrackRows(tracks, lang) {
   const container = $('tracks-container');
   const list = tracks || [];
@@ -715,13 +757,13 @@ function renderTrackRows(tracks, lang) {
       tmSel.className = 'input';
       tmSel.dataset.testid = 'track-timbre';
       tmSel.dataset.trackIndex = String(i);
-      fillTimbreSelect(tmSel, false, lang);
+      fillTimbreSelect(tmSel, false, lang, tr.percussionPart ? true : undefined);
 
       const laySel = document.createElement('select');
       laySel.className = 'input';
       laySel.dataset.testid = 'track-layer';
       laySel.dataset.trackIndex = String(i);
-      fillTimbreSelect(laySel, true, lang);
+      fillTimbreSelect(laySel, true, lang, false);
       timbres.append(tmSel, laySel);
 
       vol.oninput = () => {
@@ -759,6 +801,7 @@ function renderTrackRows(tracks, lang) {
     if (tr.timbre && tm.value !== tr.timbre) tm.value = tr.timbre;
     const layerVal = tr.layer || '';
     if (ly.value !== layerVal) ly.value = layerVal;
+    ly.hidden = !!tr.percussion;
     const loadState = tr.loadState || '';
     badge.dataset.state = loadState;
     badge.textContent = loadState === 'loading' ? t('loadLoading', lang) : loadState === 'ready' ? t('loadReady', lang) : loadState === 'failed' ? t('loadSynth', lang) : '';
@@ -872,14 +915,13 @@ function renderMcpUi() {
     : status === 'connecting'
       ? t('mcpConnecting', lang, { room })
       : t('mcpReconnecting', lang, { room });
-  $('webmcp-status').textContent = mcp.hasWebMcp()
-    ? t('webMcpActive', lang)
-    : t('webMcpReady', lang);
 
   const roomInput = $('mcp-room-input');
   if (document.activeElement !== roomInput) roomInput.value = room;
-  $('mcp-endpoint-url').textContent = mcp.getEndpointUrl();
-  $('mcp-config-snippet').textContent = mcp.getConfigSnippet();
+  // A phone cannot scan its own screen, so it gets the link only.
+  $('drawer-qr-btn').hidden = mcp.isPhone;
+  if (!mcp.isPhone) drawQr($('drawer-qr'), mcp.getInviteUrl());
+  $('drawer-connect').href = mcp.getInviteUrl();
 }
 
 function renderMcpLog() {
@@ -1069,6 +1111,7 @@ function renderState(st) {
   // Dynamic Part Pills, Tracks, Keyboard Legend & Profiles
   renderPartPills(st.tracks, lang);
   renderTrackRows(st.tracks, lang);
+  if (st.tracks?.length) renderDrumRow($('tracks-container'), st.karaoke, lang);
   updateKeyboardLegend(st.tracks, lang);
   renderProfiles(st.profile, lang);
   renderKaraokeViz(st.tracks, [], lang);
@@ -1378,8 +1421,7 @@ function bindEvents() {
     mcp.generateRoom();
     renderMcpUi();
   };
-  $('copy-mcp-url').onclick = (e) => copyText(mcp.getEndpointUrl(), e.currentTarget);
-  $('copy-mcp-config').onclick = (e) => copyText(mcp.getConfigSnippet(), e.currentTarget);
+  $('drawer-qr-btn').onclick = () => { closeDrawer(); karaoke.openInvite(); };
 
   // Display controls: lyric size & fullscreen
   const applyLyricSize = (sz) => {

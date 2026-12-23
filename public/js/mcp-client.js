@@ -182,16 +182,6 @@ export class McpClient {
     return `${PUBLIC_ORIGIN}/mcp?${q}`;
   }
 
-  getConfigSnippet() {
-    return JSON.stringify({
-      mcpServers: {
-        'musepiano': {
-          url: this.getEndpointUrl()
-        }
-      }
-    }, null, 2);
-  }
-
   setRoom(code) {
     const clean = sanitizeRoom(code);
     if (!clean) return this.room;
@@ -220,6 +210,17 @@ export class McpClient {
   _saveSecrets(changes) {
     localStorage.setItem(secretsKey(this.room), JSON.stringify({ ...this._secrets(), ...changes }));
     this._emitStatus();
+  }
+
+  /** The organiser's page keeps the password it set, to show it in the invitation. */
+  rememberPassword(password) {
+    this._saveSecrets({ password, passwordKey: this._secrets().key });
+  }
+
+  /** The room's password, if this page set it and it has not been changed elsewhere. */
+  get roomPassword() {
+    const { password, passwordKey, key } = this._secrets();
+    return this.isHost && key && key === passwordKey ? password : '';
   }
 
   _setRoomState(next) {

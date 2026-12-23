@@ -13,12 +13,13 @@ const HELP = {
         <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>.</li>
         <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
       ['Karaoke room', `<ul>
-        <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the link.</li>
+        <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the invitation.</li>
+        <li><b>Public or private.</b> A new room is public: anyone with the code can join. Choose <b>Private</b> under <b>Who can join</b> to set a password. People and AI agents are then asked for it.</li>
         <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page.</li>
         <li><b>From a link.</b> Press <b>From a link</b> and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. Tick the songs you want and add them all at once. In Google Drive, share the folder with <b>Anyone with the link</b> first. In practice, the same button is under <b>Setup</b>.</li>
         <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
         <li><b>Change the order.</b> ▶ plays a song now, ↑ moves it to the front, ✕ removes it.</li>
-        <li><b>Private room.</b> The organiser (the first person in) can switch on <b>Private room</b> in <b>Room settings</b> and set a password. The same place has the limit of waiting songs per person.</li>
+        <li><b>Organiser.</b> The first person in can change who may join. <b>Room settings</b> has the limit of waiting songs per person.</li>
         <li>A room and its songs are deleted 24 hours after the last person leaves.</li></ul>`],
       ['Control it with Muse or another AI', `<ol>
         <li>Open this page in Karaoke on the computer connected to your sound system. It is the main display: it shows the lyrics and makes the sound.</li>
@@ -31,7 +32,7 @@ const HELP = {
         <li><b>Previous / Next song</b> move through the queue.</li>
         <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
         <li><b>Guide</b> hums the tune in a woman's or a man's voice.</li>
-        <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and the volumes.</li>
+        <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and the volumes. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
         <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
       ['Files you can open', `<ul class="help-formats">${formatList}</ul>
         <p>Guitar Pro, Capella, MEI and Humdrum need an internet connection the first time.</p>
@@ -52,12 +53,12 @@ const HELP = {
         <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。</li>
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
       ['点歌房', `<ul>
-        <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制链接。</li>
+        <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制邀请。</li>
         <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。</li>
         <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
         <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>
         <li><b>调整顺序：</b>▶ 马上唱，↑ 置顶，✕ 删除。</li>
-        <li><b>私密房间：</b>组织者（第一个进房间的人）在「房间设置」里打开「私密房间」并设密码。每人最多排几首也在这里设置。</li>
+        <li><b>私密房间：</b>组织者（第一个进房间的人）在「谁可以加入」里选「私密」，再设一个密码，其他人和 AI 加入时就要输入密码。新房间默认公开。每人最多排几首在「房间设置」里。</li>
         <li>最后一个人离开 24 小时后，房间和歌曲会自动删除。</li></ul>`],
       ['用 Muse 或其他 AI 控制', `<ol>
         <li>在连接音响的电脑上打开这个页面，选「卡拉OK」。这台电脑就是主屏幕，负责显示歌词和出声。</li>
@@ -70,7 +71,7 @@ const HELP = {
         <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
         <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
         <li><b>导唱：</b>用女声或男声哼出主旋律。</li>
-        <li><b>调音：</b>主乐器和第二乐器、两种鼓组、节奏型和音量。</li>
+        <li><b>调音：</b>主乐器和第二乐器、两种鼓组、节奏型和音量。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
         <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
       ['支持的文件', `<ul class="help-formats">${formatList}</ul>
         <p>Guitar Pro、Capella、MEI 和 Humdrum 第一次打开时需要联网。</p>
