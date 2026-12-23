@@ -1,0 +1,27 @@
+# Changelog
+
+Version numbers follow [Semantic Versioning](https://semver.org/).
+
+## 1.1.0 - 2026-12-23
+
+### Added
+
+- **Karaoke rooms.** Several people share one song queue: upload several files at once, play now, move to the front, remove, previous and next song. The next song starts by itself. One device plays and the others are remote controls.
+- **Songs from a link.** Paste a shared Google Drive, Dropbox or GitHub folder, or a zip file, and add all its songs at once, on the page or over MCP. This replaces the **Load URL** box, which most sites blocked.
+- **Private rooms** with a password, and a limit on waiting songs per person.
+- **Scan to join.** The main display shows a QR code. The page it opens connects Muse, Claude, ChatGPT, Codex, Gemini or another AI agent to the room, or turns the phone into a remote control.
+- **MCP tools for the whole room:** `karaoke_queue` controls the shared queue and takes songs as links or file content; `karaoke_room` lists who is here, moves the sound, and lets the organiser's agent change the settings. `piano_control` now also covers single tracks, output devices, lyric size and saved profiles.
+- **Karaoke backing**, in Karaoke only: generated drums with two kits and six rhythms, a main and an optional second instrument, and a hummed guide melody in a woman's or a man's voice. All of it plays through the speakers or MIDI.
+- **More score formats:** Guitar Pro, Capella, ABC, MEI, Humdrum, UltraStar, karaoke MIDI (`.kar`), RMI and time-wise MusicXML.
+- **In-page help** in English and Chinese.
+
+### Changed
+
+- Drum tracks in MIDI files now sound as drums on the built-in audio.
+- MIDI files that hold every part in one track are split into one part per channel.
+- A MIDI file with a generic track name such as "control track" is titled after its file.
+- Songs added to a karaoke queue are uploaded to the room and deleted 24 hours after it was last used. See [SECURITY.md](SECURITY.md).
+
+## 1.0.0
+
+First public version.

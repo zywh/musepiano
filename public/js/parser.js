@@ -1,3 +1,5 @@
+import { convertGuitarPro, convertWithVerovio, parseAbc, parseUltraStar, unwrapRmid } from './formats.js';
+
 const MAJOR_NAMES = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
 const MINOR_NAMES = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'];
 const DURQ = {
@@ -50,7 +52,7 @@ export function detectRole(name) {
   if (/soprano|女高|\bsop\b|^s\b/.test(s)) return 'soprano';
   if (/alto|女低|女中|^a\b/.test(s)) return 'alto';
   if (/tenor|男高|男中|^t\b/.test(s)) return 'tenor';
-  if (/bass|男低|baritone|^b\b/.test(s)) return 'bass';
+  if (/bass|男低|baritone|^b\b/.test(s) && !/guitar|gtr|bassoon|contrabass|double|synth|贝斯/.test(s)) return 'bass';
   if (/piano|钢琴|grand|keyboard|accomp|伴奏/.test(s)) return 'piano';
   return 'other';
 }
@@ -142,6 +144,8 @@ function kidText(el, tag, def = '') {
   const t = k ? k.textContent.trim() : '';
   return t === '' ? def : t;
 }
+// Channel 10 (index 9) is drums in General MIDI, so melodic parts skip it.
+export const melodicChannel = (i) => { const c = i % 15; return c >= 9 ? c + 1 : c; };
 function firstTag(el, tag) {
   return el.getElementsByTagName(tag)[0] || null;
 }
@@ -220,7 +224,7 @@ async function unzipManual(buf) {
   return out;
 }
 
-async function unzipEntries(buf) {
+export async function unzipEntries(buf) {
   try {
     return await unzipManual(buf);
   } catch {
@@ -292,7 +296,32 @@ function midiLyrics(evs, div) {
   return out;
 }
 
-function parseMidi(buf, filename) {
+// General MIDI instrument families, eight programs each, to name the channels of a one-track file.
+const GM_FAMILIES = [
+  'Piano', 'Bells', 'Organ', 'Guitar', 'Bass Guitar', 'Strings', 'Ensemble', 'Brass',
+  'Reeds', 'Flutes', 'Synth Lead', 'Synth Pad', 'Effects', 'World', 'Percussion', 'Sound FX',
+];
+
+/** Give every channel of a merged track its own part, so drums and instruments can be mixed. */
+function splitChannels(track, programs, names) {
+  const byChannel = new Map();
+  for (const n of track.notes) {
+    if (!byChannel.has(n.ch)) byChannel.set(n.ch, []);
+    byChannel.get(n.ch).push(n);
+  }
+  const parts = new Map();
+  for (const [ch, notes] of [...byChannel].sort((a, b) => a[0] - b[0])) {
+    const name = names?.get(ch) || (ch === 9 ? 'Drums' : `${GM_FAMILIES[(programs[ch] || 0) >> 3]} ${ch + 1}`);
+    // Guitar Pro gives one part two channels; keep them together.
+    const key = names?.has(ch) ? name : ch;
+    if (parts.has(key)) parts.get(key).notes = [...parts.get(key).notes, ...notes].sort((a, b) => a.t - b.t);
+    else parts.set(key, { name, channel: ch, notes, lyr: [] });
+  }
+  return [...parts.values()];
+}
+
+// `extra` carries the title, channel names and words that a converted format keeps outside its MIDI.
+function parseMidi(buf, filename, extra = null) {
   const dv = new DataView(buf);
   let p = 0;
   const u32 = () => { const v = dv.getUint32(p); p += 4; return v; };
@@ -302,7 +331,7 @@ function parseMidi(buf, filename) {
 
   if (u32() !== 0x4d546864) throw new Error('not midi');
   const hl = u32();
-  u16();
+  const type = u16();
   const ntrk = u16();
   const tpb = u16();
   p = 8 + hl;
@@ -313,6 +342,8 @@ function parseMidi(buf, filename) {
   const rawTracks = [];
   const loose = [];
   let title = '';
+  let karTitle = '';
+  const programs = {};
 
   for (let ti = 0; ti < ntrk; ti++) {
     if (p + 8 > dv.byteLength || u32() !== 0x4d54726b) break;
@@ -337,9 +368,13 @@ function parseMidi(buf, filename) {
           const nm = decodeBytes(new Uint8Array(buf.slice(p, p + l))).trim();
           if (nm) {
             name = nm;
-            if (ti === 0 && !title) title = nm;
+            if (ti === 0 && !title && !/^(control|conductor|tempo|master|midi)?[ _-]*track\b/i.test(nm)) title = nm;
           }
         } else if (ty === 5 || ty === 1) {
+          // Karaoke MIDI puts its title in the first "@T" text.
+          if (ty === 1 && l > 2 && dv.getUint8(p) === 0x40 && dv.getUint8(p + 1) === 0x54 && !karTitle) {
+            karTitle = decodeBytes(new Uint8Array(buf.slice(p + 2, p + l))).trim();
+          }
           (ty === 5 ? lyr : txt).push({ t, b: new Uint8Array(buf.slice(p, p + l)) });
         } else if (ty === 0x51 && l === 3) {
           const us = (dv.getUint8(p) << 16) | (dv.getUint8(p + 1) << 8) | dv.getUint8(p + 2);
@@ -361,6 +396,7 @@ function parseMidi(buf, filename) {
         const d1 = u8();
         let d2 = 0;
         if (cmd !== 0xc0 && cmd !== 0xd0) d2 = u8();
+        if (cmd === 0xc0 && programs[ch] == null) programs[ch] = d1;
         if (cmd === 0x90 && d2 > 0) {
           if (!sawNote) { firstCh = ch; sawNote = true; }
           (on[ch + ':' + d1] = on[ch + ':' + d1] || []).push([t, d2]);
@@ -375,12 +411,22 @@ function parseMidi(buf, filename) {
     }
     p = end;
     const ly = midiLyrics(lyr.length ? lyr : txt.length > 15 ? txt : [], tpb);
-    if (ev.length) rawTracks.push({ name, channel: firstCh, notes: ev, lyr: ly });
+    const merged = new Set(ev.map((n) => n.ch)).size > 1 && (type === 0 || ntrk === 1 || ev.some((n) => n.ch === 9));
+    if (merged) {
+      rawTracks.push(...splitChannels({ notes: ev }, programs, extra?.names));
+      if (ly.length) loose.push(ly);
+    } else if (ev.length) rawTracks.push({ name: extra?.names?.get(firstCh) || name, channel: firstCh, notes: ev, lyr: ly });
     else if (ly.length) loose.push(ly);
   }
 
+  for (const [ch, words] of extra?.lyrics ?? []) {
+    const track = rawTracks.find((t) => t.channel === ch);
+    if (track) track.lyr = words;
+  }
+
+  if (!rawTracks.length) throw new Error('MIDI file has no notes');
   return finalizeScore({
-    title: title || cleanTitle(filename),
+    title: extra?.title || karTitle || title || cleanTitle(filename),
     format: 'midi',
     tpb,
     tempos,
@@ -504,7 +550,7 @@ function parseMuseScoreXml(doc, filename) {
         });
       });
       notes.sort((a, b) => a.t - b.t || a.n - b.n);
-      return { name: part.name, channel: pi % 16, notes, lyr };
+      return { name: part.name, channel: melodicChannel(pi), notes, lyr };
     })
     .filter((tr) => tr.notes.length);
 
@@ -524,7 +570,8 @@ function parseMuseScoreXml(doc, filename) {
 
 // ===== MusicXML (.musicxml/.mxl/.xml) parser =====
 function parseMusicXmlDoc(doc, filename) {
-  const rootEl = doc.documentElement.tagName === 'score-partwise' ? doc.documentElement : firstTag(doc, 'score-partwise');
+  const isRoot = (el) => el.tagName === 'score-partwise' || el.tagName === 'score-timewise';
+  const rootEl = isRoot(doc.documentElement) ? doc.documentElement : firstTag(doc, 'score-partwise');
   if (!rootEl) throw new Error('MusicXML file has no score-partwise');
   const tpb = 480;
 
@@ -539,13 +586,21 @@ function parseMusicXmlDoc(doc, filename) {
     });
   }
 
-  const partEls = kids(rootEl, 'part');
+  // A partwise score holds measures inside parts; a timewise one holds parts inside measures.
+  const scoreParts = [];
+  if (rootEl.tagName === 'score-timewise') {
+    kids(rootEl, 'measure').forEach((m) => kids(m, 'part').forEach((p, i) => {
+      (scoreParts[i] ||= { id: p.getAttribute('id'), measures: [] }).measures.push(p);
+    }));
+  } else {
+    kids(rootEl, 'part').forEach((p) => scoreParts.push({ id: p.getAttribute('id'), measures: kids(p, 'measure') }));
+  }
   const rawMeta = { tempos: [], timeSignatures: [], keySignatures: [] };
 
-  const walked = partEls.map((part, pi) => {
+  const walked = scoreParts.map((part, pi) => {
     let divisions = 1;
     const measures = [];
-    kids(part, 'measure').forEach((m, mi) => {
+    part.measures.forEach((m, mi) => {
       let cur = 0, lastOnset = 0, mx = 0;
       const recs = [], words = [];
       for (const el of kids(m)) {
@@ -652,7 +707,7 @@ function parseMusicXmlDoc(doc, filename) {
       measures.forEach((m, mi) => m.words.forEach((w) => addLyric(lyr, (measureTicks[mi] || 0) + w.rel, w.d, w.s, w.syl, w.v)));
       measures.forEach((m, mi) => m.recs.forEach((r) => tieAdd(notes, open, `${r.voice}:${r.n}`, (measureTicks[mi] || 0) + r.rel, r.d, r.n, 90, r.ts, r.tstart)));
       notes.sort((a, b) => a.t - b.t || a.n - b.n);
-      return { name: names[partEls[pi].getAttribute('id')] || `Part ${pi + 1}`, channel: pi % 16, notes, lyr };
+      return { name: names[scoreParts[pi].id] || `Part ${pi + 1}`, channel: melodicChannel(pi), notes, lyr };
     })
     .filter((tr) => tr.notes.length);
 
@@ -889,19 +944,61 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
   };
 }
 
+function decodeText(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  return decodeBytes(bytes);
+}
+
+function fromRaw(raw, filename) {
+  return finalizeScore({
+    ...raw,
+    title: raw.title || cleanTitle(filename),
+    keySignatures: raw.keySignatures.map((k) => ({ ...k, label: keySignatureLabel(k.fifths, k.mode).jianpu })),
+    rawTracks: raw.rawTracks.map((t) => ({ ...t, channel: melodicChannel(t.index) })),
+    looseLyrics: null,
+  });
+}
+
+async function parseGuitarPro(buffer, filename) {
+  const { midi, title, names, lyrics } = await convertGuitarPro(buffer);
+  return parseMidi(midi, filename, { title, names, lyrics });
+}
+
 export async function parseScoreBuffer(arrayBuffer, filename = '') {
   const b = new Uint8Array(arrayBuffer);
-  if (b[0] === 0x4d && b[1] === 0x54 && b[2] === 0x68 && b[3] === 0x64) {
-    return parseMidi(arrayBuffer, filename);
+  const magic = String.fromCharCode(...b.subarray(0, 4));
+  if (magic === 'MThd') return parseMidi(arrayBuffer, filename);
+  if (magic === 'RIFF') return parseMidi(unwrapRmid(arrayBuffer), filename);
+  if (magic === 'BCFZ' || magic === 'BCFS' || /FICHIER GUITAR/.test(String.fromCharCode(...b.subarray(1, 24)))) {
+    return parseGuitarPro(arrayBuffer, filename);
   }
-  const text = b[0] === 0x50 && b[1] === 0x4b ? scoreEntryText(await unzipEntries(arrayBuffer)) : new TextDecoder().decode(b);
+
+  let text;
+  if (magic.startsWith('PK')) {
+    const entries = await unzipEntries(arrayBuffer);
+    const names = [...entries.keys()];
+    if (names.some((n) => /score\.gpif$/i.test(n)) || /\.capx$/i.test(filename)) return parseGuitarPro(arrayBuffer, filename);
+    text = scoreEntryText(entries);
+  } else {
+    text = decodeText(b).replace(/^\uFEFF/, '');
+  }
+
+  if (!/^\s*</.test(text)) {
+    if (/^\*\*|\n\*\*kern/.test(text)) return parseMidi(await convertWithVerovio(text, true), filename);
+    if (/^#[A-Z0-9]+:/m.test(text) && /^[:*F] ?-?\d+ \d+ -?\d+/m.test(text)) return fromRaw(parseUltraStar(text), filename);
+    if (/^K:/m.test(text)) return fromRaw(parseAbc(text), filename);
+    throw new Error('unrecognised score format');
+  }
+
   const doc = parseXmlDoc(text);
   const tag = doc.documentElement ? doc.documentElement.tagName : '';
   if (tag === 'museScore') return parseMuseScoreXml(doc, filename);
-  if (tag === 'score-partwise') return parseMusicXmlDoc(doc, filename);
+  if (tag === 'score-partwise' || tag === 'score-timewise') return parseMusicXmlDoc(doc, filename);
+  if (tag === 'mei') return parseMidi(await convertWithVerovio(text, false), filename);
   if (tag === 'opus') {
     const pw = firstTag(doc, 'score-partwise');
     if (pw) return parseMusicXmlDoc(doc, filename);
   }
-  throw new Error('unrecognised score format (expected MIDI, MuseScore, or MusicXML)');
+  throw new Error('unrecognised score format');
 }

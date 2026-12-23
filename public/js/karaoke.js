@@ -1,0 +1,531 @@
+import { INSTRUMENTS } from './audio.js';
+import { DRUM_STYLES } from './drums.js';
+import { SCORE_ACCEPT } from './formats.js';
+import { drawQr } from './qr.js';
+import { parseScoreBuffer } from './parser.js';
+import { t, timbreDisplayName, timbreGroupName } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const INTRO_MS = 3500;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+};
+const clock = (sec) => (sec > 0 ? `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}` : '');
+
+/**
+ * The karaoke room on this page: the shared queue panel, the karaoke controls under the
+ * transport bar and, on the device that makes the sound, playing the queue in order.
+ */
+export function createKaraoke({ api, player, mcp, toast, copyText }) {
+  const lang = () => (player.state().lang === 'zh' ? 'zh' : 'en');
+  const tr = (key, vars) => t(key, lang(), vars);
+  const inKaraoke = () => player.state().view === 'karaoke';
+  const wide = window.matchMedia('(min-width: 901px)');
+
+  let uploads = []; // Files on their way into the queue: { name, error }
+  let playing = null; // The queue song loaded on this device: { id, seq }
+  let handledSeq = null; // Last play request from the room that this page has acted on
+  let wasRemote = false;
+  let otherPlaying = false; // Whether the device that makes the sound was playing when last heard from
+  let ownLoad = false;
+  let introTimer = 0;
+  let settingsOpen = false;
+  let panelOpen = localStorage.getItem('piano.queueOpen') !== '0';
+  let sheetOpen = false;
+
+  function errorText(err) {
+    const known = tr('err_' + err.code);
+    return known === 'err_' + err.code ? err.message : known;
+  }
+  const fail = (err) => toast(errorText(err));
+  const queue = (op, args = {}) => mcp.request({ type: 'queue', op, ...args }).catch(fail);
+
+  // ===== Adding songs =====
+  const addFiles = (files) => addItems([...files].map((file) => ({ name: file.name, load: async () => file })));
+
+  /** Add songs to the room's queue, one after another so that they keep their order. */
+  async function addItems(items) {
+    const batch = items.map(({ name, load }) => ({ load, name: name.split('/').pop(), error: '' }));
+    uploads = [...uploads.filter((u) => u.error), ...batch];
+    openPanel();
+    render();
+    for (const u of batch) {
+      try {
+        const file = await u.load();
+        if (file.size > MAX_FILE_BYTES) throw Object.assign(new Error('too big'), { code: 'too_big' });
+        const data = await file.arrayBuffer();
+        let score;
+        try {
+          score = await parseScoreBuffer(data.slice(0), u.name);
+        } catch (err) {
+          throw new Error(tr('fileUnreadable', { reason: err.message }));
+        }
+        await mcp.uploadSong(data, { filename: u.name, title: score.title, duration: score.durationSec });
+        uploads = uploads.filter((x) => x !== u);
+      } catch (err) {
+        u.error = errorText(err);
+        if (['over_limit', 'room_full', 'offline', 'locked'].includes(err.code)) {
+          // The rest would fail for the same reason, so say it once.
+          const rest = batch.slice(batch.indexOf(u) + 1);
+          uploads = uploads.filter((x) => !rest.includes(x));
+          if (rest.length) u.error += ' ' + tr('restNotAdded', { n: rest.length });
+          render();
+          return;
+        }
+      }
+      render();
+    }
+  }
+
+  const canQueue = () => inKaraoke() && !!mcp.roomState;
+
+  // ===== Playing the queue on this device =====
+  async function loadSong(song, seq, thenPlay) {
+    clearTimeout(introTimer);
+    playing = { id: song.id, seq };
+    ownLoad = true;
+    try {
+      if (song.kind.startsWith('demo-')) await player.loadDemo(song.kind.slice(5));
+      else {
+        const data = await mcp.downloadSong(song.id);
+        if (handledSeq !== seq) return;
+        await player.load(data, song.filename);
+      }
+      // Every singer starts at the song's own speed; loading already resets the key.
+      if (handledSeq === seq) await player.applyCommand({ action: 'status', tempoPct: 100 }, 'ui');
+    } catch (err) {
+      if (handledSeq !== seq) return;
+      toast(tr('songFailed', { title: song.title, reason: err.message }));
+      if (thenPlay) mcp.request({ type: 'ended', ...playing }).catch(() => {});
+      return;
+    } finally {
+      ownLoad = false;
+    }
+    if (!thenPlay || handledSeq !== seq) return;
+    if (player.state().usingSynth && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+      // Browsers keep a page's own audio silent until somebody touches it. MIDI output is not affected.
+      $('tap-to-start').hidden = false;
+      return;
+    }
+    startWithIntro(song, seq);
+  }
+
+  function startWithIntro(song, seq) {
+    $('intro-title').textContent = song.title;
+    $('intro-singer').textContent = song.singer;
+    $('song-intro').hidden = false;
+    introTimer = setTimeout(() => {
+      $('song-intro').hidden = true;
+      if (handledSeq === seq) player.applyCommand({ action: 'play' }, 'ui');
+    }, INTRO_MS);
+  }
+
+  function hideIntro() {
+    clearTimeout(introTimer);
+    $('song-intro').hidden = true;
+    $('tap-to-start').hidden = true;
+  }
+
+  function followRoom(room) {
+    if (!room || !room.isStage) {
+      // Another device plays now, so this one falls silent.
+      if (room && inKaraoke() && player.state().playing) player.stop();
+      if (room) {
+        handledSeq = room.seq;
+        wasRemote = true;
+      }
+      hideIntro();
+      return;
+    }
+    const song = room.songs.find((s) => s.id === room.current);
+    const first = handledSeq === null;
+    if (wasRemote) {
+      // The sound has just moved here: carry on with the current song.
+      wasRemote = false;
+      handledSeq = room.seq;
+      if (song && inKaraoke()) loadSong(song, room.seq, otherPlaying && !room.idle);
+      return;
+    }
+    if (room.seq === handledSeq || !song) {
+      handledSeq = room.seq;
+      return;
+    }
+    if (first && (!inKaraoke() || room.idle)) {
+      handledSeq = room.seq;
+      return;
+    }
+    handledSeq = room.seq;
+    hideIntro();
+    if (!inKaraoke()) player.setView('karaoke');
+    // A page that has just been opened gets the song ready, but waits for someone to press play.
+    loadSong(song, room.seq, !first);
+  }
+
+  window.addEventListener('piano:loaded', () => { if (!ownLoad) playing = null; });
+  window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
+  window.addEventListener('piano:playing', hideIntro);
+  window.addEventListener('piano:ended', () => {
+    if (playing) mcp.request({ type: 'ended', ...playing }).catch(() => {});
+  });
+
+  // ===== Panel =====
+  function openPanel() {
+    if (wide.matches) panelOpen = true;
+    else sheetOpen = true;
+    layout();
+  }
+
+  function showMixer(on) {
+    $('mixer').hidden = !on;
+    $('dock-mixer').setAttribute('aria-expanded', String(on));
+  }
+
+  /** Close whatever covers the page. Returns false if nothing did. */
+  function closeOverlay() {
+    if (!$('mixer').hidden) showMixer(false);
+    else if (sheetOpen && !wide.matches) togglePanel();
+    else return false;
+    return true;
+  }
+
+  function togglePanel() {
+    if (wide.matches) {
+      panelOpen = !panelOpen;
+      localStorage.setItem('piano.queueOpen', panelOpen ? '1' : '0');
+    } else sheetOpen = !sheetOpen;
+    layout();
+  }
+
+  function layout() {
+    const open = inKaraoke() && (wide.matches ? panelOpen : sheetOpen);
+    $('queue-panel').hidden = !open;
+    $('karaoke-dock').hidden = !inKaraoke();
+    $('dock-queue').setAttribute('aria-expanded', String(open));
+    if (!inKaraoke()) showMixer(false);
+  }
+
+  function songRow(song, { number, current = false, past = false } = {}) {
+    const row = el('li', 'q-row' + (current ? ' is-current' : '') + (past ? ' is-past' : ''));
+    row.dataset.testid = 'queue-song';
+    row.append(el('span', 'q-num', current ? '♪' : past ? '✓' : String(number)));
+    const main = el('div', 'q-main');
+    main.append(el('span', 'q-title', song.title), el('span', 'q-by', [song.singer, clock(song.duration)].filter(Boolean).join(' · ')));
+    row.append(main);
+    const actions = el('div', 'q-actions');
+    const button = (glyph, label, op) => {
+      const b = el('button', 'q-btn', glyph);
+      b.type = 'button';
+      b.title = label;
+      b.setAttribute('aria-label', `${label}: ${song.title}`);
+      b.dataset.op = op;
+      b.onclick = () => queue(op, { id: song.id });
+      actions.append(b);
+    };
+    button('▶', tr(current ? 'qRestart' : 'qPlayNow'), 'play');
+    if (!current && !past && number > 1) button('↑', tr('qTop'), 'top');
+    button('✕', tr('qRemove'), 'remove');
+    row.append(actions);
+    return row;
+  }
+
+  function renderSongs(room) {
+    const at = room.songs.findIndex((s) => s.id === room.current);
+    const current = room.songs[at];
+    const next = room.songs.slice(at + 1);
+    const past = room.songs.slice(0, Math.max(0, at));
+    const list = $('queue-list');
+    list.replaceChildren();
+    const section = (label, rows) => {
+      if (!rows.length) return;
+      list.append(el('h3', 'panel-label', label));
+      const ul = el('ul', 'q-list');
+      ul.append(...rows);
+      list.append(ul);
+    };
+    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
+    section(tr('qNext', { n: next.length }), next.map((s, i) => songRow(s, { number: i + 1 })));
+    section(tr('qUploading'), uploads.map((u) => {
+      const row = el('li', 'q-row' + (u.error ? ' is-error' : ' is-loading'));
+      row.append(el('span', 'q-num', u.error ? '!' : '…'));
+      const main = el('div', 'q-main');
+      main.append(el('span', 'q-title', u.name), el('span', 'q-by', u.error || tr('qAdding')));
+      row.append(main);
+      if (u.error) {
+        const b = el('button', 'q-btn', '✕');
+        b.type = 'button';
+        b.setAttribute('aria-label', tr('qDismiss'));
+        b.onclick = () => { uploads = uploads.filter((x) => x !== u); render(); };
+        row.append(b);
+      }
+      return row;
+    }));
+    section(tr('qPast'), past.map((s) => songRow(s, { past: true })));
+    $('queue-empty').hidden = room.songs.length + uploads.length > 0;
+
+    const upNext = room.idle ? null : next[0];
+    $('km-next').hidden = !upNext;
+    if (upNext) $('km-next').textContent = tr('upNext', { title: upNext.title, singer: upNext.singer });
+    $('dock-count').textContent = String(next.length);
+    $('song-prev').disabled = !current;
+    $('song-next').disabled = !next.length;
+  }
+
+  function renderRoom(room) {
+    $('queue-room').textContent = room.room;
+    $('queue-lock').hidden = !room.private;
+    const stage = room.members.find((m) => m.stage);
+    $('stage-label').textContent = room.isStage
+      ? tr('stageHere')
+      : stage ? stage.name ? tr('stageOther', { name: stage.name }) : tr('stageMain') : tr('stageNone');
+    $('take-stage').hidden = room.isStage;
+    $('members').replaceChildren(...room.members.map((m) => {
+      const chip = el('span', 'member' + (m.host ? ' is-host' : ''), m.name || tr('guest'));
+      if (m.host) chip.title = tr('organiser');
+      return chip;
+    }), ...room.agents.map((name) => el('span', 'member is-agent', name === 'AI' ? name : tr('aiMember', { name }))));
+    // The main display shows the code; a phone that is already in gets a way back to the setup steps.
+    $('qr-card').hidden = mcp.isPhone;
+    if (!mcp.isPhone) drawQr($('qr-small'), mcp.getInviteUrl());
+    $('queue-mcp').hidden = !mcp.isPhone;
+    $('queue-mcp').href = mcp.getInviteUrl();
+    $('organiser-btn').hidden = !mcp.isHost;
+    if (document.activeElement !== $('singer-name')) $('singer-name').value = mcp.singer;
+
+    $('room-settings').hidden = !settingsOpen;
+    $('room-settings-btn').setAttribute('aria-expanded', String(settingsOpen));
+    $('host-only').hidden = mcp.isHost;
+    $('host-settings').disabled = !mcp.isHost;
+    if (!$('host-settings').contains(document.activeElement)) {
+      $('room-private').checked = room.private;
+      $('room-autoplay').checked = room.autoplay;
+      $('room-limit').value = String(room.limit);
+      $('password-form').hidden = !room.private;
+      $('password-save').textContent = tr(room.private ? 'changePassword' : 'setPassword');
+    }
+  }
+
+  function render() {
+    const room = mcp.roomState;
+    layout();
+    $('queue-offline').hidden = !!room;
+    $('queue-offline').textContent = tr(mcp.locked ? 'roomLocked' : 'roomOffline');
+    $('queue-body').hidden = !room;
+    $('karaoke-dock').dataset.online = String(!!room);
+    if (room) {
+      renderRoom(room);
+      renderSongs(room);
+    } else {
+      $('km-next').hidden = true;
+      $('dock-count').textContent = '0';
+      $('song-prev').disabled = $('song-next').disabled = true;
+    }
+  }
+
+  // ===== Controls under the transport bar =====
+  let mixerLang = '';
+  function fillMixer() {
+    const l = lang();
+    if (l === mixerLang) return;
+    mixerLang = l;
+    for (const [id, none] of [['mix-inst1', false], ['mix-inst2', true]]) {
+      const sel = $(id);
+      sel.replaceChildren();
+      if (none) sel.append(new Option(tr('noSecondInstrument'), ''));
+      const groups = new Map();
+      for (const [timbre, [label, , group]] of Object.entries(INSTRUMENTS)) {
+        if (!groups.has(group)) {
+          const g = document.createElement('optgroup');
+          g.label = timbreGroupName(group, l);
+          groups.set(group, g);
+          sel.append(g);
+        }
+        groups.get(group).append(new Option(timbreDisplayName(timbre, label, l), timbre));
+      }
+    }
+    $('mix-style').replaceChildren(...DRUM_STYLES.map((s) => new Option(tr('style_' + s), s)));
+  }
+
+  function renderControls(st) {
+    layout();
+    if (!inKaraoke()) return;
+    fillMixer();
+    const k = st.karaoke;
+    if (!k) return;
+    $('dock-drum').setAttribute('aria-pressed', String(k.drum));
+    $('dock-drum-state').textContent = tr(k.drum ? 'on' : 'off');
+    document.querySelectorAll('[data-guide]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.guide === k.guide)));
+    document.querySelectorAll('[data-kit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kit === k.drumKit)));
+    const put = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
+    put('mix-inst1', k.instrument);
+    put('mix-inst2', k.instrument2);
+    put('mix-style', k.drumStyle);
+    put('mix-drum-vol', String(Math.round(k.drumVol * 100)));
+    put('mix-guide-vol', String(Math.round(k.guideVol * 100)));
+    $('mix-style').disabled = k.songHasDrums;
+    $('own-drums').hidden = !k.songHasDrums;
+  }
+
+  // ===== Invitation =====
+  function openInvite(organiser = false) {
+    const room = mcp.getRoom();
+    const url = organiser ? mcp.getOrganiserUrl() : mcp.getInviteUrl();
+    drawQr($('qr-large'), url);
+    $('invite-title').textContent = tr(organiser ? 'organiserTitle' : 'inviteTitle', { room });
+    $('invite-sub').textContent = organiser ? tr('organiserSub') : [tr('inviteSub'), mcp.roomState?.private ? tr('invitePrivate') : ''].join(' ').trim();
+    $('invite-code').hidden = organiser;
+    $('invite-code').textContent = tr('inviteCode', { site: location.host, room });
+    $('invite-copy').onclick = (e) => copyText(url, e.currentTarget);
+    if (!$('invite-dialog').open) $('invite-dialog').showModal();
+  }
+
+  function bind() {
+    $('song-prev').onclick = () => queue('prev');
+    $('song-next').onclick = () => queue('next');
+    $('dock-queue').onclick = togglePanel;
+    $('queue-close').onclick = togglePanel;
+    $('dock-drum').onclick = () => api.setKaraoke({ drum: !api.state().karaoke.drum });
+    document.querySelectorAll('[data-guide]').forEach((b) => { b.onclick = () => api.setKaraoke({ guide: b.dataset.guide }); });
+    document.querySelectorAll('[data-kit]').forEach((b) => { b.onclick = () => api.setKaraoke({ drumKit: b.dataset.kit }); });
+    const change = (id, key) => { $(id).onchange = () => api.setKaraoke({ [key]: $(id).value }); };
+    change('mix-inst1', 'instrument');
+    change('mix-inst2', 'instrument2');
+    change('mix-style', 'drumStyle');
+    // Percentages under 2 would read as a 0-1 fraction, so send the fraction.
+    $('mix-drum-vol').onchange = (e) => api.setKaraoke({ drumVol: Number(e.target.value) / 100 });
+    $('mix-guide-vol').onchange = (e) => api.setKaraoke({ guideVol: Number(e.target.value) / 100 });
+    $('dock-mixer').onclick = () => showMixer($('mixer').hidden);
+    document.addEventListener('pointerdown', (e) => {
+      if (!$('mixer').hidden && !$('mixer').contains(e.target) && !$('dock-mixer').contains(e.target)) showMixer(false);
+    });
+
+    $('queue-files').accept = SCORE_ACCEPT;
+    $('queue-add').onclick = () => $('queue-files').click();
+    $('queue-files').onchange = (e) => {
+      const files = [...e.target.files];
+      e.target.value = '';
+      if (files.length) addFiles(files);
+    };
+    $('queue-demo').onclick = () => queue('demo', { lang: lang() });
+    $('singer-name').onchange = (e) => mcp.setSinger(e.target.value);
+    $('singer-name').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+    $('take-stage').onclick = () => mcp.request({ type: 'stage' }).catch(fail);
+    $('invite-btn').onclick = () => openInvite();
+    $('qr-card').onclick = () => openInvite();
+    $('organiser-btn').onclick = () => openInvite(true);
+    $('invite-close').onclick = () => $('invite-dialog').close();
+    $('invite-dialog').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+    $('room-settings-btn').onclick = () => { settingsOpen = !settingsOpen; render(); };
+
+    const settings = (changes) => mcp.request({ type: 'settings', ...changes }).catch((err) => { fail(err); render(); });
+    $('room-private').onchange = async (e) => {
+      if (e.target.checked) {
+        // Private takes effect once there is a password.
+        $('password-form').hidden = false;
+        $('password-save').textContent = tr('setPassword');
+        $('room-password').focus();
+      } else {
+        $('password-form').hidden = true;
+        await settings({ private: false });
+      }
+    };
+    $('password-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const password = $('room-password').value;
+      try {
+        await mcp.request({ type: 'settings', private: true, password });
+        $('room-password').value = '';
+        document.activeElement?.blur();
+        toast(tr('passwordSaved'));
+        render();
+      } catch (err) {
+        fail(err);
+      }
+    };
+    $('room-autoplay').onchange = (e) => settings({ autoplay: e.target.checked });
+    $('room-limit').onchange = (e) => settings({ limit: Number(e.target.value) });
+    $('queue-clear').onclick = () => queue('clear');
+    const moveTo = (code) => {
+      handledSeq = null;
+      wasRemote = false;
+      playing = null;
+      settingsOpen = false;
+      if (code) mcp.setRoom(code);
+      else mcp.generateRoom();
+    };
+    $('join-form').onsubmit = (e) => {
+      e.preventDefault();
+      const code = $('join-code').value.trim();
+      $('join-code').value = '';
+      if (code) moveTo(code);
+    };
+    $('new-room').onclick = () => moveTo('');
+
+    $('tap-to-start').onclick = () => {
+      $('tap-to-start').hidden = true;
+      player.applyCommand({ action: 'play' }, 'ui');
+    };
+
+    // Password prompt for a private room
+    $('lock-form').onsubmit = async (e) => {
+      e.preventDefault();
+      $('lock-error').textContent = '';
+      try {
+        await mcp.request({ type: 'auth', password: $('lock-password').value });
+        $('lock-password').value = '';
+      } catch (err) {
+        $('lock-error').textContent = errorText(err);
+        $('lock-password').select();
+      }
+    };
+    $('lock-leave').onclick = () => { $('lock-dialog').close(); moveTo(''); };
+
+    wide.addEventListener('change', layout);
+  }
+
+  window.addEventListener('piano:room-locked', (e) => {
+    const { locked, room } = e.detail;
+    const dialog = $('lock-dialog');
+    if (locked) {
+      $('lock-title').textContent = tr('lockTitle', { room });
+      $('lock-error').textContent = '';
+      if (!dialog.open) dialog.showModal();
+      $('lock-password').focus();
+    } else if (dialog.open) dialog.close();
+  });
+  window.addEventListener('piano:room-notice', (e) => {
+    const { by, op, title } = e.detail;
+    if (inKaraoke() && (!by || by !== mcp.singer)) toast(`${by || tr('guest')}: ${tr('n_' + op, { title, n: title })}`);
+  });
+  let lastRoom = mcp.getRoom();
+  window.addEventListener('piano:room', (e) => {
+    if (mcp.getRoom() !== lastRoom) {
+      lastRoom = mcp.getRoom();
+      handledSeq = null;
+      wasRemote = false;
+      playing = null;
+    }
+    if (e.detail) followRoom(e.detail);
+    render();
+  });
+  // The room may already hold a song when this page enters karaoke.
+  let wasKaraoke = inKaraoke();
+  window.addEventListener('piano:statechange', () => {
+    const now = inKaraoke();
+    if (now === wasKaraoke) return;
+    wasKaraoke = now;
+    const room = mcp.roomState;
+    const song = room?.isStage && !room.idle && room.songs.find((s) => s.id === room.current);
+    if (now && song && !player.state().loaded) loadSong(song, room.seq, false);
+    if (now && mcp.isRemote() && player.state().playing) player.stop();
+    render();
+  });
+
+  bind();
+  render();
+  return { addFiles, addItems, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, closeOverlay };
+}

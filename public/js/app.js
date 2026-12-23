@@ -3,6 +3,11 @@ import { INSTRUMENTS } from './audio.js';
 import { listProfiles } from './profiles.js';
 import { ScoreRenderer } from './notation.js';
 import { createMcpClient } from './mcp-client.js';
+import { createRoomApi } from './room-api.js';
+import { createKaraoke } from './karaoke.js';
+import { openHelp } from './help.js';
+import { openLinks } from './links.js';
+import { SCORE_ACCEPT } from './formats.js';
 import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName } from './i18n.js';
 
 const ROLE_COLORS = {
@@ -22,9 +27,10 @@ const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(pref
 const $ = (id) => document.getElementById(id);
 
 const player = createPlayer();
-const api = window.PlayerAPI;
-const mcp = createMcpClient(api);
+const mcp = createMcpClient(window.PlayerAPI);
 window.McpClient = mcp;
+const api = createRoomApi(window.PlayerAPI, mcp, () => showToast(t('err_no_player', currentLang())));
+let karaoke = null;
 
 let scoreRenderer = null;
 let currentScore = null;
@@ -45,8 +51,12 @@ function currentLang(st) {
 }
 
 /* ===== Helpers ===== */
+const inKaraoke = () => document.body.dataset.view === 'karaoke';
+const partName = (track, lang) => trackDisplayName(track, lang, inKaraoke());
+
 function shortPartLabel(track, lang) {
   const role = (track.role || '').toLowerCase();
+  if (role === 'piano' && inKaraoke()) return t('partInstrument', lang);
   if (role === 'soprano') return t('partSoprano', lang);
   if (role === 'alto') return t('partAlto', lang);
   if (role === 'tenor') return t('partTenor', lang);
@@ -301,7 +311,6 @@ function applyLanguageChrome(lang) {
   lastAppliedLang = lang;
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   document.body.dataset.lang = lang;
-  document.body.dataset.dropHint = t('dropHint', lang);
   document.title = t('pageTitle', lang);
 
   document.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -311,7 +320,12 @@ function applyLanguageChrome(lang) {
     el.placeholder = t(el.dataset.i18nPlaceholder, lang);
   });
 
-  $('empty-sub').innerHTML = t('emptySubHtml', lang);
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAria, lang));
+  });
+
+  $('help-btn').title = t('help', lang);
+  $('help-btn').setAttribute('aria-label', t('help', lang));
   $('empty-demo-label').textContent = t(lang === 'zh' ? 'emptyDemoZh' : 'emptyDemoEn', lang);
   $('mcp-pill').title = t('mcpTitle', lang);
   $('lang-toggle').title = t('langToggleTitle', lang);
@@ -333,9 +347,10 @@ function applyLanguageChrome(lang) {
   lastTrackSig = '';
   lastMidiSig = '';
   $('part-pills').dataset.sig = '';
-  $('karaoke-viz').innerHTML = '';
+  $('karaoke-viz').dataset.sig = '';
   renderMcpUi();
   renderMcpLog();
+  if (karaoke) karaoke.render();
 }
 
 /* ===== ScoreRenderer Setup ===== */
@@ -433,7 +448,7 @@ function updateKeyboardLegend(tracks, lang) {
     const span = document.createElement('span');
     const dot = document.createElement('i');
     dot.style.background = trackColor(tr, tr.index ?? i);
-    span.append(dot, trackDisplayName(tr, lang));
+    span.append(dot, partName(tr, lang));
     legend.appendChild(span);
   });
 }
@@ -486,7 +501,7 @@ function updateKeyboardNotes(activePitches) {
 /* ===== Synced Karaoke & Score Lyrics ===== */
 function renderKaraokeLyrics(tick, st) {
   const lang = currentLang(st);
-  const lines = (currentScore && currentScore.lyricLines) || [];
+  const lines = (!api.isRemote() && currentScore && currentScore.lyricLines) || [];
   const prevEl = $('ly-prev');
   const curEl = $('ly-cur');
   const nextEl = $('ly-next');
@@ -554,7 +569,9 @@ function renderKaraokeViz(tracks, activePitches, lang) {
   const viz = $('karaoke-viz');
   if (!viz) return;
   const soundingTracks = new Set(getSoundingNoteEntries(activePitches).map((e) => e.trackIdx));
-  if (viz.children.length !== (tracks || []).length) {
+  const sig = lang + (tracks || []).map((tr) => tr.name).join('|');
+  if (viz.dataset.sig !== sig) {
+    viz.dataset.sig = sig;
     viz.innerHTML = '';
     (tracks || []).forEach((tr, i) => {
       const chip = document.createElement('span');
@@ -577,7 +594,7 @@ function renderKaraokeViz(tracks, activePitches, lang) {
 /* ===== Part Pills & Track Rows ===== */
 function renderPartPills(tracks, lang) {
   const wrap = $('part-pills');
-  const sig = lang + '|' + (tracks || []).map(tr => `${tr.index}:${tr.name}`).join('|');
+  const sig = lang + document.body.dataset.view + '|' + (tracks || []).map(tr => `${tr.index}:${tr.name}`).join('|');
   if (sig !== wrap.dataset.sig) {
     wrap.dataset.sig = sig;
     wrap.innerHTML = '';
@@ -600,7 +617,7 @@ function renderPartPills(tracks, lang) {
       btn.className = 'part-pill';
       btn.dataset.part = tr.role && tr.role !== 'other' ? tr.role : String(i + 1);
       btn.dataset.trackIndex = String(i);
-      btn.title = t('partToggleTitle', lang, { name: trackDisplayName(tr, lang) });
+      btn.title = t('partToggleTitle', lang, { name: partName(tr, lang) });
       const dot = document.createElement('span');
       dot.className = 'p-dot';
       dot.style.background = trackColor(tr, i);
@@ -634,12 +651,12 @@ function renderTrackRows(tracks, lang) {
     return;
   }
 
-  const sig = lang + '|' + list.map(tr => `${tr.index}:${tr.name}`).join('|');
+  const sig = lang + document.body.dataset.view + '|' + list.map(tr => `${tr.index}:${tr.name}`).join('|');
   if (sig !== lastTrackSig) {
     lastTrackSig = sig;
     container.innerHTML = '';
     list.forEach((tr, i) => {
-      const displayName = trackDisplayName(tr, lang);
+      const displayName = partName(tr, lang);
       const row = document.createElement('div');
       row.className = 'track-row';
       row.dataset.testid = 'track-row';
@@ -948,6 +965,10 @@ function renderState(st) {
 
   // Stage pane visibility
   const view = st.view || 'score';
+  document.body.dataset.dropHint = t(view === 'karaoke' ? 'dropHintQueue' : 'dropHint', lang);
+  document.querySelector('[data-i18n="emptyTitle"]').textContent = t(view === 'karaoke' ? 'karaokeEmptyTitle' : 'emptyTitle', lang);
+  $('empty-sub').textContent = t(view === 'karaoke' ? 'karaokeEmptySub' : 'emptySubHtml', lang);
+  document.querySelector('[data-i18n="emptyLoadFile"]').textContent = t(view === 'karaoke' ? 'addSongs' : 'emptyLoadFile', lang);
   const showKaraoke = !!st.loaded && view === 'karaoke';
   $('empty-state').hidden = !!st.loaded;
   $('view-score').hidden = !st.loaded || view !== 'score';
@@ -1064,6 +1085,8 @@ function renderState(st) {
     });
   }
   renderKaraokeLyrics(st.tick || 0, st);
+  $('dev').disabled = api.isRemote();
+  if (karaoke) karaoke.renderControls(st);
 }
 
 /* ===== Progress Scrub Bar ===== */
@@ -1112,37 +1135,128 @@ function bindEvents() {
   const triggerFile = () => $('f').click();
   $('empty-file-btn').onclick = triggerFile;
   $('drawer-file-btn').onclick = triggerFile;
-  $('f').onchange = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    const buf = await file.arrayBuffer();
-    await api.load(buf, file.name);
-    e.target.value = '';
+  $('f').accept = SCORE_ACCEPT;
+  // In karaoke, songs join the room's queue; in practice, a score opens right here.
+  const openFiles = async (files) => {
+    if (!files.length) return;
     closeDrawer();
+    if (karaoke.canQueue()) {
+      await karaoke.addFiles(files);
+      return;
+    }
+    try {
+      await api.load(await files[0].arrayBuffer(), files[0].name);
+      if (files.length > 1) showToast(t('openedFirstOnly', currentLang()));
+    } catch (err) {
+      showToast(t('fileUnreadable', currentLang(), { reason: err.message }));
+    }
+  };
+  $('f').onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    await openFiles(files);
+  };
+  const openDemo = async (lang) => {
+    closeDrawer();
+    if (karaoke.canQueue()) await karaoke.addDemo(lang);
+    else await api.loadDemo(lang);
   };
 
   // Demo song loading
-  $('empty-demo-btn').onclick = async () => {
-    await api.loadDemo(currentLang());
+  $('empty-demo-btn').onclick = () => openDemo(currentLang());
+  $('drawer-demo-btn').onclick = () => openDemo('en');
+  $('drawer-demo-zh-btn').onclick = () => openDemo('zh');
+
+  // Open from a link
+  const openLinkDialog = () => {
     closeDrawer();
+    if (!$('link-dialog').open) $('link-dialog').showModal();
+    renderLinkList();
   };
-  $('drawer-demo-btn').onclick = async () => {
-    await api.loadDemo('en');
-    closeDrawer();
-  };
-  $('drawer-demo-zh-btn').onclick = async () => {
-    await api.loadDemo('zh');
-    closeDrawer();
+  $('drawer-link-btn').onclick = openLinkDialog;
+  $('queue-link').onclick = openLinkDialog;
+  $('link-close').onclick = () => $('link-dialog').close();
+  $('link-dialog').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+  $('link-input').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      $('link-form').requestSubmit();
+    }
   };
 
-  // Load URL
-  $('load-url-form').onsubmit = async (e) => {
+  let linked = { items: [], other: 0 };
+  const chosen = () => linked.items.filter((_, i) => $('link-list').querySelector(`[data-item="${i}"]`)?.checked);
+  const renderChosen = () => {
+    const n = chosen().length;
+    $('link-add').textContent = t('linkAdd', currentLang(), { n });
+    $('link-add').disabled = !n;
+    $('link-all').checked = n === linked.items.length;
+    $('link-all').indeterminate = n > 0 && n < linked.items.length;
+  };
+  // Karaoke picks any number of songs for the queue; practice opens one.
+  const renderLinkList = () => {
+    const { items, other } = linked;
+    const many = karaoke.canQueue();
+    $('link-all-row').hidden = $('link-add').hidden = !many || !items.length;
+    $('link-status').textContent = [
+      items.length ? t(many ? 'linkFound' : 'linkPick', currentLang(), { n: items.length }) : '',
+      other ? t('linkOther', currentLang(), { n: other }) : '',
+    ].filter(Boolean).join(' ');
+    $('link-list').replaceChildren(...items.map((item, i) => {
+      const li = document.createElement('li');
+      if (many) {
+        const row = document.createElement('label');
+        row.className = 'link-row';
+        const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+        box.dataset.item = i;
+        box.onchange = renderChosen;
+        row.append(box, Object.assign(document.createElement('span'), { textContent: item.name }));
+        li.append(row);
+      } else {
+        const open = Object.assign(document.createElement('button'), { type: 'button', className: 'link-row', textContent: item.name });
+        open.onclick = () => openLinked(item);
+        li.append(open);
+      }
+      return li;
+    }));
+    if (many) renderChosen();
+  };
+  const openLinked = async (item) => {
+    $('link-status').textContent = t('linkBusy', currentLang());
+    try {
+      await openFiles([await item.load()]);
+      $('link-dialog').close();
+    } catch (err) {
+      $('link-status').textContent = err.message;
+    }
+  };
+  $('link-form').onsubmit = async (e) => {
     e.preventDefault();
-    const url = $('load-url-input').value.trim();
-    if (!url) return;
-    await api.loadUrl(url);
-    $('load-url-input').value = '';
-    closeDrawer();
+    const find = $('link-find');
+    if (find.disabled) return;
+    find.disabled = true;
+    linked = { items: [], other: 0 };
+    renderLinkList();
+    $('link-status').textContent = t('linkBusy', currentLang());
+    try {
+      linked = await openLinks($('link-input').value);
+      renderLinkList();
+      if (!linked.items.length) $('link-status').textContent = [t('linkNone', currentLang()), $('link-status').textContent].join(' ').trim();
+      else if (linked.items.length === 1 && !karaoke.canQueue()) await openLinked(linked.items[0]);
+    } catch (err) {
+      $('link-status').textContent = err.message;
+    } finally {
+      find.disabled = false;
+    }
+  };
+  $('link-all').onchange = (e) => {
+    $('link-list').querySelectorAll('input').forEach((box) => { box.checked = e.target.checked; });
+    renderChosen();
+  };
+  $('link-add').onclick = () => {
+    const items = chosen();
+    $('link-dialog').close();
+    karaoke.addItems(items);
   };
 
   // Drag & Drop anywhere on page
@@ -1156,8 +1270,7 @@ function bindEvents() {
   window.addEventListener('drop', async (e) => {
     e.preventDefault();
     document.body.classList.remove('dropping');
-    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (file) await api.load(await file.arrayBuffer(), file.name);
+    if (e.dataTransfer) await openFiles([...e.dataTransfer.files]);
   });
 
   // Language toggle (topbar pill + Display drawer buttons)
@@ -1200,6 +1313,9 @@ function bindEvents() {
   // Header MCP pill, Profile selector, Setup button
   $('mcp-pill').onclick = () => openDrawer('mcp');
   $('setup-btn').onclick = () => openDrawer();
+  $('help-btn').onclick = () => openHelp(currentLang());
+  $('help-close').onclick = () => $('help-dialog').close();
+  $('help-dialog').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
   $('drawer-close').onclick = closeDrawer;
   $('drawer-backdrop').onclick = closeDrawer;
 
@@ -1276,6 +1392,7 @@ function bindEvents() {
     });
   };
   applyLyricSize(localStorage.getItem('piano.lyricSize') || 'm');
+  window.addEventListener('piano:lyric-size', (e) => { if (['s', 'm', 'l'].includes(e.detail)) applyLyricSize(e.detail); });
   document.querySelectorAll('[data-lyric-size-btn]').forEach(btn => {
     btn.onclick = () => applyLyricSize(btn.dataset.lyricSizeBtn);
   });
@@ -1287,6 +1404,8 @@ function bindEvents() {
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' && karaoke.closeOverlay()) return;
     if (e.key === 'Escape') {
       closeDrawer();
       return;
@@ -1335,16 +1454,13 @@ window.addEventListener('piano:transposed', () => {
   if (scoreRenderer && currentScore) scoreRenderer.setScore(currentScore);
 });
 
-window.addEventListener('piano:statechange', (e) => {
-  renderState(e.detail || api.state());
-});
+window.addEventListener('piano:statechange', () => renderState(api.state()));
+window.addEventListener('piano:playing', () => renderState(api.state()));
+window.addEventListener('piano:remote-state', () => { if (api.isRemote()) renderState(api.state()); });
+window.addEventListener('piano:room', () => renderState(api.state()));
 
-window.addEventListener('piano:playing', (e) => {
-  renderState(e.detail || api.state());
-});
-
-window.addEventListener('piano:stopped', (e) => {
-  const st = e.detail || api.state();
+window.addEventListener('piano:stopped', () => {
+  const st = api.state();
   updateKeyboardNotes([]);
   karaokeBg.pulseFromNotes(0, false);
   if (scoreRenderer) {
@@ -1354,6 +1470,7 @@ window.addEventListener('piano:stopped', (e) => {
 });
 
 window.addEventListener('piano:tick', (e) => {
+  if (api.isRemote()) return;
   const d = e.detail || {};
   const st = api.state();
   const lang = currentLang(st);
@@ -1388,7 +1505,8 @@ window.addEventListener('piano:command', (e) => {
   const d = e.detail || {};
   if (!d.summary || d.source === 'ui') return;
   const lang = currentLang();
-  const prefix = d.source === 'hash' ? t('toastPrefixHash', lang) : t('toastPrefixMuse', lang);
+  const prefix = d.source === 'hash' ? t('toastPrefixHash', lang)
+    : d.source.startsWith('member:') ? `${d.source.slice(7)} → ` : t('toastPrefixMuse', lang);
   showToast(`${prefix}${d.summary}`);
 });
 
@@ -1403,6 +1521,7 @@ window.addEventListener('resize', () => karaokeBg.resize());
 
 /* ===== Boot ===== */
 initScoreRenderer();
+karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText });
 bindEvents();
 renderMcpUi();
 renderMcpLog();

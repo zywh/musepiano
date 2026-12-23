@@ -1,4 +1,7 @@
+import pkg from "../package.json";
 import { CORS_HEADERS, handleMcpRequest } from "./mcp";
+import { RoomError } from "./errors";
+import { fetchLink, listLink, MAX_SONG_BYTES } from "./links";
 import { normalizeRoom, PianoRoom, type PianoEnv } from "./room";
 
 export { PianoRoom };
@@ -32,6 +35,7 @@ export default {
         {
           ok: true,
           service: "musepiano",
+          version: pkg.version,
           domain: "musepiano.ca",
           mcp: "/mcp",
           ws: "/ws",
@@ -39,6 +43,52 @@ export default {
         },
         { headers: CORS_HEADERS }
       );
+    }
+
+    const join = /^\/api\/rooms\/([\w-]+)\/join$/.exec(path);
+    if (join && request.method === "POST") {
+      const room = normalizeRoom(join[1]);
+      return env.PIANO_ROOM.getByName(room).fetch(new Request(`https://piano-room/join?room=${room}`, request));
+    }
+
+    // Song files of a room's queue. No CORS headers: only pages on this site use these.
+    const songs = /^\/api\/rooms\/([\w-]+)(\/songs(?:\/[\w-]+)?)$/.exec(path);
+    if (songs && (request.method === "GET" || request.method === "POST")) {
+      if (!request.headers.has("X-Room-Key")) {
+        return Response.json({ ok: false, error: "Missing X-Room-Key header" }, { status: 400 });
+      }
+      if (Number(request.headers.get("Content-Length")) > MAX_SONG_BYTES) {
+        return Response.json({ ok: false, code: "too_big", error: "A song file can be at most 5 MB." }, { status: 413 });
+      }
+      const room = normalizeRoom(songs[1]);
+      const target = new URL(`https://piano-room${songs[2]}`);
+      target.search = url.search;
+      target.searchParams.set("room", room);
+      return env.PIANO_ROOM.getByName(room).fetch(new Request(target, request));
+    }
+
+    // Shared folders and files that the page's own script may not read. The custom header keeps other sites out.
+    if ((path === "/api/links" || path === "/api/links/file") && request.method === "POST") {
+      if (!request.headers.has("X-Room-Key")) {
+        return Response.json({ ok: false, error: "Missing X-Room-Key header" }, { status: 400 });
+      }
+      try {
+        const { url: link } = (await request.json()) as { url?: unknown };
+        const key = env.GOOGLE_API_KEY ?? "";
+        if (path === "/api/links") return Response.json({ ok: true, ...(await listLink(String(link ?? ""), key)) });
+        const file = await fetchLink(String(link ?? ""), key);
+        return new Response(file.data, {
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": "attachment",
+            "X-File-Name": encodeURIComponent(file.filename),
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (err) {
+        if (!(err instanceof RoomError)) throw err;
+        return Response.json({ ok: false, code: err.code, error: err.message }, { status: 400 });
+      }
     }
 
     if (path.startsWith("/api/")) {

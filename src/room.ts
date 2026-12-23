@@ -1,14 +1,27 @@
 import { DurableObject } from "cloudflare:workers";
+import { RoomError } from "./errors";
+import { fetchLink, isScoreName, listLink, MAX_SONG_BYTES, unzipScores, type LinkFile } from "./links";
 
 export interface PianoEnv {
   ASSETS: Fetcher;
   PIANO_ROOM: DurableObjectNamespace<PianoRoom>;
+  /** Optional: reads shared Google Drive folders through the official API. */
+  GOOGLE_API_KEY?: string;
 }
 
 export interface RpcRequestBody {
   method: string;
   params?: Record<string, unknown>;
   room?: string;
+  /** Room access key (from the page) or the room password; needed for private rooms only. */
+  key?: string;
+  password?: string;
+  /** Who is asking, used as the singer name on songs added over MCP. */
+  name?: string;
+  /** The organiser's key, needed to change the room settings. */
+  hostKey?: string;
+  /** The site the agent connected to, for invitation links. */
+  origin?: string;
 }
 
 export interface RpcResult {
@@ -24,58 +37,285 @@ interface PendingRpc {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface Attachment {
+  clientId: string;
+  name: string;
+  authed: boolean;
+  host: boolean;
+  stage: boolean;
+  /** A phone that joined to control the room. It makes sound only if someone asks it to. */
+  remote: boolean;
+  ip: string;
+}
+
+interface SongRow extends Record<string, SqlStorageValue> {
+  id: string;
+  pos: number;
+  title: string;
+  filename: string;
+  kind: string;
+  size: number;
+  duration: number;
+  singer: string;
+}
+
 const RPC_TIMEOUT_MS = 8000;
+const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const CHUNK_BYTES = 1024 * 1024;
+const MAX_ROOM_BYTES = 60 * 1024 * 1024;
+const MAX_SONGS = 60;
+const KEEP_PLAYED = 10;
+const MAX_BAD_PASSWORDS = 8;
+const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
+/** Songs one agent call may add; Cloudflare also limits the requests a single call can make. */
+const MAX_BULK = 30;
+const AGENT_SEEN_MS = 30 * 60 * 1000;
+const PBKDF2_ITERATIONS = 100_000;
 
 export function normalizeRoom(raw: string | null | undefined): string {
-  const cleaned = (raw ?? "").trim().replace(/[^a-zA-Z0-9_-]/g, "").toUpperCase();
+  const cleaned = (raw ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .toUpperCase()
+    .slice(0, 24);
   return cleaned || "DEFAULT";
 }
 
+const cleanText = (v: unknown, max: number): string =>
+  typeof v === "string"
+    ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max)
+    : "";
+
+const hex = (buf: ArrayBuffer | Uint8Array): string =>
+  [...new Uint8Array(buf as ArrayBuffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+const randomKey = (): string => hex(crypto.getRandomValues(new Uint8Array(16)));
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  return hex(
+    await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: PBKDF2_ITERATIONS },
+      key,
+      256
+    )
+  );
+}
+
+/**
+ * One karaoke room. It relays agent commands to the browser that plays the music
+ * (the "stage"), and owns the shared song queue that every member sees.
+ */
 export class PianoRoom extends DurableObject<PianoEnv> {
   private latestState: unknown = null;
   private roomCode = "DEFAULT";
   private pending = new Map<string, PendingRpc>();
+  private schemaReady = false;
 
   constructor(ctx: DurableObjectState, env: PianoEnv) {
     super(ctx, env);
-    this.ctx.setWebSocketAutoResponse(
-      new WebSocketRequestResponsePair("ping", "pong")
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  // ===== Storage =====
+  private async ready(): Promise<void> {
+    if (!this.schemaReady) {
+      const sql = this.ctx.storage.sql;
+      sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS songs (
+          id TEXT PRIMARY KEY, pos REAL NOT NULL, title TEXT NOT NULL, filename TEXT NOT NULL,
+          kind TEXT NOT NULL, size INTEGER NOT NULL, duration REAL NOT NULL, singer TEXT NOT NULL)`
+      );
+      sql.exec("CREATE TABLE IF NOT EXISTS chunks (song TEXT NOT NULL, i INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (song, i))");
+      sql.exec("CREATE TABLE IF NOT EXISTS bad_passwords (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, since INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, seen INTEGER NOT NULL)");
+      this.schemaReady = true;
+      this.roomCode = this.meta("code") || this.roomCode;
+      if ((await this.ctx.storage.getAlarm()) == null) await this.touch();
+    }
+  }
+
+  /** Push the room's expiry back; an unused room and its uploads are deleted after 24 hours. */
+  private async touch(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+  }
+
+  async alarm(): Promise<void> {
+    if (this.getOpenSockets().length > 0) {
+      await this.touch();
+      return;
+    }
+    await this.ctx.storage.deleteAll();
+    this.schemaReady = false;
+    this.latestState = null;
+  }
+
+  private meta(k: string): string {
+    const row = this.ctx.storage.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = ?", k).toArray()[0];
+    return row ? row.v : "";
+  }
+
+  private setMeta(k: string, v: string): void {
+    this.ctx.storage.sql.exec("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, v);
+  }
+
+  private setRoomCode(raw: string): void {
+    const code = normalizeRoom(raw);
+    if (code === this.roomCode && this.meta("code") === code) return;
+    this.roomCode = code;
+    this.setMeta("code", code);
+  }
+
+  private songs(): SongRow[] {
+    return this.ctx.storage.sql.exec<SongRow>("SELECT * FROM songs ORDER BY pos").toArray();
+  }
+
+  private get isPrivate(): boolean {
+    return this.meta("pwHash") !== "";
+  }
+
+  private get autoplay(): boolean {
+    return this.meta("autoplay") !== "0";
+  }
+
+  private get limit(): number {
+    return Number(this.meta("limit")) || 0;
+  }
+
+  // ===== Access control =====
+  private hasKey(key: unknown): boolean {
+    return typeof key === "string" && key !== "" && key === this.meta("accessKey");
+  }
+
+  private async checkPassword(password: string, ip: string): Promise<boolean> {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    sql.exec("DELETE FROM bad_passwords WHERE since < ?", now - BAD_PASSWORD_WINDOW_MS);
+    const row = sql.exec<{ n: number }>("SELECT n FROM bad_passwords WHERE ip = ?", ip).toArray()[0];
+    if (row && row.n >= MAX_BAD_PASSWORDS) {
+      throw new RoomError("too_many_tries", "Too many wrong passwords. Wait five minutes, then try again.");
+    }
+    // Counted before the slow hash, so parallel guesses cannot slip past the limit.
+    sql.exec("INSERT INTO bad_passwords (ip, n, since) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET n = n + 1", ip, now);
+    const ok = (await hashPassword(password, this.meta("pwSalt"))) === this.meta("pwHash");
+    if (ok) sql.exec("DELETE FROM bad_passwords WHERE ip = ?", ip);
+    return ok;
+  }
+
+  private async assertAccess(key: unknown, password: unknown, ip: string): Promise<void> {
+    // An agent that is already connected can pass the key of a new room as its password.
+    if (!this.isPrivate || this.hasKey(key) || this.hasKey(password)) return;
+    if (typeof password === "string" && password && (await this.checkPassword(password, ip))) return;
+    throw new RoomError(
+      "locked",
+      `Room "${this.roomCode}" is private. Scan the room's QR code again to get an MCP URL that carries the room key, or pass the room password as the "password" argument.`
     );
   }
 
+  // ===== HTTP entry points =====
   async fetch(request: Request): Promise<Response> {
+    await this.ready();
     const url = new URL(request.url);
     const queryRoom = url.searchParams.get("room");
-    if (queryRoom) this.roomCode = normalizeRoom(queryRoom);
+    if (queryRoom) this.setRoomCode(queryRoom);
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
 
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ room: this.roomCode, connectedAt: Date.now() });
+      const att: Attachment = { clientId: "", name: "", authed: false, host: false, stage: false, remote: false, ip };
+      server.serializeAttachment(att);
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    if (url.pathname === "/status" && request.method === "GET") {
-      const sockets = this.getOpenSockets();
-      return Response.json({
-        room: this.roomCode,
-        connected: sockets.length > 0,
-        clients: sockets.length,
-        state: this.latestState,
-      });
-    }
+    try {
+      if (url.pathname === "/status" && request.method === "GET") {
+        const members = this.members();
+        const open = !this.isPrivate || this.hasKey(url.searchParams.get("key"));
+        return Response.json({
+          room: this.roomCode,
+          private: this.isPrivate,
+          connected: members.length > 0,
+          clients: members.length,
+          state: open ? this.latestState : null,
+        });
+      }
 
-    if (url.pathname === "/rpc" && request.method === "POST") {
-      const body = (await request.json()) as RpcRequestBody;
-      if (body.room) this.roomCode = normalizeRoom(body.room);
-      const result = await this.dispatchRpc(body.method, body.params ?? {});
-      return Response.json(result, { status: result.connected === false ? 503 : 200 });
+      if (url.pathname === "/rpc" && request.method === "POST") {
+        const body = (await request.json()) as RpcRequestBody;
+        const isHost = !!body.hostKey && body.hostKey === this.meta("hostKey");
+        if (!isHost) await this.assertAccess(body.key, body.password, ip);
+        await this.touch();
+        const params = body.params ?? {};
+        const name = cleanText(body.name, 24);
+        this.sawAgent(name);
+        const reply = (result: unknown) => Response.json({ ok: true, connected: true, room: this.roomCode, result });
+        if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name));
+        if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
+        return Response.json(
+          await this.dispatchRpc(body.method, body.method === "applyCommand" && name ? { ...params, by: name } : params)
+        );
+      }
+
+      // The phone join page: checks the password and hands over the room key.
+      if (url.pathname === "/join" && request.method === "POST") {
+        const body = (await request.json()) as RpcRequestBody;
+        const host = !!body.hostKey && body.hostKey === this.meta("hostKey");
+        const open = !this.isPrivate || host || this.hasKey(body.key);
+        if (!open && body.password && !(await this.checkPassword(String(body.password), ip))) {
+          throw new RoomError("bad_password", "Wrong password.");
+        }
+        const joined = open || !!body.password;
+        const members = this.members();
+        return Response.json({
+          ok: true,
+          room: this.roomCode,
+          private: this.isPrivate,
+          joined,
+          host,
+          displayOpen: members.some((ws) => !this.att(ws).remote),
+          ...(joined ? { key: this.isPrivate ? this.meta("accessKey") : "" } : {}),
+        });
+      }
+
+      if (url.pathname === "/songs" && request.method === "POST") {
+        await this.assertAccess(request.headers.get("X-Room-Key"), null, ip);
+        const data = await request.arrayBuffer();
+        const song = await this.addSong({
+          data,
+          filename: cleanText(url.searchParams.get("name"), 160) || "song",
+          title: cleanText(url.searchParams.get("title"), 120),
+          duration: Number(url.searchParams.get("duration")) || 0,
+          singer: cleanText(url.searchParams.get("singer"), 24),
+        });
+        this.notice(song.singer, "add", song.title);
+        return Response.json({ ok: true, id: song.id });
+      }
+
+      const match = /^\/songs\/([\w-]+)$/.exec(url.pathname);
+      if (match && request.method === "GET") {
+        await this.assertAccess(request.headers.get("X-Room-Key"), null, ip);
+        const chunks = this.ctx.storage.sql
+          .exec<{ data: ArrayBuffer }>("SELECT data FROM chunks WHERE song = ? ORDER BY i", match[1])
+          .toArray();
+        if (!chunks.length) throw new RoomError("not_found", "That song is no longer in the room.");
+        return new Response(new Blob(chunks.map((c) => c.data)), {
+          headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" },
+        });
+      }
+    } catch (err) {
+      if (!(err instanceof RoomError)) throw err;
+      const status = err.code === "locked" || err.code === "bad_password" ? 401 : err.code === "too_many_tries" ? 429 : err.code === "not_found" ? 404 : 400;
+      return Response.json({ ok: false, connected: true, room: this.roomCode, code: err.code, error: err.message }, { status });
     }
 
     return new Response("Not Found", { status: 404 });
   }
 
+  // ===== WebSocket messages from room pages =====
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== "string") return;
     if (message === "ping") {
@@ -89,51 +329,628 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     } catch {
       return;
     }
+    if (!msg || typeof msg !== "object") return;
+    await this.ready();
 
-    const type = msg.type;
-    if (type === "ping") {
-      ws.send(JSON.stringify({ type: "pong" }));
+    if (msg.type === "ping") {
+      this.send(ws, { type: "pong" });
       return;
     }
 
-    if (type === "hello" || type === "state") {
-      if (typeof msg.room === "string" && msg.room.trim()) {
-        this.roomCode = normalizeRoom(msg.room);
+    const reqId = typeof msg.reqId === "string" ? msg.reqId : "";
+    try {
+      const result = await this.handleMessage(ws, msg);
+      if (reqId) this.send(ws, { type: "result", reqId, ok: true, result: result ?? null });
+    } catch (err) {
+      if (!(err instanceof RoomError)) throw err;
+      this.send(ws, { type: "result", reqId, ok: false, code: err.code, error: err.message });
+    }
+  }
+
+  private async handleMessage(ws: WebSocket, msg: Record<string, unknown>): Promise<unknown> {
+    const att = this.att(ws);
+
+    if (msg.type === "hello") {
+      att.clientId = cleanText(msg.clientId, 40) || crypto.randomUUID();
+      att.name = cleanText(msg.name, 24);
+      att.remote = msg.remote === true;
+      const hostKey = this.meta("hostKey");
+      let newHostKey: string | undefined;
+      if (!hostKey && !att.remote) {
+        // The first page to open a fresh room is its organiser.
+        newHostKey = randomKey();
+        this.setMeta("hostKey", newHostKey);
+        att.host = true;
+      } else {
+        att.host = !!hostKey && msg.hostKey === hostKey;
       }
-      if ("state" in msg) this.latestState = msg.state;
-      if (type === "hello") {
-        ws.send(
-          JSON.stringify({
-            type: "welcome",
-            room: this.roomCode,
-            clients: this.getOpenSockets().length,
-          })
+      att.authed = !this.isPrivate || att.host || this.hasKey(msg.key);
+      ws.serializeAttachment(att);
+      if (!att.authed) {
+        this.send(ws, { type: "locked", room: this.roomCode });
+        return;
+      }
+      this.welcome(ws, newHostKey);
+      if (this.att(ws).stage && "state" in msg) this.latestState = msg.state;
+      return;
+    }
+
+    if (msg.type === "auth") {
+      if (!(await this.checkPassword(String(msg.password ?? ""), att.ip))) {
+        throw new RoomError("bad_password", "Wrong password.");
+      }
+      const fresh = this.att(ws);
+      fresh.authed = true;
+      ws.serializeAttachment(fresh);
+      this.welcome(ws);
+      return;
+    }
+
+    if (!att.authed) throw new RoomError("locked", "Enter the room password first.");
+
+    switch (msg.type) {
+      case "state":
+        if (!att.stage) return;
+        this.latestState = msg.state;
+        this.broadcast({ type: "now", state: msg.state }, ws);
+        return;
+
+      case "response": {
+        const entry = typeof msg.id === "string" ? this.pending.get(msg.id) : undefined;
+        if (!entry || !att.stage) return;
+        clearTimeout(entry.timer);
+        this.pending.delete(msg.id as string);
+        entry.resolve({
+          ok: Boolean(msg.ok),
+          result: msg.result,
+          error: typeof msg.error === "string" ? msg.error : undefined,
+          connected: true,
+          room: this.roomCode,
+        });
+        return;
+      }
+
+      case "ended":
+        // Ignore a late "ended" for a song somebody has already skipped.
+        if (!att.stage || msg.id !== this.meta("current") || Number(msg.seq) !== this.seq) return;
+        if (this.autoplay) this.step(1);
+        else this.setMeta("idle", "1");
+        this.changed();
+        return;
+
+      case "rename":
+        att.name = cleanText(msg.name, 24);
+        ws.serializeAttachment(att);
+        this.changed();
+        return;
+
+      case "stage":
+        this.makeStage(ws);
+        this.changed();
+        return;
+
+      case "control": {
+        const res = await this.dispatchRpc("applyCommand", {
+          ...(msg.cmd as Record<string, unknown> | undefined),
+          by: att.name || "Guest",
+        });
+        if (!res.ok) throw new RoomError("no_player", res.error ?? "The player did not respond.");
+        return;
+      }
+
+      case "queue": {
+        const op = String(msg.op ?? "");
+        const title = this.songs().find((s) => s.id === msg.id)?.title;
+        await this.queueOp(op, msg, att.name);
+        this.notice(att.name, op, title);
+        return;
+      }
+
+      case "settings":
+        if (!att.host) throw new RoomError("host_only", "Only the organiser can change the room settings.");
+        await this.changeSettings(msg);
+        return;
+    }
+  }
+
+  private welcome(ws: WebSocket, newHostKey?: string): void {
+    const att = this.att(ws);
+    const others = this.members(ws);
+    const stageId = this.meta("stageId");
+    // A returning stage takes its role back, and so does the organiser's display. Otherwise
+    // only a page that is alone, apart from phones used as remote controls, becomes the stage.
+    if (
+      !others.some((o) => this.att(o).stage) &&
+      (stageId === att.clientId || (!att.remote && (att.host || others.every((o) => this.att(o).remote))))
+    ) {
+      this.makeStage(ws);
+    }
+    this.send(ws, {
+      type: "welcome",
+      room: this.roomCode,
+      clients: others.length + 1,
+      isHost: att.host,
+      hostKey: newHostKey,
+      key: this.isPrivate ? this.meta("accessKey") : "",
+      state: this.latestState,
+    });
+    if (this.latestState == null) {
+      const stage = others.find((o) => this.att(o).stage);
+      if (stage) this.send(stage, { type: "sync" });
+    }
+    this.changed();
+  }
+
+  private makeStage(ws: WebSocket): void {
+    for (const s of this.getOpenSockets()) {
+      const a = this.att(s);
+      const stage = s === ws;
+      if (a.stage !== stage) {
+        a.stage = stage;
+        s.serializeAttachment(a);
+      }
+    }
+    this.setMeta("stageId", this.att(ws).clientId);
+  }
+
+  private async changeSettings(msg: Record<string, unknown>): Promise<void> {
+    if (typeof msg.autoplay === "boolean") this.setMeta("autoplay", msg.autoplay ? "1" : "0");
+    if (typeof msg.limit === "number") this.setMeta("limit", String(Math.max(0, Math.min(20, Math.round(msg.limit)))));
+
+    if (msg.private === false && this.isPrivate) {
+      this.setMeta("pwHash", "");
+      this.setMeta("accessKey", "");
+      for (const s of this.getOpenSockets()) {
+        const a = this.att(s);
+        if (a.clientId && !a.authed) {
+          a.authed = true;
+          s.serializeAttachment(a);
+          this.welcome(s);
+        } else this.send(s, { type: "key", key: "" });
+      }
+    } else if (msg.private === true) {
+      const password = typeof msg.password === "string" ? msg.password : "";
+      if (password.length < 4 || password.length > 64) {
+        throw new RoomError("short_password", "Use a password of 4 to 64 characters.");
+      }
+      const wasPrivate = this.isPrivate;
+      const salt = randomKey();
+      const hash = await hashPassword(password, salt);
+      const accessKey = randomKey();
+      this.setMeta("pwSalt", salt);
+      this.setMeta("pwHash", hash);
+      this.setMeta("accessKey", accessKey);
+      // People already singing stay in when a room first turns private. A changed
+      // password asks everyone but the organiser again.
+      for (const s of this.getOpenSockets()) {
+        const a = this.att(s);
+        if (!a.authed) continue;
+        if (!wasPrivate || a.host) this.send(s, { type: "key", key: accessKey });
+        else {
+          a.authed = false;
+          a.stage = false;
+          s.serializeAttachment(a);
+          this.send(s, { type: "locked", room: this.roomCode });
+        }
+      }
+    }
+    this.changed();
+  }
+
+  // ===== Song queue =====
+  private get seq(): number {
+    return Number(this.meta("seq")) || 0;
+  }
+
+  /** Make a song the current one. A new seq tells the stage to load and play it. */
+  private setCurrent(id: string): void {
+    this.setMeta("current", id);
+    this.setMeta("idle", id ? "0" : "1");
+    this.setMeta("seq", String(this.seq + 1));
+    const songs = this.songs();
+    const at = songs.findIndex((s) => s.id === id);
+    songs.slice(0, Math.max(0, at - KEEP_PLAYED)).forEach((s) => this.deleteSong(s.id));
+  }
+
+  /** Move to the next (1) or previous (-1) song. Returns false when there is none. */
+  private step(dir: 1 | -1): boolean {
+    const songs = this.songs();
+    const at = songs.findIndex((s) => s.id === this.meta("current"));
+    const target = songs[at + dir];
+    if (target) {
+      this.setCurrent(target.id);
+      return true;
+    }
+    if (dir < 0 && at >= 0) {
+      this.setCurrent(songs[at].id);
+      return true;
+    }
+    this.setMeta("idle", "1");
+    return false;
+  }
+
+  private deleteSong(id: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM chunks WHERE song = ?", id);
+    this.ctx.storage.sql.exec("DELETE FROM songs WHERE id = ?", id);
+  }
+
+  private upcoming(): SongRow[] {
+    const songs = this.songs();
+    return songs.slice(songs.findIndex((s) => s.id === this.meta("current")) + 1);
+  }
+
+  private async addSong(input: {
+    data: ArrayBuffer | null;
+    filename: string;
+    title: string;
+    duration: number;
+    singer: string;
+    kind?: string;
+  }): Promise<SongRow> {
+    const size = input.data?.byteLength ?? 0;
+    if (input.data && size === 0) throw new RoomError("empty_file", "That file is empty.");
+    if (size > MAX_SONG_BYTES) throw new RoomError("too_big", "A song file can be at most 5 MB.");
+    const singer = input.singer || "Guest";
+    const songs = this.songs();
+    if (songs.length >= MAX_SONGS || songs.reduce((a, s) => a + s.size, 0) + size > MAX_ROOM_BYTES) {
+      throw new RoomError("room_full", "The queue is full. Remove a few songs first.");
+    }
+    const waiting = this.upcoming().filter((s) => s.singer.toLowerCase() === singer.toLowerCase()).length;
+    if (this.limit && waiting >= this.limit) {
+      throw new RoomError("over_limit", `${singer} already has ${waiting} song(s) waiting; this room allows ${this.limit} each.`);
+    }
+
+    const song: SongRow = {
+      id: crypto.randomUUID(),
+      pos: songs.length ? songs[songs.length - 1].pos + 1 : 1,
+      title: input.title || input.filename.replace(/\.[^.]+$/, "") || "Untitled",
+      filename: input.filename,
+      kind: input.kind ?? "file",
+      size,
+      duration: Math.max(0, Math.min(7200, input.duration)),
+      singer,
+    };
+    const sql = this.ctx.storage.sql;
+    this.ctx.storage.transactionSync(() => {
+      sql.exec(
+        "INSERT INTO songs (id, pos, title, filename, kind, size, duration, singer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        song.id, song.pos, song.title, song.filename, song.kind, song.size, song.duration, song.singer
+      );
+      for (let i = 0; input.data && i * CHUNK_BYTES < size; i++) {
+        sql.exec("INSERT INTO chunks (song, i, data) VALUES (?, ?, ?)", song.id, i, input.data.slice(i * CHUNK_BYTES, (i + 1) * CHUNK_BYTES));
+      }
+    });
+    const nothingOn = !this.meta("current") || this.meta("idle") === "1";
+    if (nothingOn && (this.autoplay || !this.meta("current"))) this.setCurrent(song.id);
+    await this.touch();
+    this.changed();
+    return song;
+  }
+
+  /** Queue changes that a page or an agent can ask for. */
+  private async queueOp(op: string, args: Record<string, unknown>, singer: string): Promise<void> {
+    const id = typeof args.id === "string" ? args.id : "";
+    const songs = this.songs();
+    const song = songs.find((s) => s.id === id);
+    const needSong = (): SongRow => {
+      if (!song) throw new RoomError("not_found", "That song is no longer in the queue.");
+      return song;
+    };
+    const current = this.meta("current");
+
+    switch (op) {
+      case "next":
+        if (!this.step(1)) await this.stopStage();
+        break;
+      case "prev":
+        this.step(-1);
+        break;
+      case "play":
+        this.setCurrent(needSong().id);
+        break;
+      case "top": {
+        if (needSong().id === current) break;
+        const rest = songs.filter((s) => s.id !== id);
+        const at = rest.findIndex((s) => s.id === current);
+        const before = at >= 0 ? rest[at].pos : (rest[0]?.pos ?? 1) - 1;
+        const after = rest[at + 1]?.pos ?? before + 2;
+        this.ctx.storage.sql.exec("UPDATE songs SET pos = ? WHERE id = ?", (before + after) / 2, id);
+        break;
+      }
+      case "remove":
+        needSong();
+        if (id === current) {
+          const next = songs[songs.findIndex((s) => s.id === id) + 1];
+          if (next) this.setCurrent(next.id);
+          else {
+            this.setMeta("current", songs[songs.findIndex((s) => s.id === id) - 1]?.id ?? "");
+            this.setMeta("idle", "1");
+            await this.stopStage();
+          }
+        }
+        this.deleteSong(id);
+        break;
+      case "clear":
+        this.upcoming().forEach((s) => this.deleteSong(s.id));
+        break;
+      case "demo":
+        await this.addSong({
+          data: null,
+          filename: "demo",
+          title: args.lang === "zh" ? "奇异恩典" : "Amazing Grace",
+          duration: 0,
+          singer: cleanText(args.singer, 24) || singer,
+          kind: args.lang === "zh" ? "demo-zh" : "demo-en",
+        });
+        return;
+      default:
+        throw new RoomError("bad_request", `Unknown queue action "${op}".`);
+    }
+    this.changed();
+  }
+
+  /** Queue commands from MCP: songs are named by title, or by their number in the waiting list. */
+  private async agentQueue(action: string, params: Record<string, unknown>, name: string): Promise<unknown> {
+    const singer = cleanText(params.singer, 24) || name;
+    let title: string | undefined;
+    let report: Record<string, unknown> = {};
+    if (action === "browse") {
+      const files = await this.browseLinks(params);
+      return { files: files.map((f, i) => ({ number: i + 1, name: f.name })), hint: "Add them all with action 'add' and the same url, or some of them by also passing `files`." };
+    }
+    if (action === "add") {
+      if (params.demo === true) await this.queueOp("demo", { lang: params.lang, singer }, singer);
+      else {
+        const { files, problems } =
+          params.content != null ? { files: [songContent(params)], problems: [] } : await this.collectLinks(params);
+        let added = 0;
+        for (const { data, filename } of files) {
+          try {
+            await this.addSong({
+              data,
+              filename,
+              title: files.length === 1 ? cleanText(params.title, 120) : "",
+              duration: 0,
+              singer,
+            });
+            added++;
+          } catch (err) {
+            if (!(err instanceof RoomError)) throw err;
+            problems.push(`${filename}: ${err.message}`);
+            if (err.code === "over_limit" || err.code === "room_full") {
+              problems.push(`${files.length - added - 1} more not added for the same reason`);
+              break;
+            }
+          }
+        }
+        if (!added) throw new RoomError("bad_url", problems.join(" ") || "Nothing was added.");
+        report = { added, ...(problems.length ? { notAdded: problems } : {}) };
+        if (added > 1) {
+          this.notice(name || singer, "bulk", String(added));
+          action = "list";
+        }
+      }
+      title = this.songs().at(-1)?.title;
+    } else if (action === "play" || action === "top" || action === "remove") {
+      const song = this.findSong(params.song);
+      title = song.title;
+      await this.queueOp(action, { id: song.id }, singer);
+    } else if (action !== "list") {
+      await this.queueOp(action, {}, singer);
+    }
+    if (action !== "list") this.notice(name || singer, action, title);
+
+    const songs = this.songs();
+    const brief = (s: SongRow) => ({ title: s.title, singer: s.singer });
+    const now = songs.find((s) => s.id === this.meta("current"));
+    const stage = this.stageSocket();
+    return {
+      ...report,
+      room: this.roomCode,
+      current: now ? { ...brief(now), finished: this.meta("idle") === "1" } : null,
+      upNext: this.upcoming().map((s, i) => ({ number: i + 1, ...brief(s) })),
+      autoplay: this.autoplay,
+      songsPerPerson: this.limit || "unlimited",
+      singersInRoom: this.members().map((ws) => this.att(ws).name || "Guest"),
+      ...(stage ? {} : { warning: "No page in this room is set as the player, so nothing will sound until someone opens the room." }),
+    };
+  }
+
+  /** Tell every page who changed the queue, so that people in the room see it happen. */
+  private notice(by: string, op: string, title = ""): void {
+    this.broadcast({ type: "notice", by, op, title });
+  }
+
+  /** Room commands from MCP. Changing the settings takes the organiser's key. */
+  private async agentRoom(params: Record<string, unknown>, isHost: boolean, origin = "https://musepiano.ca"): Promise<unknown> {
+    const changes: Record<string, unknown> = {};
+    if (typeof params.autoplay === "boolean") changes.autoplay = params.autoplay;
+    if (typeof params.songsPerPerson === "number") changes.limit = params.songsPerPerson;
+    if (typeof params.newPassword === "string") {
+      changes.private = params.newPassword !== "";
+      changes.password = params.newPassword;
+    }
+    if (Object.keys(changes).length) {
+      if (!isHost) {
+        throw new RoomError(
+          "host_only",
+          "Only the organiser's agent can change the room settings. On the main display, open Room settings, press \"Connect the organiser's phone\" and connect with the address from there."
         );
       }
-      return;
+      await this.changeSettings(changes);
+    }
+    if (params.playOn != null) {
+      const q = String(params.playOn).trim().toLowerCase();
+      const members = this.members();
+      const target =
+        q === "display"
+          ? (members.find((ws) => !this.att(ws).remote && this.att(ws).host) ?? members.find((ws) => !this.att(ws).remote))
+          : members.find((ws) => this.att(ws).name.toLowerCase() === q);
+      if (!target) throw new RoomError("not_found", `No open page belongs to "${q}". Use a name from "pages", or "display".`);
+      this.makeStage(target);
+      this.changed();
     }
 
-    if (type === "response" && typeof msg.id === "string") {
-      const entry = this.pending.get(msg.id);
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      this.pending.delete(msg.id);
-      entry.resolve({
-        ok: Boolean(msg.ok),
-        result: msg.result,
-        error: typeof msg.error === "string" ? msg.error : undefined,
-        connected: true,
-        room: this.roomCode,
+    const stage = this.stageSocket();
+    return {
+      room: this.roomCode,
+      joinLink: `${origin}/join?room=${encodeURIComponent(this.roomCode)}`,
+      private: this.isPrivate,
+      autoplay: this.autoplay,
+      songsPerPerson: this.limit || "unlimited",
+      youAreOrganiser: isHost,
+      pages: this.members().map((ws) => {
+        const a = this.att(ws);
+        return { name: a.name || "Guest", kind: a.remote ? "phone" : "display", organiser: a.host, makesTheSound: a.stage };
+      }),
+      agents: this.agents(),
+      ...(stage ? {} : { warning: "The main display is not open, so nothing will sound." }),
+    };
+  }
+
+  private sawAgent(name: string): void {
+    const sql = this.ctx.storage.sql;
+    const who = name || "AI";
+    const known = this.agents().includes(who);
+    sql.exec("INSERT INTO agents (name, seen) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET seen = excluded.seen", who, Date.now());
+    if (!known) this.changed();
+  }
+
+  /** People whose agent has been active lately. An agent holds no open connection, so this is the nearest thing. */
+  private agents(): string[] {
+    return this.ctx.storage.sql
+      .exec<{ name: string }>("SELECT name FROM agents WHERE seen > ? ORDER BY seen DESC LIMIT 20", Date.now() - AGENT_SEEN_MS)
+      .toArray()
+      .map((r) => r.name);
+  }
+
+  /** The score files behind the links in a call, without downloading them (except inside zip files). */
+  private async browseLinks(params: Record<string, unknown>): Promise<Array<{ name: string; get: () => Promise<LinkFile> }>> {
+    const key = this.env.GOOGLE_API_KEY ?? "";
+    const links = String(params.url ?? "").split(/\s+/).filter(Boolean).slice(0, MAX_BULK);
+    if (!links.length) throw new RoomError("bad_url", "Pass `url`, or `content` with `filename`, or `demo: true`.");
+    const found: Array<{ name: string; get: () => Promise<LinkFile> }> = [];
+    let other = 0;
+    for (const link of links) {
+      const contents = await listLink(link, key);
+      other += contents.other;
+      if (contents.archive) {
+        const files = await unzipScores((await fetchLink(contents.archive, key)).data);
+        found.push(...files.map((f) => ({ name: f.filename, get: async () => f })));
+      } else found.push(...contents.items.map((i) => ({ name: i.name, get: async () => ({ ...(await fetchLink(i.url, key)), filename: i.name }) })));
+    }
+    if (!found.length) {
+      throw new RoomError("bad_url", other ? `No score files there, only ${other} file(s) of other kinds.` : "No score files were found at that link.");
+    }
+    return found;
+  }
+
+  private async collectLinks(params: Record<string, unknown>): Promise<{ files: LinkFile[]; problems: string[] }> {
+    let found = await this.browseLinks(params);
+    const problems: string[] = [];
+    if (Array.isArray(params.files) && params.files.length) {
+      const wanted = params.files.map((f) => String(f).trim().toLowerCase());
+      const picked = new Set<number>();
+      for (const w of wanted) {
+        const at = /^\d+$/.test(w) && found[Number(w) - 1] ? Number(w) - 1 : found.findIndex((f) => f.name.toLowerCase().includes(w));
+        if (at >= 0) picked.add(at);
+        else problems.push(`Nothing there matches "${w}".`);
+      }
+      found = found.filter((_, i) => picked.has(i));
+    }
+    if (found.length > MAX_BULK) {
+      problems.push(`Only the first ${MAX_BULK} of ${found.length} were taken. Add the others with another call, using \`files\`.`);
+      found = found.slice(0, MAX_BULK);
+    }
+    const files: LinkFile[] = [];
+    for (let i = 0; i < found.length; i += 5) {
+      const batch = found.slice(i, i + 5);
+      const results = await Promise.allSettled(batch.map((f) => f.get()));
+      results.forEach((r, j) => {
+        if (r.status === "fulfilled") files.push({ ...r.value, filename: cleanText(r.value.filename.split("/").pop(), 160) });
+        else if (r.reason instanceof RoomError) problems.push(`${batch[j].name}: ${r.reason.message}`);
+        else throw r.reason;
       });
     }
+    return { files, problems };
+  }
+
+  private findSong(query: unknown): SongRow {
+    const upcoming = this.upcoming();
+    const q = String(query ?? "").trim().toLowerCase();
+    if (/^\d+$/.test(q) && upcoming[Number(q) - 1]) return upcoming[Number(q) - 1];
+    const all = [...upcoming, ...this.songs()];
+    const found = q && (all.find((s) => s.title.toLowerCase() === q) ?? all.find((s) => s.title.toLowerCase().includes(q)));
+    if (!found) {
+      throw new RoomError(
+        "not_found",
+        `No song matches "${q}". Waiting: ${upcoming.map((s, i) => `${i + 1}. ${s.title}`).join("; ") || "(empty)"}.`
+      );
+    }
+    return found;
+  }
+
+  // ===== Members and broadcasts =====
+  private att(ws: WebSocket): Attachment {
+    return ws.deserializeAttachment() as Attachment;
+  }
+
+  private send(ws: WebSocket, payload: unknown): boolean {
+    try {
+      ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private members(exclude?: WebSocket): WebSocket[] {
+    return this.getOpenSockets(exclude).filter((ws) => this.att(ws).authed);
+  }
+
+  private broadcast(payload: unknown, exclude?: WebSocket): void {
+    for (const ws of this.members(exclude)) this.send(ws, payload);
+  }
+
+  /** Send the room as it now stands to every member. */
+  private changed(exclude?: WebSocket): void {
+    const members = this.members(exclude);
+    const snapshot = {
+      type: "room",
+      room: this.roomCode,
+      private: this.isPrivate,
+      autoplay: this.autoplay,
+      limit: this.limit,
+      current: this.meta("current"),
+      idle: this.meta("idle") === "1",
+      seq: this.seq,
+      songs: this.songs().map(({ id, title, singer, duration, kind, filename }) => ({ id, title, singer, duration, kind, filename })),
+      members: members.map((ws) => {
+        const a = this.att(ws);
+        return { name: a.name, host: a.host, stage: a.stage };
+      }),
+      agents: this.agents(),
+      hasStage: members.some((ws) => this.att(ws).stage),
+    };
+    for (const ws of members) this.send(ws, { ...snapshot, isStage: this.att(ws).stage });
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
-    this.flushPendingIfDisconnected(ws);
+    await this.left(ws);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.flushPendingIfDisconnected(ws);
+    await this.left(ws);
+  }
+
+  private async left(ws: WebSocket): Promise<void> {
+    await this.ready();
+    if (this.att(ws).stage) {
+      this.latestState = null;
+      this.failPending();
+    }
+    this.changed(ws);
+    await this.touch();
   }
 
   private getOpenSockets(exclude?: WebSocket): WebSocket[] {
@@ -142,8 +959,22 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       .filter((ws) => ws !== exclude && ws.readyState === WebSocket.READY_STATE_OPEN);
   }
 
-  private flushPendingIfDisconnected(closingWs: WebSocket): void {
-    if (this.getOpenSockets(closingWs).length > 0) return;
+  // ===== Commands to the stage page =====
+  private stageSocket(): WebSocket | null {
+    const members = this.members();
+    const stage = members.find((ws) => this.att(ws).stage);
+    if (stage) return stage;
+    if (members.length !== 1 || this.att(members[0]).remote) return null;
+    this.makeStage(members[0]);
+    this.changed();
+    return members[0];
+  }
+
+  private async stopStage(): Promise<void> {
+    if (this.stageSocket()) await this.dispatchRpc("applyCommand", { action: "stop" });
+  }
+
+  private failPending(): void {
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer);
       this.pending.delete(id);
@@ -156,36 +987,17 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     }
   }
 
-  private async dispatchRpc(
-    method: string,
-    params: Record<string, unknown>
-  ): Promise<RpcResult> {
-    const sockets = this.getOpenSockets();
-    if (sockets.length === 0) {
-      return {
-        ok: false,
-        connected: false,
-        room: this.roomCode,
-        error: `No browser tab is connected to room "${this.roomCode}". Open https://musepiano.ca and set the matching room code in Setup → MCP Agent (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`,
-      };
+  private async dispatchRpc(method: string, params: Record<string, unknown>): Promise<RpcResult> {
+    const stage = this.stageSocket();
+    if (!stage) {
+      const error = this.members().length
+        ? `Room "${this.roomCode}" is open, but no page is set as the player. In Karaoke mode, tap "Play on this device" on the device that should make the sound.`
+        : `No browser tab is connected to room "${this.roomCode}". Open https://musepiano.ca and set the matching room code in Setup → MCP Agent (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`;
+      return { ok: false, connected: false, room: this.roomCode, error };
     }
 
     const id = crypto.randomUUID();
-    const payload = JSON.stringify({ type: "rpc", id, method, params });
-
-    // Send to the most recently connected browser tab first; fall back if closed.
-    let sent = false;
-    for (let i = sockets.length - 1; i >= 0; i--) {
-      try {
-        sockets[i].send(payload);
-        sent = true;
-        break;
-      } catch {
-        // Try next socket
-      }
-    }
-
-    if (!sent) {
+    if (!this.send(stage, { type: "rpc", id, method, params })) {
       return {
         ok: false,
         connected: false,
@@ -207,5 +1019,20 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
       this.pending.set(id, { resolve, timer });
     });
+  }
+}
+
+/** A score that an agent passes in the call itself: text such as ABC or MusicXML, or a base64 file. */
+function songContent(params: Record<string, unknown>): { data: ArrayBuffer; filename: string } {
+  const filename = cleanText(params.filename, 160);
+  if (!isScoreName(filename)) {
+    throw new RoomError("bad_request", "Pass `filename` with the format's ending, such as song.abc, song.musicxml or song.mid.");
+  }
+  const text = String(params.content);
+  if (params.base64 !== true) return { data: new TextEncoder().encode(text).buffer as ArrayBuffer, filename };
+  try {
+    return { data: Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer as ArrayBuffer, filename };
+  } catch {
+    throw new RoomError("bad_request", "`content` is not valid base64.");
   }
 }

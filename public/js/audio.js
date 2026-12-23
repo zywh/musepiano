@@ -1,3 +1,6 @@
+import { DrumSynth, DRUM_KITS } from './drums.js';
+import { HumVoice } from './hum.js';
+
 export const INSTRUMENTS = {
   'grand-piano': ['Grand Piano', '', 'Keys'],
   epiano: ['Electric Piano', 'electric_piano_1', 'Keys'],
@@ -108,6 +111,12 @@ export class AudioEngine {
     this.smplrLoading = null;
     this.smplrStorage = null;
     this.smplrInst = new Map();
+
+    this.drums = null;
+    this.drumKit = 'acoustic';
+    this.hum = null;
+    this.humName = '';
+    this.sentPrograms = new Map();
 
     this.noteLog = [];
     this.restorePrefs();
@@ -251,7 +260,7 @@ export class AudioEngine {
     let pan = null;
     if (this.ctx.createStereoPanner) {
       pan = this.ctx.createStereoPanner();
-      pan.pan.value = panFor(name, i);
+      pan.pan.value = typeof i === 'number' ? panFor(name, i) : 0; // Drums and the guide voice sit in the middle
       g.connect(pan);
       out = pan;
     }
@@ -265,6 +274,55 @@ export class AudioEngine {
     const bus = this.trackBuses.get(i);
     if (bus && this.ctx) {
       bus.gain.gain.setTargetAtTime(vol != null ? vol : 0.8, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  // ===== Karaoke drums and humming guide =====
+  setDrumKit(kit) {
+    this.drumKit = kit;
+  }
+
+  sendProgram(ch, program, whenMs) {
+    const key = `${this.midiOut.id}:${ch}`;
+    if (this.sentPrograms.get(key) === program) return;
+    this.sentPrograms.set(key, program);
+    this.midiOut.send([0xc0 | ch, program], whenMs);
+  }
+
+  playDrum(pitch, velocity, whenMs, durMs, vol) {
+    if (this.usingSynth()) {
+      this.drumSend(pitch, velocity, whenMs, 'drum', vol);
+    } else if (this.midiOut) {
+      const vel = Math.max(1, Math.min(127, Math.round(velocity * vol)));
+      this.sendProgram(9, DRUM_KITS[this.drumKit], whenMs);
+      this.midiOut.send([0x99, pitch, vel], whenMs);
+      this.midiOut.send([0x89, pitch, 0], whenMs + durMs);
+    }
+  }
+
+  drumSend(pitch, velocity, whenMs, bus, vol) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (!this.drums) this.drums = new DrumSynth(ctx, this.masterGain);
+    const at = Math.max(ctx.currentTime, ctx.currentTime + (whenMs - performance.now()) / 1000);
+    this.drums.play(pitch, velocity, at, this.drumKit, this.getTrackBus(bus, '', vol).input);
+  }
+
+  /** One hummed note. Speakers get the synthesised singer; a MIDI device gets its "Voice Oohs". */
+  playHum(voice, pitch, whenMs, durSec, vol, midiChannel) {
+    if (this.usingSynth()) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (this.humName !== voice) {
+        this.hum?.dispose();
+        this.hum = new HumVoice(ctx, this.getTrackBus('guide', '', vol).input, voice);
+        this.humName = voice;
+      }
+      this.hum.sing(pitch, 96, Math.max(ctx.currentTime, ctx.currentTime + (whenMs - performance.now()) / 1000), durSec);
+    } else if (this.midiOut) {
+      this.sendProgram(midiChannel, 53, whenMs);
+      this.midiOut.send([0x90 | midiChannel, pitch, Math.max(1, Math.round(100 * vol))], whenMs);
+      this.midiOut.send([0x80 | midiChannel, pitch, 0], whenMs + durSec * 1000);
     }
   }
 
@@ -293,6 +351,7 @@ export class AudioEngine {
 
   selectMidiDevice(id) {
     if (!this.midiAccess) return null;
+    this.sentPrograms.clear();
     this.midiOut = id ? this.midiAccess.outputs.get(id) || null : null;
     return this.midiDevice;
   }
@@ -528,9 +587,13 @@ export class AudioEngine {
       if (cmd === 0xb0 && pitch === 123) {
         this.smplrInst.forEach((rec) => this.smplrSend(rec, msg, ts));
         this.oscSend(msg, ts, null);
+        this.drums?.stopAll();
+        this.hum?.silence();
         return;
       }
-      if (timbre !== 'click' && ch !== 9) {
+      if (ch === 9 && timbre !== 'click') {
+        if (cmd === 0x90 && velocity > 0) this.drumSend(pitch, velocity, ts, trackIdx, 0.8);
+      } else if (timbre !== 'click') {
         const rec = this.smplrInst.get(`${trackIdx == null ? 'test' : trackIdx}|${timbre}`);
         if (rec) {
           this.setInstrumentGain(rec, 1);

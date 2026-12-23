@@ -23,7 +23,9 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
   - **Always-on live piano keyboard**: docked persistently at the bottom above the transport bar in **both** views, lighting up live as notes sound.
   - **Profiles** (in **Setup → Profiles**): built-in presets `choir-midi` (Choir Rehearsal MIDI), `choir-audio` (Choir Practice Speakers), and `karaoke` (Karaoke Sing-Along), plus custom saved profiles.
 - **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
-  Supports `.mid`, `.mscz`, `.mscx`, `.musicxml`, `.mxl` files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
+  Supports MIDI/KAR, MuseScore, MusicXML, Guitar Pro, ABC, MEI, Humdrum and UltraStar files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
+- **Karaoke rooms**: several people can open the same room and share one song queue. One page (the stage) makes the sound; the others are remote controls. For the next or previous **song**, use `karaoke_queue`; `piano_control` `next`/`prev` change the voice **part**.
+- **Private rooms** need the room key: use the MCP URL exactly as the join page gives it (`?room=XXXX&key=…&name=…`), or pass the password or key as `password` with the call. Never read the key or password aloud.
 - **Input aliases**: the part argument also accepts Chinese voice-part names as aliases — soprano = 女高, alto = 女低, tenor = 男高, bass = 男低, piano = 钢琴, all = 全部, voices = 声部. Everything else in this document is English; the aliases exist so Chinese-speaking users can name parts in their own language.
 
 ## One utterance = one call = one line back
@@ -61,12 +63,16 @@ Available MCP tools:
    - `lang`: `'zh' | 'en'` (switch UI language)
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
-   - `room`: optional room code override
+   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (humming voice: `'off' | 'female' | 'male'`), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
+   - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `saveProfile` (name), `deleteProfile` (ID)
+   - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
 3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), or `profile` without restarting playback.
 4. **`piano_list_tracks`** — list all tracks/parts (SATB & piano) with mute, solo, volume, and timbre.
 5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping.
-6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a MIDI/MuseScore/MusicXML URL (`{ url: "https://..." }`).
+6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a score file URL (`{ url: "https://..." }`).
+7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'browse' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url`, or `content` with `filename` (text such as ABC or MusicXML as it is; other files with `base64: true`), or `demo: true`; plus optional `title` and `singer`. For many songs at once, `url` can be a shared Google Drive, Dropbox or GitHub folder, a zip file, or several links separated by spaces: `browse` lists what is there, and `add` takes everything, or only `files: ['1', 'part of a name']`. One call adds up to 30.
+8. **`karaoke_room`** — no arguments: who is here, `joinLink` for inviting others, the settings, and which page makes the sound. `playOn`: `'display'` or a page's name moves the sound. Organiser's agent only: `newPassword` (`''` opens the room), `autoplay`, `songsPerPerson` (`0` = no limit).
 
 ### Route 2 — Browser JavaScript fallback (same laptop)
 
@@ -114,6 +120,20 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | switch to Chinese / switch to English | `piano_set_view({ lang: 'zh' })` · `piano_set_view({ lang: 'en' })` |
 | choir midi profile | `piano_set_view({ profile: 'choir-midi' })` |
 | play the demo | `piano_load_song({ demo: true })` |
+| next song / 下一首 / 切歌 | `karaoke_queue({ action: 'next' })` |
+| previous song / 上一首 | `karaoke_queue({ action: 'prev' })` |
+| what's in the queue / 队列里有什么 | `karaoke_queue({ action: 'list' })` |
+| sing Amazing Grace now | `karaoke_queue({ action: 'play', song: 'Amazing Grace' })` |
+| put number 3 first / 置顶 / 插队 | `karaoke_queue({ action: 'top', song: '3' })` |
+| add this song (+ link) for Amy / 点歌 | `karaoke_queue({ action: 'add', url: 'https://…', singer: 'Amy' })` |
+| add all songs in this folder (+ link) | `karaoke_queue({ action: 'add', url: 'https://drive.google.com/drive/folders/…' })` |
+| what's in this folder? / 这个文件夹里有什么歌 | `karaoke_queue({ action: 'browse', url: 'https://…' })` |
+| add this file / a tune you wrote | `karaoke_queue({ action: 'add', content: 'X:1…', filename: 'song.abc', title: '…' })` |
+| who's here / 房间里有谁 | `karaoke_room({})` |
+| how do others join / 怎么邀请 | `karaoke_room({})`, then share `joinLink` |
+| drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
+| add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
+| hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male' })` |
 
 Combine everything in one utterance into one call ("alto, from bar 12, a bit slower, score view, in Chinese" → single `piano_control` with `lang: 'zh'`, `part: 'alto'`, `measure: 12`, `tempoPct: 85`, `view: 'score'`, `action: 'play'`). Use `play` when the user wants to hear it now; use `status` or `piano_set_view` for live changes that must not restart playback.
 

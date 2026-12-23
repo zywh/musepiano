@@ -1,7 +1,15 @@
 import { parseScoreBuffer, keySignatureLabel, transposeFifths, joinSyllables } from './parser.js';
 import { AudioEngine, TIMBRES, MIXES, defaultTimbreFor, isPianoName } from './audio.js';
 import { createDemoScoreBuffer } from './sample-song.js';
+import { DRUM_KITS, DRUM_STYLES, buildDrumEvents } from './drums.js';
+import { GUIDE_VOICES, buildGuideEvents } from './hum.js';
 import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
+
+/** The entry whose name is, or contains, what the caller said. */
+function findByName(list, wanted, nameOf) {
+  const q = String(wanted).trim().toLowerCase();
+  return list.find((x) => x.id === wanted || nameOf(x).toLowerCase() === q) || (q && list.find((x) => nameOf(x).toLowerCase().includes(q)));
+}
 
 const PART_KEYS = {
   soprano: ['soprano', '女高', 's'],
@@ -14,6 +22,9 @@ const ALL_ALIASES = new Set(['all', '全部', '全声部', '所有']);
 const VOICES_ALIASES = new Set(['voices', '人声', '仅人声', '合唱']);
 const PIANO_ALIASES = new Set(['piano', '钢琴', '仅钢琴']);
 const ROLE_ZH = { soprano: '女高', alto: '女低', tenor: '男高', bass: '男低', piano: '钢琴' };
+const KARAOKE_KEY = 'piano.karaoke.v1';
+const KARAOKE_DEFAULTS = { drum: true, drumKit: 'acoustic', drumStyle: 'auto', drumVol: 0.7, guide: 'off', guideVol: 0.7, instrument: '', instrument2: '' };
+const isDrumTrack = (score, tr) => score.format === 'midi' && tr.channel === 9;
 const norm = (s) => String(s || '').toLowerCase().replace(/[\s　·_-]/g, '');
 
 function detectInitialLang() {
@@ -63,7 +74,7 @@ export class ChoirPlayer {
     this.keyboardVisible = true;
     this.activeProfileId = getActiveProfileId();
     this.currentMix = '';
-    this.statusText = 'Load a MIDI / MuseScore / MusicXML file or try the Demo Choir Piece';
+    this.statusText = 'Load a score file or try the Demo Choir Piece';
 
     this.startCtx = 0;
     this.startTickPos = 0;
@@ -73,6 +84,13 @@ export class ChoirPlayer {
     this.schedTimer = null;
     this.tickRaf = 0;
     this.activeNotes = [];
+
+    this.drumEvents = [];
+    this.nextDrum = 0;
+    this.guideEvents = [];
+    this.nextGuide = 0;
+    this.guideChannel = 15;
+    this.karaoke = this.restoreKaraoke();
 
     this.audio = new AudioEngine({
       onNote: (ev) => this.handleAudioNote(ev),
@@ -85,6 +103,7 @@ export class ChoirPlayer {
       },
     });
 
+    this.audio.setDrumKit(this.karaoke.drumKit);
     this.restoreUiPrefs();
     this.readyPromise = Promise.resolve();
   }
@@ -93,6 +112,105 @@ export class ChoirPlayer {
     if (typeof localStorage === 'undefined') return;
     const v = localStorage.getItem('piano.view');
     if (v === 'karaoke' || v === 'score') this.view = v;
+  }
+
+  // ===== Karaoke extras: drums, humming guide and accompaniment instruments =====
+  // They sound in karaoke view only; choir practice stays exactly as written.
+  restoreKaraoke() {
+    if (typeof localStorage === 'undefined') return { ...KARAOKE_DEFAULTS };
+    try {
+      return { ...KARAOKE_DEFAULTS, ...JSON.parse(localStorage.getItem(KARAOKE_KEY) || '{}') };
+    } catch {
+      return { ...KARAOKE_DEFAULTS };
+    }
+  }
+
+  get inKaraoke() {
+    return this.view === 'karaoke';
+  }
+
+  scoreHasDrums() {
+    return !!this.score && this.tracks.some((t) => isDrumTrack(this.score, t));
+  }
+
+  /** Tracks that the karaoke Instrument choice applies to: the piano part, or whatever accompanies. */
+  accompanimentTracks() {
+    const idx = (test) => this.tracks.map((_, i) => i).filter((i) => !isDrumTrack(this.score, this.tracks[i]) && test(this.tracks[i]));
+    const piano = idx((t) => t.role === 'piano' || isPianoName(t.name));
+    if (piano.length) return piano;
+    const other = idx((t) => t.role === 'other');
+    return other.length ? other : idx(() => true);
+  }
+
+  setKaraoke(changes = {}) {
+    const k = this.karaoke;
+    const vol = (v, old) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n > 1 ? n / 100 : n)) : old; };
+    if (changes.drum != null) k.drum = !!changes.drum;
+    if (changes.drumKit in DRUM_KITS) k.drumKit = changes.drumKit;
+    if (DRUM_STYLES.includes(changes.drumStyle)) k.drumStyle = changes.drumStyle;
+    if (GUIDE_VOICES.includes(changes.guide)) k.guide = changes.guide;
+    if (changes.drumVol != null) { k.drumVol = vol(changes.drumVol, k.drumVol); this.audio.setTrackVolume('drum', k.drumVol); }
+    if (changes.guideVol != null) { k.guideVol = vol(changes.guideVol, k.guideVol); this.audio.setTrackVolume('guide', k.guideVol); }
+    if (TIMBRES[changes.instrument]) k.instrument = changes.instrument;
+    if (changes.instrument2 != null) k.instrument2 = TIMBRES[changes.instrument2] ? changes.instrument2 : '';
+    this.audio.setDrumKit(k.drumKit);
+    if (typeof localStorage !== 'undefined') localStorage.setItem(KARAOKE_KEY, JSON.stringify(k));
+    if (changes.instrument != null || changes.instrument2 != null) this.applyInstruments(changes.instrument2 != null);
+    if (['drum', 'drumStyle', 'guide'].some((f) => changes[f] != null)) {
+      if (changes.guide != null) this.audio.hum?.silence();
+      this.buildExtras();
+    }
+    this.dispatch('piano:statechange');
+    return this.karaokeState();
+  }
+
+  applyInstruments(withSecond = true) {
+    if (!this.score || !this.inKaraoke) return;
+    for (const i of this.accompanimentTracks()) {
+      if (this.karaoke.instrument) this.setTimbre(i, this.karaoke.instrument);
+      if (withSecond) this.setLayer(i, this.karaoke.instrument2);
+    }
+  }
+
+  karaokeState() {
+    const first = this.score ? this.tracks[this.accompanimentTracks()[0]] : null;
+    return {
+      ...this.karaoke,
+      instrument: first?.timbre || this.karaoke.instrument || 'grand-piano',
+      instrument2: first ? first.layer || '' : this.karaoke.instrument2,
+      songHasDrums: this.scoreHasDrums(),
+    };
+  }
+
+  buildExtras() {
+    const on = this.score && this.inKaraoke;
+    const k = this.karaoke;
+    this.drumEvents = on && k.drum && !this.scoreHasDrums() ? buildDrumEvents(this.score, k.drumStyle) : [];
+    this.guideEvents = on && k.guide !== 'off' ? buildGuideEvents(this.score, k.guide) : [];
+    const used = new Set(this.tracks.map((t) => t.channel));
+    this.guideChannel = [15, 14, 13, 12, 11, 10].find((c) => !used.has(c)) ?? 15;
+    // Pick up after what has already been scheduled, so a change mid-song never doubles a hit.
+    this.seekExtras(this.playing ? this.currentTickPos() + 0.15 * this.tps(this.startTickPos) : 0);
+  }
+
+  seekExtras(tick) {
+    const from = (list) => { const i = list.findIndex((e) => e.tick >= tick); return i < 0 ? list.length : i; };
+    this.nextDrum = from(this.drumEvents);
+    this.nextGuide = from(this.guideEvents);
+  }
+
+  scheduleExtras(ahead, rate) {
+    const whenOf = (e) => this.startCtx + (e.tick - this.startTickPos) / rate;
+    for (; this.nextDrum < this.drumEvents.length; this.nextDrum++) {
+      const e = this.drumEvents[this.nextDrum];
+      if (whenOf(e) > ahead) break;
+      this.audio.playDrum(e.pitch, e.vel, whenOf(e) * 1000, 80, this.karaoke.drumVol);
+    }
+    for (; this.nextGuide < this.guideEvents.length; this.nextGuide++) {
+      const e = this.guideEvents[this.nextGuide];
+      if (whenOf(e) > ahead) break;
+      this.audio.playHum(this.karaoke.guide, e.pitch, whenOf(e) * 1000, e.d / rate, this.karaoke.guideVol, this.guideChannel);
+    }
   }
 
   handleAudioNote(ev) {
@@ -172,6 +290,8 @@ export class ChoirPlayer {
     this.currentMix = '';
     this.lastMeasure = 1;
 
+    this.applyInstruments();
+    this.buildExtras();
     this.audio.configureTracks(this.tracks);
     if (this.audio.outputMode === 'audio') {
       this.audio.preloadAll(this.tracks).catch(() => {});
@@ -184,6 +304,12 @@ export class ChoirPlayer {
   }
 
   async loadUrl(url) {
+    if (new URL(url, location.href).origin !== location.origin) {
+      const { openLinks } = await import('./links.js');
+      const { items } = await openLinks(url);
+      if (!items.length) throw new Error('No score file was found at that link');
+      return this.loadFile(await items[0].load());
+    }
     const r = await fetch(url);
     if (!r.ok) throw new Error(`fetch ${r.status}: ${url}`);
     const buf = await r.arrayBuffer();
@@ -338,6 +464,7 @@ export class ChoirPlayer {
     while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < this.startTickPos) {
       this.nextIdx++;
     }
+    this.seekExtras(this.startTickPos);
     this.startCtx = performance.now() / 1000 + 0.12;
     this.playing = true;
     this.lastBeatTick = -Infinity;
@@ -372,9 +499,11 @@ export class ChoirPlayer {
       const when = this.startCtx + (ev.tick - this.startTickPos) / rate;
       if (when > ahead) break;
       const tr = this.tracks[ev.track];
-      if (tr && !tr.mute) this.emitScoreNote(ev, tr, when * 1000, ev.d / rate);
+      const drumsOff = this.inKaraoke && !this.karaoke.drum && tr && isDrumTrack(this.score, tr);
+      if (tr && !tr.mute && !drumsOff) this.emitScoreNote(ev, tr, when * 1000, ev.d / rate);
       this.nextIdx++;
     }
+    this.scheduleExtras(ahead, rate);
 
     if (this.clickOn) {
       const curM = this.measureAtTick(Math.max(0, this.startTickPos + (now - this.startCtx) * rate));
@@ -409,10 +538,12 @@ export class ChoirPlayer {
         while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < this.startTickPos) {
           this.nextIdx++;
         }
+        this.seekExtras(this.startTickPos);
         this.lastBeatTick = -Infinity;
       }
     } else if (this.nextIdx >= this.flatEvents.length && pos >= this.score.totalTicks + rate * 0.25) {
       this.stop(false, 'Playback finished');
+      this.dispatch('piano:ended');
     }
   }
 
@@ -668,7 +799,7 @@ export class ChoirPlayer {
 
     const byId = new Map();
     this.score.tracks.forEach((tr) => {
-      const isDrums = this.score.format === 'midi' && tr.channel === 9;
+      const isDrums = isDrumTrack(this.score, tr);
       tr.notes.forEach((n) => {
         if (n.basePitch == null) n.basePitch = n.pitch;
         n.pitch = isDrums ? n.basePitch : Math.max(0, Math.min(127, n.basePitch + next));
@@ -681,6 +812,7 @@ export class ChoirPlayer {
       k.fifths = transposeFifths(k.baseFifths, next);
     });
 
+    this.buildExtras();
     if (this.playing) this.resoundFromHere();
     this.dispatch('piano:transposed');
     this.dispatch('piano:statechange');
@@ -695,6 +827,7 @@ export class ChoirPlayer {
     this.audio.allNotesOff();
     this.startTickPos = pos;
     this.startCtx = Math.max(now, this.startCtx);
+    this.seekExtras(pos);
     this.nextIdx = 0;
     while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < pos) {
       const ev = this.flatEvents[this.nextIdx++];
@@ -769,10 +902,18 @@ export class ChoirPlayer {
 
   setView(view) {
     if (view !== 'karaoke' && view !== 'score') return false;
+    const changed = this.view !== view;
     this.view = view;
+    if (changed) this.viewChanged();
     if (typeof localStorage !== 'undefined') localStorage.setItem('piano.view', view);
     this.dispatch('piano:statechange');
     return true;
+  }
+
+  viewChanged() {
+    this.audio.hum?.silence();
+    this.applyInstruments();
+    this.buildExtras();
   }
 
   setNotation() {
@@ -798,7 +939,9 @@ export class ChoirPlayer {
     const p = getProfile(id);
     if (!p) return null;
     this.activeProfileId = setActiveProfileId(p.id);
+    const viewChanged = this.view !== p.view;
     this.view = p.view;
+    if (viewChanged) this.viewChanged();
     this.notation = 'staff';
     this.clickOn = !!p.click;
     this.keyboardVisible = true;
@@ -862,6 +1005,24 @@ export class ChoirPlayer {
     }
     if (cmd.click != null) this.setClick(!!cmd.click);
     if (cmd.output != null) this.setOutputMode(String(cmd.output));
+    if (cmd.midiDevice != null) {
+      const devices = await this.audio.initMidi().then(() => this.audio.midiDevices);
+      const found = findByName(devices, cmd.midiDevice, (d) => d.name);
+      if (!found) throw new Error(`No MIDI device matches "${cmd.midiDevice}". Available: ${devices.map((d) => d.name).join(', ') || 'none'}.`);
+      this.audio.selectMidiDevice(found.id);
+      parts.push(found.name);
+    }
+    if (cmd.speaker != null) {
+      const sinks = this.audio.audioSinks;
+      const found = /^(default)?$/i.test(cmd.speaker) ? { id: '', label: zh ? '默认扬声器' : 'Default speaker' } : findByName(sinks, cmd.speaker, (s) => s.label);
+      if (!found) throw new Error(`No speaker matches "${cmd.speaker}". Available: ${sinks.map((s) => s.label).join(', ') || 'only the default'}.`);
+      await this.audio.setAudioSink(found.id);
+      parts.push(found.label);
+    }
+    if (cmd.testSound) this.audio.playTestNotes();
+    if (cmd.lyricSize != null && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('piano:lyric-size', { detail: cmd.lyricSize }));
+    if (cmd.saveProfile) parts.push(this.saveCurrentProfile(String(cmd.saveProfile)).name);
+    if (cmd.deleteProfile) deleteProfile(String(cmd.deleteProfile));
     if (cmd.masterVol != null) this.setMasterVolume(Number(cmd.masterVol));
     if (cmd.timbre != null) {
       const t = String(cmd.timbre);
@@ -878,10 +1039,23 @@ export class ChoirPlayer {
       this.setView(cmd.karaoke ? 'karaoke' : 'score');
       if (cmd.karaoke) this.karaokeLevels();
     }
+    const extras = Object.keys(KARAOKE_DEFAULTS).filter((k) => cmd[k] != null);
+    if (extras.length) {
+      const k = this.setKaraoke(cmd);
+      if (cmd.drum != null) parts.push(`${zh ? '鼓' : 'Drums'} ${k.drum ? (zh ? '开' : 'on') : (zh ? '关' : 'off')}`);
+      if (cmd.guide != null) parts.push(`${zh ? '导唱' : 'Guide'}: ${zh ? { off: '关', female: '女声', male: '男声' }[k.guide] : k.guide}`);
+      if (!this.inKaraoke) parts.push(zh ? '（卡拉OK 模式生效）' : '(takes effect in Karaoke)');
+    }
     if (cmd.clearLoop) this.clearLoop();
     else if (cmd.loopStart != null || cmd.loopEnd != null) {
       this.setLoop(cmd.loopStart ?? this.loopStart, cmd.loopEnd ?? this.loopEnd, true);
       parts.push(zh ? `循环 ${this.loopStart}-${this.loopEnd}` : `Loop ${this.loopStart}-${this.loopEnd}`);
+    }
+    for (const tr of Array.isArray(cmd.tracks) ? cmd.tracks : []) {
+      if (tr.mute != null) this.setMute(tr.index, !!tr.mute);
+      if (tr.vol != null) this.setVolume(tr.index, tr.vol);
+      if (tr.timbre) this.setTimbre(tr.index, tr.timbre);
+      if (tr.layer != null) this.setLayer(tr.index, tr.layer);
     }
     if (cmd.vol != null) {
       const [p, v] = String(cmd.vol).split(':');
@@ -1066,6 +1240,7 @@ export class ChoirPlayer {
       position: { measure, tick },
       from: this.fromMeasure,
       mix: this.currentMix,
+      karaoke: this.karaokeState(),
       status: this.statusText,
       timbres: Object.keys(TIMBRES).map((id) => ({ id, label: TIMBRES[id] })),
     };
@@ -1125,6 +1300,7 @@ export class ChoirPlayer {
       setTimbre: (q, t) => this.setTimbre(q, t),
       setLayer: (q, l) => this.setLayer(q, l),
       setMix: (id) => this.setMix(id),
+      setKaraoke: (changes) => this.setKaraoke(changes),
       karaokeLevels: () => this.karaokeLevels(),
       karaokeView: (on) => this.setView(on ? 'karaoke' : 'score'),
 

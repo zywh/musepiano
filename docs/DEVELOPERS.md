@@ -6,14 +6,34 @@ Architecture, self-hosting, and the MCP integration in detail. For end users, se
 
 MusePiano is a static web app plus a small Cloudflare Worker:
 
-- **`public/`** — the player itself: plain HTML/CSS/JavaScript, no build step. It parses MIDI / MuseScore / MusicXML files in the browser, renders staff notation and the karaoke stage, plays through Web Audio synths or out to Web MIDI devices, and exposes a `PlayerAPI` in the page.
+- **`public/`** — the player itself: plain HTML/CSS/JavaScript, no build step. It parses score files in the browser, renders staff notation and the karaoke stage, plays through Web Audio synths or out to Web MIDI devices, and exposes a `PlayerAPI` in the page.
 - **`src/worker.ts`** — a Cloudflare Worker that serves the static assets and the two live endpoints:
   - `POST /mcp?room=XXXX` — a Streamable HTTP MCP server.
   - `GET /ws` — the WebSocket the open player page connects to.
+  - `/api/rooms/XXXX/songs` — upload (`POST`) and fetch (`GET …/ID`) the files of queued songs. Both need the `X-Room-Key` header.
+  - `POST /api/links` and `POST /api/links/file` — list the score files behind a link, and fetch one of them. Both take `{ "url": "…" }` and need the `X-Room-Key` header, which may be empty.
+  - `POST /api/rooms/XXXX/join` — what the phone join page asks: checks the password and returns the room key.
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
-- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`).
+- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_room`).
 
-There is no database and no account system. A room exists only while its page is open.
+There is no account system. A room's queue, songs (at most 60, 5 MB each and 60 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 24 hours after the room was last used.
+
+### How a karaoke room plays
+
+One page is the **stage**: it makes the sound and answers playback commands. The first display in is the stage, and any member can take over. Phones that joined by QR code (`?remote=1`) become the stage only when someone asks for it. The other pages show the stage's state and send it commands. The server owns the queue: each change of song raises `seq`, the stage loads the song for that `seq`, and reports `ended` when it is done.
+
+| File | Role |
+|---|---|
+| `public/js/karaoke.js` | Queue panel, karaoke controls, playing the queue on the stage |
+| `public/join.html`, `public/js/join.js` | The page behind the QR code: instructions, prompts and addresses for AI agents |
+| `public/js/qr.js` | QR code encoder |
+| `public/js/room-api.js` | `PlayerAPI` for the controls, local or forwarded to the stage |
+| `public/js/mcp-client.js` | WebSocket connection, room state, song upload and download |
+| `public/js/drums.js` | Drum patterns and the two synthesised kits |
+| `public/js/hum.js` | Finds the tune and hums it |
+| `public/js/formats.js` | Converters for the formats beyond MIDI, MuseScore and MusicXML |
+
+Guitar Pro and Capella files are converted by [alphaTab](https://www.alphatab.net/) (MPL-2.0), and MEI and Humdrum by [Verovio](https://www.verovio.org/) (LGPL-3.0). Both load from jsDelivr only when such a file is opened.
 
 ## Run it locally
 
@@ -37,13 +57,20 @@ You only need this if you want your own instance — the hosted one at musepiano
    ```
 
    The first deploy creates the `PianoRoom` Durable Object (the migration is declared in `wrangler.jsonc`).
-4. Your MCP endpoint is now `https://<your-domain>/mcp?room=XXXX`.
+4. Optional: shared Google Drive folders are read from Drive's embeddable folder page, which is not a documented API and lists large folders only in part. To use the official API instead, create a Google Cloud API key with the Drive API enabled and store it as a secret:
+
+   ```bash
+   npx wrangler secret put GOOGLE_API_KEY
+   ```
+5. Your MCP endpoint is now `https://<your-domain>/mcp?room=XXXX`.
 
 ## MCP integration
 
 ### The room concept
 
-Every open player page displays a short **room code** (header pill `MCP · XXXX`, or Setup → MCP Agent). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. Close the page and the room is gone.
+Every open player page displays a short **room code** (header pill `MCP · XXXX`, or Setup → MCP Agent). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. Without an open page, nothing plays; the song queue is kept for 24 hours.
+
+The page behind the QR code builds each person's address. It adds `&name=` (shown as the singer on songs the agent adds), `&key=` (the room key, needed once the room is private) and, for the organiser, `&host=` (allows changing the room settings). An agent that is already connected can move to another room by passing `room`, and `password` (the password or the room key), with a tool call.
 
 ### Connect an AI client
 
@@ -83,12 +110,14 @@ These routes follow the MCP standard and should work, but they are **not persona
 
 | Tool | What it does |
 |---|---|
-| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop |
+| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single tracks, MIDI device, speaker, lyric size, saved profiles |
 | `piano_get_state` | Live player state (loaded song, position, parts, tempo, view, profile, loop, current lyric) |
 | `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
 | `piano_list_tracks` | All parts with mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
-| `piano_load_song` | Load the built-in demo, or a score from a URL (`.mid` / `.mscz` / `.mscx` / `.musicxml` / `.mxl`) |
+| `piano_load_song` | Load the built-in demo, or a score from a URL (Google Drive, Dropbox and GitHub file links work too), straight into the player |
+| `karaoke_queue` | The room's shared queue: list, next, prev, play, add (file, folder or zip URL, file content or demo), browse (list the files behind a URL), top, remove, clear |
+| `karaoke_room` | Who is here, the invitation link, which page makes the sound; for the organiser's agent, password, autoplay and song limit |
 
 Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand({...})` in the browser console of the same machine, and URL-hash commands such as `https://musepiano.ca/#solo=tenor&jump=12&tempo=85&view=score`. Both are documented in [SKILL.md](../public/SKILL.md).
 
@@ -96,13 +125,17 @@ Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand
 
 - Web MIDI requires Chrome or Edge and a secure context (HTTPS or localhost).
 - The control API also accepts Chinese voice-part names as input aliases (for example the soprano/alto/tenor/bass/piano names in Chinese) — see `public/js/player.js`. All documentation is in English.
-- A room code is a session identifier, not a credential: anyone who knows the code of an open page can control that page's playback. See [SECURITY.md](../SECURITY.md).
+- A room code is a session identifier, not a credential: anyone who knows the code of an open page can control that page's playback, unless the room is private. See [SECURITY.md](../SECURITY.md).
+
+## Releases
+
+To publish a version, raise `version` in `package.json` (and `package-lock.json`) and add a section with that number to `CHANGELOG.md` in the same pull request. When it reaches `main`, `.github/workflows/release.yml` creates the tag and the GitHub release from that section. Deploying the Worker stays a separate step.
 
 ## Project layout
 
 ```
 public/          the player (HTML/CSS/JS, SKILL.md)
-src/             Cloudflare Worker: worker.ts, room.ts (Durable Object), mcp.ts
+src/             Cloudflare Worker: worker.ts, room.ts (Durable Object), mcp.ts, links.ts (shared folders)
 samples/         public-domain sample scores (see samples/README.md)
 docs/            developer notes and screenshots
 wrangler.jsonc   Worker + Durable Object + assets configuration

@@ -1,0 +1,100 @@
+import { SCORE_FORMATS } from './formats.js';
+
+const formatList = SCORE_FORMATS.map((f) => `<li><b>${f.name}</b> ${f.ext.map((e) => `<code>.${e}</code>`).join(' ')}</li>`).join('');
+
+const HELP = {
+  en: {
+    title: 'Help',
+    close: 'Close help',
+    version: 'Version',
+    changes: 'What changed',
+    sections: [
+      ['Start here', `<ol>
+        <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>.</li>
+        <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
+      ['Karaoke room', `<ul>
+        <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the link.</li>
+        <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page.</li>
+        <li><b>From a link.</b> Press <b>From a link</b> and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. Tick the songs you want and add them all at once. In Google Drive, share the folder with <b>Anyone with the link</b> first. In practice, the same button is under <b>Setup</b>.</li>
+        <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
+        <li><b>Change the order.</b> ▶ plays a song now, ↑ moves it to the front, ✕ removes it.</li>
+        <li><b>Private room.</b> The organiser (the first person in) can switch on <b>Private room</b> in <b>Room settings</b> and set a password. The same place has the limit of waiting songs per person.</li>
+        <li>A room and its songs are deleted 24 hours after the last person leaves.</li></ul>`],
+      ['Control it with Muse or another AI', `<ol>
+        <li>Open this page in Karaoke on the computer connected to your sound system. It is the main display: it shows the lyrics and makes the sound.</li>
+        <li>Everyone else scans the QR code in the queue panel with their phone.</li>
+        <li>The page that opens has a ready message for Muse, a prompt for any other AI, and steps for Claude, ChatGPT, Codex and Gemini. Or use the phone itself as a remote.</li>
+        <li>Talk or type: “next song”, “put Amazing Grace first”, “what's in the queue?”, “drums off”, “add a violin”, “hum the tune with a man's voice”, “down two semitones”.</li></ol>
+        <p><b>Organiser:</b> in Room settings, press <b>Connect the organiser’s phone</b> and scan that code. Your AI can then also set the password and the song limit.</p>
+        <p>The message for your AI lets its holder control the room, so share it only with people in it. After a password change, scan the code again.</p>`],
+      ['Karaoke controls', `<ul>
+        <li><b>Previous / Next song</b> move through the queue.</li>
+        <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
+        <li><b>Guide</b> hums the tune in a woman's or a man's voice.</li>
+        <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and the volumes.</li>
+        <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
+      ['Files you can open', `<ul class="help-formats">${formatList}</ul>
+        <p>Guitar Pro, Capella, MEI and Humdrum need an internet connection the first time.</p>
+        <p>Finale, Sibelius and Dorico files cannot be opened directly: export them as MusicXML. LilyPond: export MIDI. PDFs and photos of sheet music are pictures, so convert them with a music scanning app first.</p>`],
+      ['Sound', `<ul>
+        <li>In <b>Setup → Audio &amp; MIDI</b>, choose the speakers or a MIDI device. With MIDI, drums go out on channel 10 and the mixing is up to your equipment.</li>
+        <li><b>No sound on an iPhone?</b> Turn off the silent switch.</li>
+        <li><b>No MIDI device listed?</b> Use Chrome or Edge, and allow MIDI when asked.</li></ul>`],
+    ],
+  },
+  zh: {
+    title: '帮助',
+    close: '关闭帮助',
+    version: '版本',
+    changes: '更新内容',
+    sections: [
+      ['从这里开始', `<ol>
+        <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。</li>
+        <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
+      ['点歌房', `<ul>
+        <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制链接。</li>
+        <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。</li>
+        <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
+        <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>
+        <li><b>调整顺序：</b>▶ 马上唱，↑ 置顶，✕ 删除。</li>
+        <li><b>私密房间：</b>组织者（第一个进房间的人）在「房间设置」里打开「私密房间」并设密码。每人最多排几首也在这里设置。</li>
+        <li>最后一个人离开 24 小时后，房间和歌曲会自动删除。</li></ul>`],
+      ['用 Muse 或其他 AI 控制', `<ol>
+        <li>在连接音响的电脑上打开这个页面，选「卡拉OK」。这台电脑就是主屏幕，负责显示歌词和出声。</li>
+        <li>其他人用手机扫点歌面板里的二维码。</li>
+        <li>手机上会打开设置页面：有现成的话可以发给 Muse，有提示词可以粘贴给其他 AI，也有 Claude、ChatGPT、Codex、Gemini 的步骤。不用 AI 的话，手机本身就能当遥控器。</li>
+        <li>直接说话或打字：「下一首」「把奇异恩典置顶」「队列里有什么歌」「关掉鼓」「加小提琴」「用男声哼旋律」「降两个半音」。</li></ol>
+        <p><b>组织者：</b>在「房间设置」里按「连接组织者的手机」，扫那个码。这样您的 AI 还能设密码和每人点歌上限。</p>
+        <p>发给 AI 的那段话能控制房间，请只发给房间里的人。改过密码后，需要重新扫码。</p>`],
+      ['底部的卡拉OK 功能', `<ul>
+        <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
+        <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
+        <li><b>导唱：</b>用女声或男声哼出主旋律。</li>
+        <li><b>调音：</b>主乐器和第二乐器、两种鼓组、节奏型和音量。</li>
+        <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
+      ['支持的文件', `<ul class="help-formats">${formatList}</ul>
+        <p>Guitar Pro、Capella、MEI 和 Humdrum 第一次打开时需要联网。</p>
+        <p>Finale、Sibelius、Dorico 的文件不能直接打开，请先导出为 MusicXML；LilyPond 请导出 MIDI。PDF 和乐谱照片是图片，请先用识谱软件转换。</p>`],
+      ['声音', `<ul>
+        <li>在「设置 → 音频与 MIDI」里选择扬声器或 MIDI 设备。用 MIDI 时，鼓走第 10 通道，混音由您的音响设备处理。</li>
+        <li><b>iPhone 没有声音？</b>请关闭侧面的静音开关。</li>
+        <li><b>找不到 MIDI 设备？</b>请用 Chrome 或 Edge，并允许使用 MIDI。</li></ul>`],
+    ],
+  },
+};
+
+export function openHelp(lang) {
+  const h = HELP[lang === 'zh' ? 'zh' : 'en'];
+  const dialog = document.getElementById('help-dialog');
+  document.getElementById('help-title').textContent = h.title;
+  document.getElementById('help-close').setAttribute('aria-label', h.close);
+  document.getElementById('help-content').innerHTML = h.sections
+    .map(([title, body], i) => `<details${i < 2 ? ' open' : ''}><summary>${title}</summary>${body}</details>`)
+    .join('');
+  document.getElementById('help-changes').textContent = h.changes;
+  if (!dialog.open) dialog.showModal();
+  fetch('/api/health')
+    .then((r) => r.json())
+    .then((s) => { document.getElementById('help-version').textContent = `${h.version} ${s.version}`; })
+    .catch(() => {});
+}

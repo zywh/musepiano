@@ -20,9 +20,25 @@ Setup per client, the room concept, and the full tool list: see **[docs/DEVELOPE
 
 1. **MIDI Output Mode** — the page plays the score out through a connected MIDI device, so the instrument itself sounds. Connect a digital piano (e.g. a Casio AP-45) by USB-MIDI and MusePiano plays *the piano*, not a recording.
 2. **Practice Mode** — no MIDI device needed: built-in audio playback for part practice. Solo or mute individual voice parts (soprano / alto / tenor / bass), switch the piano part on or off, control tempo, jump to any measure, set an A–B loop, and rehearse with a metronome click.
-3. **Karaoke Mode** — a follow-along karaoke-style stage view with large synced lyrics, for singing along with the parts.
+3. **Karaoke Mode** — a follow-along karaoke-style stage view with large synced lyrics, for singing along with the parts, and a **karaoke room** that several people share.
 
 The on-screen controls cover all three modes — and everything they do can also be driven by voice/chat through the MCP connection above.
+
+## Karaoke room
+
+1. Connect a laptop or PC to your sound system and open the site in **Karaoke**. This is the main display: it shows the lyrics and makes the sound.
+2. Everyone else **scans the QR code** on it. Their phone opens a page with a ready message for the Muse app, a prompt to paste into any other AI agent, and steps for Claude, ChatGPT, Codex and Gemini. Without an AI, the phone works as a remote control.
+3. Everyone adds songs to one shared queue and controls the music, by voice or text.
+
+- **Shared queue** — add several files at once, play now, move to the front, remove, previous / next song. The next song starts by itself.
+- **One device plays, the rest are remote controls.** The main display sends its sound to speakers, or over MIDI to your own instruments and mixer.
+- **Private rooms** — the organiser can set a password and limit the waiting songs per person.
+- **Backing band** — a drum track generated to fit the song (two kits, six rhythms), a main and an optional second instrument, and a hummed guide melody in a woman's or a man's voice.
+- **Everything over MCP** — *"Next song."* — *"Put Amazing Grace first."* — *"Drums off."* — *"Hum the tune in a man's voice."*
+
+![Karaoke room with the shared song queue](docs/screenshots/karaoke-room.png)
+
+These extras appear in Karaoke Mode only; Practice Mode stays plain.
 
 ## Screenshots
 
@@ -36,13 +52,16 @@ The on-screen controls cover all three modes — and everything they do can also
 
 The [`samples/`](samples/) folder ships a few public-domain scores (Bach, Beethoven, Amazing Grace) in every format the player opens — `.mid`, `.musicxml`, `.mxl`, `.mscx` — each with provenance and licence notes in [samples/README.md](samples/README.md). MusePiano itself ships **without** a music library: you bring your own files.
 
-Supported formats: `.mid` · `.mscz` · `.mscx` · `.musicxml` · `.mxl`
+Supported formats: `.mid` / `.midi` / `.kar` / `.rmi` · `.mscz` / `.mscx` · `.musicxml` / `.mxl` / `.xml` · Guitar Pro `.gp3`–`.gp5` / `.gpx` / `.gp` · Capella `.capx` · `.abc` · `.mei` · Humdrum `.krn` · UltraStar `.txt`
+
+Finale, Sibelius and Dorico files need exporting as MusicXML first.
 
 ## Documentation
 
 - **[USER_MANUAL.md](USER_MANUAL.md)** — for users: open the site, load a score, play; the three modes; voice commands.
 - **[docs/DEVELOPERS.md](docs/DEVELOPERS.md)** — for developers: architecture, running/deploying your own copy, and the MCP integration in detail.
 - **[public/SKILL.md](public/SKILL.md)** — the instruction file an AI agent reads to operate the player.
+- **[CHANGELOG.md](CHANGELOG.md)** — what changed in each version.
 
 ## Contributing
 
