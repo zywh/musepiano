@@ -64,10 +64,10 @@ Available MCP tools:
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
    - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (humming voice: `'off' | 'female' | 'male'`), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
-   - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `saveProfile` (name), `deleteProfile` (ID)
+   - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
    - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
-3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), or `profile` without restarting playback.
+3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), `theme` (`dark` | `light`), or `profile` without restarting playback.
 4. **`piano_list_tracks`** — list all tracks/parts (SATB & piano) with mute, solo, volume, and timbre.
 5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping.
 6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a score file URL (`{ url: "https://..." }`).

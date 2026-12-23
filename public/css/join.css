@@ -8,7 +8,7 @@
 .join .input { min-height: 46px; font-size: 16px; }
 .join .btn { min-height: 46px; }
 .join-pass { display: flex; flex-direction: column; gap: 8px; }
-.join-error { margin: 0; min-height: 21px; color: #ff9aa5; font-size: 14px; }
+.join-error { margin: 0; min-height: 21px; color: var(--error-ink); font-size: 14px; }
 .join section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 .join section.join-main { padding: 18px; border: 1px solid var(--gold); border-radius: 16px; background: var(--surface); }
 .join h2 { margin: 0 0 12px; font-size: 18px; }

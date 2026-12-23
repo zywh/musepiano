@@ -1397,6 +1397,17 @@ function bindEvents() {
     btn.onclick = () => applyLyricSize(btn.dataset.lyricSizeBtn);
   });
 
+  // Theme: this device only; js/theme.js applies and remembers it.
+  const themeBtns = document.querySelectorAll('[data-theme-btn]');
+  const syncThemeBtns = () => themeBtns.forEach((b) => {
+    const active = b.dataset.themeBtn === window.PianoTheme.get();
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  themeBtns.forEach((b) => { b.onclick = () => window.PianoTheme.set(b.dataset.themeBtn); });
+  window.addEventListener('piano:theme-changed', syncThemeBtns);
+  syncThemeBtns();
+
   $('fullscreen-btn').onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen();
