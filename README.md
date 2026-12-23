@@ -3,6 +3,7 @@
 **MusePiano — an AI-controlled web piano practice player: play MuseScore/MIDI on a real piano over Web MIDI, practice voice parts, or sing along in karaoke mode — driven by Muse over MCP.**
 
 Live demo: **https://piano.onswitch.ca** — no account, no install. Open the page, drop in a score, press play.
+Watch the demo: **https://www.youtube.com/watch?v=YfVVYWbhSyo** — "AI Plays a Real Piano by Voice — Muse AI MIDI Piano Demo" (YouTube).
 
 ## Highlight: AI-native piano operation over MCP
 
