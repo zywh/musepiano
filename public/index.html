@@ -10,9 +10,11 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/notation.css">
   <link rel="stylesheet" href="/css/hers.css">
+  <link rel="stylesheet" href="css/karaoke.css">
 </head>
-<body data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop MIDI, MuseScore, or MusicXML file to load">
-  <input type="file" id="f" data-testid="file-input" accept=".mid,.midi,.mscz,.mscx,.musicxml,.mxl,.xml" aria-label="Load MIDI, MuseScore, or MusicXML file" hidden>
+<body data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop a score file to open it">
+  <input type="file" id="f" data-testid="file-input" multiple aria-label="Open score files" hidden>
+  <input type="file" id="queue-files" data-testid="queue-files" multiple aria-label="Add songs to the queue" hidden>
 
   <div class="app-shell">
     <!-- Top Header -->
@@ -50,6 +52,8 @@
           <select id="profile-select" class="pill profile-pill" data-testid="profile-pill" aria-label="Quick profile selector"></select>
         </label>
 
+        <button type="button" id="help-btn" class="pill help-btn" data-testid="help-btn" aria-haspopup="dialog" aria-label="Help">?</button>
+
         <button type="button" id="setup-btn" class="pill setup-btn" data-testid="setup-btn" aria-haspopup="dialog" aria-controls="setup-drawer" aria-expanded="false">
           <span aria-hidden="true">⚙</span>
           <span data-i18n="setupBtn">Setup</span>
@@ -65,6 +69,7 @@
 
     <!-- Main Stage -->
     <main class="stage">
+      <div class="stage-main">
       <!-- Empty State (no song loaded) -->
       <section id="empty-state" class="empty-state" data-testid="empty-state" aria-label="Welcome">
         <div class="empty-card">
@@ -82,7 +87,7 @@
             </button>
           </div>
           <p class="empty-hint">
-            <span data-i18n="emptyHintPrefix">Works with </span><code>.mid</code>, <code>.mscz</code>, <code>.mscx</code>, <code>.musicxml</code><span data-i18n="emptyHintSuffix"> files. You can also drop one here.</span><strong id="empty-room-code">----</strong>
+            <span data-i18n="emptyHintPrefix">Works with </span><code>.mid</code>, <code>.mscz</code>, <code>.mscx</code>, <code>.musicxml</code>, <code>.abc</code>, <code>.gp</code><span data-i18n="emptyHintSuffix"> files. You can also drop one here.</span><strong id="empty-room-code">----</strong>
           </p>
         </div>
       </section>
@@ -130,7 +135,15 @@
             <span class="meta-sep">·</span>
             <span id="km-bpm">♩=84</span>
           </div>
+          <div id="km-next" class="km-next" data-testid="up-next" hidden></div>
         </div>
+
+        <div id="song-intro" class="song-intro" data-testid="song-intro" hidden>
+          <span class="intro-label" data-i18n="introLabel">Coming up</span>
+          <strong id="intro-title"></strong>
+          <span id="intro-singer"></span>
+        </div>
+        <button type="button" id="tap-to-start" class="btn btn-gold tap-to-start" data-testid="tap-to-start" data-i18n="tapToStart" hidden>Tap to start the music</button>
 
         <div id="karaoke-lyrics" class="karaoke-lyrics" data-testid="lyrics">
           <div id="ly-cue" class="ly-cue" aria-hidden="true"></div>
@@ -141,6 +154,73 @@
 
         <div id="karaoke-viz" class="karaoke-viz" aria-hidden="true"></div>
       </section>
+      </div>
+
+      <!-- Karaoke room: shared song queue -->
+      <aside id="queue-panel" class="queue-panel" data-testid="queue-panel" aria-labelledby="queue-title" hidden>
+        <div class="queue-head">
+          <h2 id="queue-title"><span data-i18n="roomTitle">Room</span> <span id="queue-room" class="mono" data-testid="queue-room">----</span>
+            <span id="queue-lock" class="queue-lock" data-testid="queue-lock" data-i18n="privateBadge" hidden>Private</span></h2>
+          <button type="button" id="queue-close" class="icon-close" data-i18n-aria="queueClose" aria-label="Hide the queue">✕</button>
+        </div>
+        <p id="queue-offline" class="queue-offline" data-testid="queue-offline"></p>
+
+        <div id="queue-body" class="queue-body" hidden>
+          <div class="queue-actions">
+            <button type="button" id="queue-add" class="btn btn-gold" data-testid="queue-add" data-i18n="addSongs">Add songs</button>
+            <button type="button" id="invite-btn" class="btn btn-outline" data-testid="invite-btn" data-i18n="invite">Invite</button>
+          </div>
+          <label class="singer-field"><span data-i18n="yourName">Your name</span>
+            <input type="text" id="singer-name" class="input" data-testid="singer-name" maxlength="24" autocomplete="nickname" data-i18n-placeholder="yourNameHint" placeholder="Shown on songs you add"></label>
+
+          <div id="queue-list" class="queue-list" data-testid="queue-list"></div>
+          <div id="queue-empty" class="queue-empty" data-testid="queue-empty">
+            <p data-i18n="queueEmpty">No songs yet. Everyone in the room can add some.</p>
+            <button type="button" id="queue-demo" class="btn btn-outline btn-sm" data-testid="queue-demo" data-i18n="queueDemo">Add the demo song</button>
+          </div>
+
+          <div class="queue-foot">
+            <div class="stage-row"><span id="stage-label" data-testid="stage-label"></span>
+              <button type="button" id="take-stage" class="btn btn-outline btn-sm" data-testid="take-stage" data-i18n="takeStage">Play on this device</button></div>
+            <div id="members" class="members" data-testid="members"></div>
+            <div class="queue-links">
+              <button type="button" id="queue-mcp" class="btn btn-outline btn-sm" data-testid="queue-mcp" data-i18n="copyMuse">Copy Muse address</button>
+              <button type="button" id="room-settings-btn" class="btn btn-outline btn-sm" data-testid="room-settings-btn" aria-expanded="false" aria-controls="room-settings" data-i18n="roomSettings">Room settings</button>
+            </div>
+
+            <div id="room-settings" class="room-settings" data-testid="room-settings" hidden>
+              <p id="host-only" class="help-text" data-i18n="hostOnly">Only the organiser can change these.</p>
+              <fieldset id="host-settings">
+                <div class="field-row field-switch">
+                  <label for="room-private" data-i18n="privateRoom">Private room</label>
+                  <input type="checkbox" id="room-private" class="switch" data-testid="room-private">
+                </div>
+                <form id="password-form" class="inline-form" hidden>
+                  <input type="password" id="room-password" class="input" data-testid="room-password" minlength="4" maxlength="64" autocomplete="new-password" required data-i18n-placeholder="passwordHint" placeholder="Password, 4 or more characters">
+                  <button type="submit" id="password-save" class="btn btn-gold btn-sm" data-testid="password-save"></button>
+                </form>
+                <div class="field-row field-switch">
+                  <label for="room-autoplay" data-i18n="autoplayNext">Play the next song automatically</label>
+                  <input type="checkbox" id="room-autoplay" class="switch" data-testid="room-autoplay">
+                </div>
+                <div class="field-row field-switch">
+                  <label for="room-limit" data-i18n="songLimit">Waiting songs per person</label>
+                  <select id="room-limit" class="input" data-testid="room-limit">
+                    <option value="0" data-i18n="noLimit">No limit</option>
+                    <option>1</option><option>2</option><option>3</option><option>5</option><option>10</option>
+                  </select>
+                </div>
+              </fieldset>
+              <button type="button" id="queue-clear" class="btn btn-outline btn-sm" data-testid="queue-clear" data-i18n="clearQueue">Remove all waiting songs</button>
+              <form id="join-form" class="inline-form">
+                <input type="text" id="join-code" class="input mono" data-testid="join-code" maxlength="24" spellcheck="false" autocomplete="off" data-i18n-placeholder="joinHint" placeholder="Another room's code" required>
+                <button type="submit" class="btn btn-outline btn-sm" data-testid="join-room" data-i18n="joinRoom">Join</button>
+              </form>
+              <button type="button" id="new-room" class="btn btn-outline btn-sm" data-testid="new-room" data-i18n="newRoom">Start a new room</button>
+            </div>
+          </div>
+        </div>
+      </aside>
     </main>
 
     <!-- Persistent Live Piano Keyboard Strip (always visible in both Score & Karaoke modes) -->
@@ -190,6 +270,37 @@
             <button type="button" id="tempo-up" class="step-btn" data-testid="tempo-up" aria-label="Faster tempo">+</button>
           </div>
         </div>
+      </div>
+
+      <!-- Karaoke-only controls -->
+      <div id="karaoke-dock" class="karaoke-dock" data-testid="karaoke-dock" hidden>
+        <div class="dock-group">
+          <button type="button" id="song-prev" class="dock-btn" data-testid="song-prev" data-i18n-aria="prevSong" aria-label="Previous song"><span aria-hidden="true">⏮</span> <span class="song-step-text" data-i18n="prevSong">Previous song</span></button>
+          <button type="button" id="song-next" class="dock-btn" data-testid="song-next" data-i18n-aria="nextSong" aria-label="Next song"><span class="song-step-text" data-i18n="nextSong">Next song</span> <span aria-hidden="true">⏭</span></button>
+        </div>
+        <button type="button" id="dock-drum" class="dock-btn dock-toggle" data-testid="dock-drum" aria-pressed="true"><span data-i18n="drums">Drums</span> <span id="dock-drum-state" class="dock-state"></span></button>
+        <div class="dock-guide" role="group" aria-labelledby="guide-label">
+          <span id="guide-label" class="step-label" data-i18n="guide">Guide</span>
+          <button type="button" class="dock-seg" data-guide="off" data-testid="guide-off" data-i18n="off">Off</button>
+          <button type="button" class="dock-seg" data-guide="female" data-testid="guide-female" data-i18n="guideFemale">Woman</button>
+          <button type="button" class="dock-seg" data-guide="male" data-testid="guide-male" data-i18n="guideMale">Man</button>
+        </div>
+        <button type="button" id="dock-mixer" class="dock-btn" data-testid="dock-mixer" aria-expanded="false" aria-controls="mixer" data-i18n="mixer">Mixer</button>
+        <button type="button" id="dock-queue" class="dock-btn dock-queue" data-testid="dock-queue" aria-controls="queue-panel"><span data-i18n="queueBtn">Queue</span> <span id="dock-count" class="dock-count">0</span></button>
+      </div>
+
+      <div id="mixer" class="mixer" data-testid="mixer" role="group" data-i18n-aria="mixer" aria-label="Mixer" hidden>
+        <label class="mini-field"><span data-i18n="instrument1">Main instrument</span><select id="mix-inst1" class="input" data-testid="mix-inst1"></select></label>
+        <label class="mini-field"><span data-i18n="instrument2">Second instrument</span><select id="mix-inst2" class="input" data-testid="mix-inst2"></select></label>
+        <div class="mini-field"><span data-i18n="drumKit">Drum kit</span>
+          <div class="seg-group seg-full">
+            <button type="button" class="seg-btn" data-kit="acoustic" data-testid="kit-acoustic" data-i18n="kitAcoustic">Acoustic</button>
+            <button type="button" class="seg-btn" data-kit="electronic" data-testid="kit-electronic" data-i18n="kitElectronic">Electronic</button>
+          </div></div>
+        <label class="mini-field"><span data-i18n="drumStyle">Rhythm</span><select id="mix-style" class="input" data-testid="mix-style"></select></label>
+        <label class="mini-field"><span data-i18n="drumVolume">Drum volume</span><input type="range" id="mix-drum-vol" class="range" data-testid="mix-drum-vol" min="0" max="100"></label>
+        <label class="mini-field"><span data-i18n="guideVolume">Guide volume</span><input type="range" id="mix-guide-vol" class="range" data-testid="mix-guide-vol" min="0" max="100"></label>
+        <p id="own-drums" class="help-text" data-i18n="ownDrums" hidden>This song has its own drums, so the rhythm choice does not apply.</p>
       </div>
     </footer>
   </div>
@@ -409,6 +520,28 @@
       </section>
     </div>
   </aside>
+
+  <dialog id="lock-dialog" class="dialog" data-testid="lock-dialog" aria-labelledby="lock-title">
+    <form id="lock-form">
+      <h2 id="lock-title"></h2>
+      <p data-i18n="lockText">Ask the organiser for the password.</p>
+      <input type="password" id="lock-password" class="input" data-testid="lock-password" autocomplete="off" required data-i18n-placeholder="password" placeholder="Password">
+      <p id="lock-error" class="dialog-error" data-testid="lock-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" id="lock-leave" class="btn btn-outline btn-sm" data-testid="lock-leave" data-i18n="newRoom">Start a new room</button>
+        <button type="submit" class="btn btn-gold btn-sm" data-testid="lock-enter" data-i18n="enterRoom">Enter</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="help-dialog" class="dialog help-dialog" data-testid="help-dialog" aria-labelledby="help-title">
+    <div class="drawer-head">
+      <h2 id="help-title">Help</h2>
+      <button type="button" id="help-close" class="icon-close" data-testid="help-close" aria-label="Close help">✕</button>
+    </div>
+    <div id="help-content" class="help-content"></div>
+    <p class="help-foot"><span id="help-version"></span> <a id="help-changes" href="https://github.com/zywh/musepiano/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What changed</a></p>
+  </dialog>
 
   <!-- Backward-compatible state & status mirrors for agents -->
   <output id="piano-state-json" data-testid="state-json" class="sr-only" aria-hidden="true"></output>

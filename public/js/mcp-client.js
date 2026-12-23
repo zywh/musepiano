@@ -4,6 +4,18 @@ const ROOM_STORAGE_KEY = 'piano.mcp.room';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PROD_ORIGIN = 'https://musepiano.ca';
 const MAX_LOG = 25;
+const REQUEST_TIMEOUT_MS = 12000;
+const secretsKey = (room) => `piano.room.${room}`;
+
+/** This tab's identity, kept over a reload so the playing page gets its role back. */
+function tabId() {
+  let id = sessionStorage.getItem('piano.tabId');
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    sessionStorage.setItem('piano.tabId', id);
+  }
+  return id;
+}
 
 function sanitizeRoom(raw) {
   return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
@@ -65,6 +77,7 @@ function formatCommandSummary(method, params, state) {
   if (p.view) bits.push(p.view === 'karaoke' ? (lang === 'zh' ? '卡拉OK' : 'Karaoke') : (lang === 'zh' ? '乐谱' : 'Score'));
   if (p.lang) bits.push(p.lang === 'zh' ? '中文' : 'English');
   if (p.profile) bits.push(`${lang === 'zh' ? '配置档' : 'Profile'}: ${p.profile}`);
+  if (p.drum != null) bits.push(`${lang === 'zh' ? '鼓' : 'Drums'} ${p.drum ? (lang === 'zh' ? '开' : 'on') : (lang === 'zh' ? '关' : 'off')}`);
   if (p.output) bits.push(`${lang === 'zh' ? '输出' : 'Output'}: ${p.output}`);
   if (p.click != null) bits.push(p.click ? (lang === 'zh' ? '开节拍器' : 'Click On') : (lang === 'zh' ? '关节拍器' : 'Click Off'));
   return bits.length ? bits.join(' · ') : method;
@@ -80,6 +93,13 @@ export class McpClient {
     this.closed = false;
     this.log = [];
     this.room = this._resolveInitialRoom();
+    this.tabId = tabId();
+    this.singer = localStorage.getItem('piano.singer') || '';
+    this.roomState = null; // The shared room as the server last sent it; null while offline or locked out.
+    this.remoteState = null; // Player state of the page that makes the sound, when that is not this one.
+    this.isHost = false;
+    this.locked = false;
+    this.requests = new Map();
 
     this._onStatePush = () => this.sendState();
     this._onHashChange = () => {
@@ -91,6 +111,10 @@ export class McpClient {
       window.addEventListener(ev, this._onStatePush);
     }
     window.addEventListener('hashchange', this._onHashChange);
+
+    setInterval(() => {
+      if (this.roomState?.members.length > 1 && this._getState().playing) this.sendState();
+    }, 1000);
 
     this.registerWebMcpTools();
     this.connect();
@@ -149,7 +173,10 @@ export class McpClient {
   }
 
   getEndpointUrl() {
-    return `${PROD_ORIGIN}/mcp?room=${encodeURIComponent(this.room)}`;
+    const q = new URLSearchParams({ room: this.room });
+    if (this._secrets().key) q.set('key', this._secrets().key);
+    if (this.singer) q.set('name', this.singer);
+    return `${PROD_ORIGIN}/mcp?${q}`;
   }
 
   getConfigSnippet() {
@@ -165,7 +192,9 @@ export class McpClient {
   setRoom(code) {
     const clean = sanitizeRoom(code);
     if (!clean) return this.room;
+    if (clean !== this.room) this._setRoomState(null);
     this.room = clean;
+    this.locked = false;
     localStorage.setItem(ROOM_STORAGE_KEY, clean);
     this.retryMs = 1000;
     this.connect();
@@ -174,6 +203,123 @@ export class McpClient {
 
   generateRoom() {
     return this.setRoom(randomRoom());
+  }
+
+  // ===== Shared room =====
+  _secrets() {
+    try {
+      return JSON.parse(localStorage.getItem(secretsKey(this.room)) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  _saveSecrets(changes) {
+    localStorage.setItem(secretsKey(this.room), JSON.stringify({ ...this._secrets(), ...changes }));
+    this._emitStatus();
+  }
+
+  _setRoomState(next) {
+    this.roomState = next;
+    if (!next || next.isStage) this.remoteState = null;
+    window.dispatchEvent(new CustomEvent('piano:room', { detail: next }));
+  }
+
+  /** True when another device plays the music and this page acts as its remote control. */
+  isRemote() {
+    return !!this.roomState && !this.roomState.isStage;
+  }
+
+  getInviteUrl() {
+    return `${location.origin}/?room=${encodeURIComponent(this.room)}&view=karaoke`;
+  }
+
+  setSinger(name) {
+    this.singer = String(name || '').trim().slice(0, 24);
+    localStorage.setItem('piano.singer', this.singer);
+    this._emitStatus();
+    if (this.roomState) this.request({ type: 'rename', name: this.singer }).catch(() => {});
+  }
+
+  /** Ask the room to do something; rejects with its error (and `code`) when it refuses. */
+  request(payload) {
+    return new Promise((resolve, reject) => {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        reject(Object.assign(new Error('offline'), { code: 'offline' }));
+        return;
+      }
+      const reqId = crypto.randomUUID();
+      const timer = setTimeout(() => {
+        this.requests.delete(reqId);
+        reject(Object.assign(new Error('timeout'), { code: 'offline' }));
+      }, REQUEST_TIMEOUT_MS);
+      this.requests.set(reqId, { resolve, reject, timer });
+      this._send({ ...payload, reqId });
+    });
+  }
+
+  async uploadSong(data, { filename, title, duration }) {
+    const q = new URLSearchParams({ name: filename, title, duration: String(duration || 0), singer: this.singer });
+    const res = await fetch(`/api/rooms/${encodeURIComponent(this.room)}/songs?${q}`, {
+      method: 'POST',
+      headers: { 'X-Room-Key': this._secrets().key || '', 'Content-Type': 'application/octet-stream' },
+      body: data,
+    });
+    const out = await res.json();
+    if (!out.ok) throw Object.assign(new Error(out.error), { code: out.code });
+    return out.id;
+  }
+
+  async downloadSong(id) {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(this.room)}/songs/${id}`, {
+      headers: { 'X-Room-Key': this._secrets().key || '' },
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    return res.arrayBuffer();
+  }
+
+  _handleRoomMessage(msg) {
+    switch (msg.type) {
+      case 'welcome':
+        this.locked = false;
+        this.isHost = !!msg.isHost;
+        this.remoteState = msg.state || null;
+        this._saveSecrets(msg.hostKey ? { key: msg.key, hostKey: msg.hostKey } : { key: msg.key });
+        window.dispatchEvent(new CustomEvent('piano:room-locked', { detail: { locked: false } }));
+        return true;
+      case 'locked':
+        this.locked = true;
+        this._setRoomState(null);
+        window.dispatchEvent(new CustomEvent('piano:room-locked', { detail: { locked: true, room: msg.room } }));
+        return true;
+      case 'key':
+        this._saveSecrets({ key: msg.key });
+        return true;
+      case 'room': {
+        const wasStage = this.roomState?.isStage;
+        this._setRoomState(msg);
+        if (msg.isStage && !wasStage) this.sendState();
+        return true;
+      }
+      case 'now':
+        this.remoteState = msg.state;
+        window.dispatchEvent(new CustomEvent('piano:remote-state'));
+        return true;
+      case 'sync':
+        this.sendState();
+        return true;
+      case 'result': {
+        const req = this.requests.get(msg.reqId);
+        if (!req) return true;
+        clearTimeout(req.timer);
+        this.requests.delete(msg.reqId);
+        if (msg.ok) req.resolve(msg.result);
+        else req.reject(Object.assign(new Error(msg.error), { code: msg.code }));
+        return true;
+      }
+      default:
+        return false;
+    }
   }
 
   connect() {
@@ -198,7 +344,8 @@ export class McpClient {
       if (this.ws !== ws) return;
       this.retryMs = 1000;
       this._setStatus('connected');
-      this._send({ type: 'hello', room: this.room, state: this._getState() });
+      const { key, hostKey } = this._secrets();
+      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, state: this._getState() });
     };
 
     ws.onmessage = async (event) => {
@@ -213,6 +360,7 @@ export class McpClient {
         this._send({ type: 'pong' });
         return;
       }
+      if (this._handleRoomMessage(msg)) return;
       if (msg.type === 'rpc') {
         await this._handleRpc(msg);
       }
@@ -226,6 +374,7 @@ export class McpClient {
       if (this.ws !== ws || this.closed) return;
       this.ws = null;
       this._setStatus('offline');
+      this._setRoomState(null);
       this.retryTimer = setTimeout(() => {
         this.retryMs = Math.min(15000, this.retryMs * 2);
         this.connect();
@@ -240,7 +389,9 @@ export class McpClient {
   }
 
   sendState() {
-    this._send({ type: 'state', state: this._getState() });
+    if (!this.roomState?.isStage) return;
+    const { timbres, ...state } = this._getState();
+    this._send({ type: 'state', state });
   }
 
   async _dispatchRpcMethod(method, params) {
@@ -248,20 +399,20 @@ export class McpClient {
     if (!api) throw new Error('PlayerAPI not ready');
 
     if (method === 'applyCommand' || method === 'setView') {
-      const cmd = { ...(params || {}) };
+      const { by, ...cmd } = params || {};
       let sawCommandEvent = false;
       const listener = () => { sawCommandEvent = true; };
       window.addEventListener('piano:command', listener);
       let result;
       try {
-        result = await api.applyCommand(cmd, 'mcp');
+        result = await api.applyCommand(cmd, by ? `member:${by}` : 'mcp');
       } finally {
         window.removeEventListener('piano:command', listener);
       }
       const summary = formatCommandSummary(method, cmd, result);
       if (!sawCommandEvent) {
         window.dispatchEvent(new CustomEvent('piano:command', {
-          detail: { cmd, summary, source: 'mcp' }
+          detail: { cmd, summary, source: by ? `member:${by}` : 'mcp' }
         }));
       }
       return { result, summary };
@@ -341,7 +492,13 @@ export class McpClient {
             profile: { type: 'string' },
             loopStart: { type: 'number' },
             loopEnd: { type: 'number' },
-            clearLoop: { type: 'boolean' }
+            clearLoop: { type: 'boolean' },
+            drum: { type: 'boolean', description: 'Karaoke drum track on or off.' },
+            drumKit: { type: 'string', enum: ['acoustic', 'electronic'] },
+            drumStyle: { type: 'string', enum: ['auto', 'ballad', 'pop', 'rock', 'disco', 'bossa', 'swing'] },
+            guide: { type: 'string', enum: ['off', 'female', 'male'], description: 'Karaoke humming guide voice.' },
+            instrument: { type: 'string', description: 'Karaoke main accompaniment instrument.' },
+            instrument2: { type: 'string', description: "Karaoke second instrument, or 'none'." }
           }
         },
         execute: async (params) => (await this._dispatchRpcMethod('applyCommand', params)).result

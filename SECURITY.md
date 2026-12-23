@@ -15,6 +15,9 @@ Include what you found, how to reproduce it, and the impact you believe it has. 
 
 ## Scope notes
 
-- **Room codes are session identifiers, not credentials.** Anyone who knows the room code of an open player page can send playback commands to that page while it is open. That is by design (it is how an AI on another device reaches your page) — treat your room code like a meeting link: share it only with the AI/client you are using, and close the page to end the session.
-- The player runs entirely in the browser and processes score files locally; the Worker/ Durable Object layer only relays control messages and state between the MCP endpoint and the page in the same room.
+- **Room codes are session identifiers, not credentials.** Anyone who knows the room code of an open player page can send playback commands to that page while it is open. That is by design (it is how an AI on another device reaches your page) — treat your room code like a meeting link: share it only with the people and AI clients you are using.
+- **Private rooms.** The organiser can set a password. The server stores only a salted PBKDF2 hash of it, and limits wrong guesses. Members then use a random room key, which is part of the MCP address the page copies: anyone with that address can control the room, so share it accordingly. Changing the password changes the key.
+- Score files are parsed in the browser. In Practice Mode they stay there; the Worker / Durable Object layer only relays control messages and state.
+- **Songs added to a karaoke queue are uploaded** to the room's Durable Object so that the playing device can fetch them. Anyone in the room can fetch them too. They are deleted when removed from the queue, or 24 hours after the room was last used.
+- When an AI adds a song by URL, the Worker fetches that HTTPS address.
 - Reports about the hosted instance at musepiano.ca are welcome through the same private channel.

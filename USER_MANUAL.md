@@ -6,7 +6,8 @@ The short version: **open the website → load a score → press play.**
 
 1. Open **https://musepiano.ca** in Chrome or Edge (needed for MIDI; other browsers work for built-in audio).
 2. Load a score: drag and drop a file onto the page, or use the file picker.
-   Supported formats: `.mid`, `.mscz`, `.mscx`, `.musicxml`, `.mxl`.
+   Supported formats: `.mid` / `.midi` / `.kar` / `.rmi` · `.mscz` / `.mscx` · `.musicxml` / `.mxl` / `.xml` · Guitar Pro `.gp3`–`.gp5` / `.gpx` / `.gp` · Capella `.capx` · `.abc` · `.mei` · Humdrum `.krn` · UltraStar `.txt`.
+   Finale, Sibelius and Dorico: export as MusicXML first. PDFs and photos are pictures, so run them through a music scanning app.
    No file handy? Load the built-in demo piece, or try one from the `samples/` folder of the GitHub repo.
 3. Press **Play**.
 
@@ -17,6 +18,35 @@ That's it. Everything below is refinement.
 - **MIDI Output Mode** — if a MIDI piano/keyboard is connected, the music plays on the instrument itself.
 - **Practice Mode** — built-in audio through your speakers/headphones, with part-by-part practice controls (below).
 - **Karaoke Mode** — a big follow-along stage view with synced lyrics, made for singing along. Switch views with the **Karaoke / Score** toggle at the top.
+
+The **?** button at the top opens a short help guide in the page's language.
+
+## Karaoke rooms
+
+A karaoke room is one queue of songs that several people share.
+
+1. Choose **Karaoke**, then press **Invite** in the queue panel and send the link.
+2. Everyone enters their name and presses **Add songs**. You can pick several files at once, or drop them on the page.
+3. Press nothing: songs play one after another. ▶ plays a song now, ↑ moves it to the front, ✕ removes it.
+
+**One device makes the sound**: the first page in the room. The others are remote controls. **Play on this device** moves the sound.
+
+**Room settings** (organiser only, that is, the first person in):
+
+- **Private room** — people need the password you set. Afterwards, copy the Muse address again, because it carries the new room key.
+- **Play the next song automatically** — switch off to wait for someone to press Next song.
+- **Waiting songs per person** — keeps the queue fair.
+
+A room and its songs are deleted 24 hours after it was last used.
+
+**Controls at the bottom**, in Karaoke only:
+
+- **Previous song / Next song**
+- **Drums** — a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.
+- **Guide** — hums the tune in a woman's or a man's voice.
+- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, drum and guide volume.
+
+With MIDI output, drums go out on channel 10 and the guide on a free channel, so your own equipment can mix them.
 
 ## Main controls
 
@@ -53,6 +83,11 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Se
 | "Turn on the metronome click." | Click on |
 | "Loop measures 20 to 30." | Repeats that passage |
 | "Load this song." (+ a file or URL) | Loads and readies a new score |
+| "Next song." / "Previous song." | Moves through the karaoke queue |
+| "Put Amazing Grace first." | Moves that song to the front |
+| "What's in the queue?" | Reads out the waiting songs |
+| "Drums off." / "Bossa rhythm." | Changes the karaoke drums |
+| "Hum the tune in a man's voice." | Turns on the guide voice |
 
 ## iPhone note
 
@@ -63,4 +98,5 @@ On an iPhone, the player's built-in audio obeys the hardware **silent switch**: 
 - **No sound at all** — check the iPhone silent switch (above); check that a MIDI device is selected if you expect the piano to sound; built-in audio needs the page to have been clicked/tapped once (browser rule).
 - **MIDI piano stays silent** — swap the cable plugs (IN↔OUT crossing, above); use Chrome or Edge; re-grant the MIDI permission.
 - **The AI says no player is connected** — the player page must be open, and the room code in your AI's config must match the code shown on the page (Setup → MCP Agent).
-- **A file won't load** — only `.mid`, `.mscz`, `.mscx`, `.musicxml` and `.mxl` are supported.
+- **A file won't load** — check that it is one of the formats listed under Getting started. Guitar Pro, Capella, MEI and Humdrum files need an internet connection the first time.
+- **I'm in the karaoke room but hear nothing** — one device makes the sound for the whole room. Press **Play on this device** in the queue panel to move it to yours.

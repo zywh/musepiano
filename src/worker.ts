@@ -1,5 +1,6 @@
+import pkg from "../package.json";
 import { CORS_HEADERS, handleMcpRequest } from "./mcp";
-import { normalizeRoom, PianoRoom, type PianoEnv } from "./room";
+import { MAX_SONG_BYTES, normalizeRoom, PianoRoom, type PianoEnv } from "./room";
 
 export { PianoRoom };
 
@@ -32,6 +33,7 @@ export default {
         {
           ok: true,
           service: "musepiano",
+          version: pkg.version,
           domain: "musepiano.ca",
           mcp: "/mcp",
           ws: "/ws",
@@ -39,6 +41,22 @@ export default {
         },
         { headers: CORS_HEADERS }
       );
+    }
+
+    // Song files of a room's queue. No CORS headers: only pages on this site use these.
+    const songs = /^\/api\/rooms\/([\w-]+)(\/songs(?:\/[\w-]+)?)$/.exec(path);
+    if (songs && (request.method === "GET" || request.method === "POST")) {
+      if (!request.headers.has("X-Room-Key")) {
+        return Response.json({ ok: false, error: "Missing X-Room-Key header" }, { status: 400 });
+      }
+      if (Number(request.headers.get("Content-Length")) > MAX_SONG_BYTES) {
+        return Response.json({ ok: false, code: "too_big", error: "A song file can be at most 5 MB." }, { status: 413 });
+      }
+      const room = normalizeRoom(songs[1]);
+      const target = new URL(`https://piano-room${songs[2]}`);
+      target.search = url.search;
+      target.searchParams.set("room", room);
+      return env.PIANO_ROOM.getByName(room).fetch(new Request(target, request));
     }
 
     if (path.startsWith("/api/")) {
