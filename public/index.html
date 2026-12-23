@@ -168,6 +168,7 @@
         <div id="queue-body" class="queue-body" hidden>
           <div class="queue-actions">
             <button type="button" id="queue-add" class="btn btn-gold" data-testid="queue-add" data-i18n="addSongs">Add songs</button>
+            <button type="button" id="queue-link" class="btn btn-outline" data-testid="queue-link" data-i18n="fromLink">From a link</button>
             <button type="button" id="invite-btn" class="btn btn-outline" data-testid="invite-btn" data-i18n="invite">Invite</button>
           </div>
           <button type="button" id="qr-card" class="qr-card" data-testid="qr-card" hidden>
@@ -433,13 +434,10 @@
           <h3 class="panel-label" data-i18n="loadSong">Load Song</h3>
           <div class="field-actions">
             <button type="button" id="drawer-file-btn" class="btn btn-outline btn-sm" data-i18n="loadLocalFile">Load Local File…</button>
+            <button type="button" id="drawer-link-btn" class="btn btn-outline btn-sm" data-testid="drawer-link-btn" data-i18n="fromLink">From a link</button>
             <button type="button" id="drawer-demo-zh-btn" class="btn btn-gold btn-sm" data-testid="drawer-demo-zh-btn" data-i18n="loadDemoZh">Demo (中文)</button>
             <button type="button" id="drawer-demo-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-btn" data-i18n="loadDemoEn">Demo (English)</button>
           </div>
-          <form id="load-url-form" class="inline-form" style="margin-top:10px">
-            <input type="url" id="load-url-input" class="input" data-testid="load-url-input" data-i18n-placeholder="loadUrlPlaceholder" placeholder="https://…/song.musicxml or .mid" required>
-            <button type="submit" class="btn btn-outline btn-sm" data-testid="load-url-btn" data-i18n="loadUrlBtn">Load URL</button>
-          </form>
         </div>
       </section>
 
@@ -553,6 +551,22 @@
       <p id="invite-code"></p>
       <button type="button" id="invite-copy" class="btn btn-gold btn-sm" data-testid="invite-copy" data-i18n="copyInvite">Copy link</button>
     </div>
+  </dialog>
+
+  <dialog id="link-dialog" class="dialog link-dialog" data-testid="link-dialog" aria-labelledby="link-title">
+    <div class="link-head">
+      <h2 id="link-title" data-i18n="linkTitle">Open from a link</h2>
+      <button type="button" id="link-close" class="icon-close" data-testid="link-close" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+    </div>
+    <form id="link-form">
+      <p data-i18n="linkText">Paste a shared Google Drive, Dropbox or GitHub folder, a zip file, or links to score files.</p>
+      <textarea id="link-input" class="input" data-testid="link-input" rows="2" spellcheck="false" data-i18n-aria="linkTitle" aria-label="Open from a link" placeholder="https://drive.google.com/drive/folders/…" required></textarea>
+      <button type="submit" id="link-find" class="btn btn-gold btn-sm" data-testid="link-find" data-i18n="linkFind">Find songs</button>
+    </form>
+    <p id="link-status" class="link-status" data-testid="link-status" role="status"></p>
+    <label id="link-all-row" class="link-row" hidden><input type="checkbox" id="link-all"> <span data-i18n="linkAll">Select all</span></label>
+    <ul id="link-list" class="link-list" data-testid="link-list"></ul>
+    <button type="button" id="link-add" class="btn btn-gold" data-testid="link-add" hidden></button>
   </dialog>
 
   <dialog id="help-dialog" class="dialog help-dialog" data-testid="help-dialog" aria-labelledby="help-title">

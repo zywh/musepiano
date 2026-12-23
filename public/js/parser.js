@@ -224,7 +224,7 @@ async function unzipManual(buf) {
   return out;
 }
 
-async function unzipEntries(buf) {
+export async function unzipEntries(buf) {
   try {
     return await unzipManual(buf);
   } catch {

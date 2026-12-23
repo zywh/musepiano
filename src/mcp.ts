@@ -325,9 +325,9 @@ const TOOLS: McpTool[] = [
       properties: {
         action: {
           type: "string",
-          enum: ["list", "next", "prev", "play", "add", "top", "remove", "clear"],
+          enum: ["list", "next", "prev", "play", "add", "browse", "top", "remove", "clear"],
           description:
-            "'next'/'prev' change the song; 'play', 'top' and 'remove' need `song`; 'add' needs `url`, `content` with `filename`, or `demo`.",
+            "'next'/'prev' change the song; 'play', 'top' and 'remove' need `song`; 'add' needs `url`, `content` with `filename`, or `demo`; 'browse' lists the score files behind `url` without adding them.",
         },
         song: {
           type: "string",
@@ -336,7 +336,13 @@ const TOOLS: McpTool[] = [
         },
         url: {
           type: "string",
-          description: "For 'add': HTTPS link to a score file.",
+          description:
+            "For 'add' and 'browse': HTTPS link to a score file, or to many at once: a shared Google Drive, Dropbox or GitHub folder, a zip file, or a page that links to scores. Several links can be separated by spaces.",
+        },
+        files: {
+          type: "array",
+          items: { type: "string" },
+          description: "For 'add' with a folder: only these files, by number from 'browse' or part of the name. Leave out to add them all.",
         },
         content: {
           type: "string",

@@ -1,8 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
+import { RoomError } from "./errors";
+import { fetchLink, isScoreName, listLink, MAX_SONG_BYTES, unzipScores, type LinkFile } from "./links";
 
 export interface PianoEnv {
   ASSETS: Fetcher;
   PIANO_ROOM: DurableObjectNamespace<PianoRoom>;
+  /** Optional: reads shared Google Drive folders through the official API. */
+  GOOGLE_API_KEY?: string;
 }
 
 export interface RpcRequestBody {
@@ -58,12 +62,13 @@ interface SongRow extends Record<string, SqlStorageValue> {
 const RPC_TIMEOUT_MS = 8000;
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const CHUNK_BYTES = 1024 * 1024;
-export const MAX_SONG_BYTES = 5 * 1024 * 1024;
 const MAX_ROOM_BYTES = 60 * 1024 * 1024;
 const MAX_SONGS = 60;
 const KEEP_PLAYED = 10;
 const MAX_BAD_PASSWORDS = 8;
 const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
+/** Songs one agent call may add; Cloudflare also limits the requests a single call can make. */
+const MAX_BULK = 30;
 const AGENT_SEEN_MS = 30 * 60 * 1000;
 const PBKDF2_ITERATIONS = 100_000;
 
@@ -96,16 +101,6 @@ async function hashPassword(password: string, salt: string): Promise<string> {
       256
     )
   );
-}
-
-/** An expected, user-facing failure. Its message is shown to the person or the agent. */
-class RoomError extends Error {
-  constructor(
-    readonly code: string,
-    message: string
-  ) {
-    super(message);
-  }
 }
 
 /**
@@ -698,11 +693,42 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private async agentQueue(action: string, params: Record<string, unknown>, name: string): Promise<unknown> {
     const singer = cleanText(params.singer, 24) || name;
     let title: string | undefined;
+    let report: Record<string, unknown> = {};
+    if (action === "browse") {
+      const files = await this.browseLinks(params);
+      return { files: files.map((f, i) => ({ number: i + 1, name: f.name })), hint: "Add them all with action 'add' and the same url, or some of them by also passing `files`." };
+    }
     if (action === "add") {
       if (params.demo === true) await this.queueOp("demo", { lang: params.lang, singer }, singer);
       else {
-        const { data, filename } = params.content != null ? songContent(params) : await fetchSong(String(params.url ?? ""));
-        await this.addSong({ data, filename, title: cleanText(params.title, 120), duration: 0, singer });
+        const { files, problems } =
+          params.content != null ? { files: [songContent(params)], problems: [] } : await this.collectLinks(params);
+        let added = 0;
+        for (const { data, filename } of files) {
+          try {
+            await this.addSong({
+              data,
+              filename,
+              title: files.length === 1 ? cleanText(params.title, 120) : "",
+              duration: 0,
+              singer,
+            });
+            added++;
+          } catch (err) {
+            if (!(err instanceof RoomError)) throw err;
+            problems.push(`${filename}: ${err.message}`);
+            if (err.code === "over_limit" || err.code === "room_full") {
+              problems.push(`${files.length - added - 1} more not added for the same reason`);
+              break;
+            }
+          }
+        }
+        if (!added) throw new RoomError("bad_url", problems.join(" ") || "Nothing was added.");
+        report = { added, ...(problems.length ? { notAdded: problems } : {}) };
+        if (added > 1) {
+          this.notice(name || singer, "bulk", String(added));
+          action = "list";
+        }
       }
       title = this.songs().at(-1)?.title;
     } else if (action === "play" || action === "top" || action === "remove") {
@@ -719,6 +745,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const now = songs.find((s) => s.id === this.meta("current"));
     const stage = this.stageSocket();
     return {
+      ...report,
       room: this.roomCode,
       current: now ? { ...brief(now), finished: this.meta("idle") === "1" } : null,
       upNext: this.upcoming().map((s, i) => ({ number: i + 1, ...brief(s) })),
@@ -795,6 +822,57 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       .exec<{ name: string }>("SELECT name FROM agents WHERE seen > ? ORDER BY seen DESC LIMIT 20", Date.now() - AGENT_SEEN_MS)
       .toArray()
       .map((r) => r.name);
+  }
+
+  /** The score files behind the links in a call, without downloading them (except inside zip files). */
+  private async browseLinks(params: Record<string, unknown>): Promise<Array<{ name: string; get: () => Promise<LinkFile> }>> {
+    const key = this.env.GOOGLE_API_KEY ?? "";
+    const links = String(params.url ?? "").split(/\s+/).filter(Boolean).slice(0, MAX_BULK);
+    if (!links.length) throw new RoomError("bad_url", "Pass `url`, or `content` with `filename`, or `demo: true`.");
+    const found: Array<{ name: string; get: () => Promise<LinkFile> }> = [];
+    let other = 0;
+    for (const link of links) {
+      const contents = await listLink(link, key);
+      other += contents.other;
+      if (contents.archive) {
+        const files = await unzipScores((await fetchLink(contents.archive, key)).data);
+        found.push(...files.map((f) => ({ name: f.filename, get: async () => f })));
+      } else found.push(...contents.items.map((i) => ({ name: i.name, get: async () => ({ ...(await fetchLink(i.url, key)), filename: i.name }) })));
+    }
+    if (!found.length) {
+      throw new RoomError("bad_url", other ? `No score files there, only ${other} file(s) of other kinds.` : "No score files were found at that link.");
+    }
+    return found;
+  }
+
+  private async collectLinks(params: Record<string, unknown>): Promise<{ files: LinkFile[]; problems: string[] }> {
+    let found = await this.browseLinks(params);
+    const problems: string[] = [];
+    if (Array.isArray(params.files) && params.files.length) {
+      const wanted = params.files.map((f) => String(f).trim().toLowerCase());
+      const picked = new Set<number>();
+      for (const w of wanted) {
+        const at = /^\d+$/.test(w) && found[Number(w) - 1] ? Number(w) - 1 : found.findIndex((f) => f.name.toLowerCase().includes(w));
+        if (at >= 0) picked.add(at);
+        else problems.push(`Nothing there matches "${w}".`);
+      }
+      found = found.filter((_, i) => picked.has(i));
+    }
+    if (found.length > MAX_BULK) {
+      problems.push(`Only the first ${MAX_BULK} of ${found.length} were taken. Add the others with another call, using \`files\`.`);
+      found = found.slice(0, MAX_BULK);
+    }
+    const files: LinkFile[] = [];
+    for (let i = 0; i < found.length; i += 5) {
+      const batch = found.slice(i, i + 5);
+      const results = await Promise.allSettled(batch.map((f) => f.get()));
+      results.forEach((r, j) => {
+        if (r.status === "fulfilled") files.push({ ...r.value, filename: cleanText(r.value.filename.split("/").pop(), 160) });
+        else if (r.reason instanceof RoomError) problems.push(`${batch[j].name}: ${r.reason.message}`);
+        else throw r.reason;
+      });
+    }
+    return { files, problems };
   }
 
   private findSong(query: unknown): SongRow {
@@ -944,13 +1022,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 }
 
-const SCORE_EXTENSIONS =
-  /\.(mid|midi|kar|rmi|smf|mscz|mscx|musicxml|mxl|xml|abc|mei|krn|kern|gp|gp3|gp4|gp5|gpx|capx|txt)$/i;
-
 /** A score that an agent passes in the call itself: text such as ABC or MusicXML, or a base64 file. */
 function songContent(params: Record<string, unknown>): { data: ArrayBuffer; filename: string } {
   const filename = cleanText(params.filename, 160);
-  if (!SCORE_EXTENSIONS.test(filename)) {
+  if (!isScoreName(filename)) {
     throw new RoomError("bad_request", "Pass `filename` with the format's ending, such as song.abc, song.musicxml or song.mid.");
   }
   const text = String(params.content);
@@ -959,46 +1034,5 @@ function songContent(params: Record<string, unknown>): { data: ArrayBuffer; file
     return { data: Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer as ArrayBuffer, filename };
   } catch {
     throw new RoomError("bad_request", "`content` is not valid base64.");
-  }
-}
-
-/** Fetch a score that an agent named by URL, so that every page in the room can play it. */
-async function fetchSong(raw: string): Promise<{ data: ArrayBuffer; filename: string }> {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new RoomError("bad_url", "Pass `url` as a full https:// link to a score file, or pass `content` with `filename`, or `demo: true`.");
-  }
-  if (url.protocol !== "https:") throw new RoomError("bad_url", "Only https:// links can be added.");
-  const filename = cleanText(safeDecode(url.pathname.split("/").pop() ?? ""), 160);
-  if (!SCORE_EXTENSIONS.test(filename)) {
-    throw new RoomError("bad_url", "The link must end in a score file name, such as song.mid, song.mscz or song.musicxml.");
-  }
-  let res: Response;
-  try {
-    res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  } catch {
-    throw new RoomError("bad_url", "That link did not answer in time.");
-  }
-  if (!res.ok || !res.body) throw new RoomError("bad_url", `That link answered with HTTP ${res.status}.`);
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > MAX_SONG_BYTES) throw new RoomError("too_big", "A song file can be at most 5 MB.");
-    parts.push(chunk);
-  }
-  if (/^\s*<(!doctype html|html)/i.test(new TextDecoder().decode(parts[0]?.slice(0, 200)))) {
-    throw new RoomError("bad_url", "That link opens a web page, not a score file.");
-  }
-  return { data: await new Blob(parts).arrayBuffer(), filename };
-}
-
-function safeDecode(s: string): string {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
   }
 }

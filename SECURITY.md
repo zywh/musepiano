@@ -20,5 +20,5 @@ Include what you found, how to reproduce it, and the impact you believe it has. 
 - **Organiser's key.** The QR code under **Connect the organiser's phone** carries a second key that allows changing the room settings. In the link it follows the `#`, so it is not sent with the page request. In the organiser's MCP address it is a query parameter.
 - Score files are parsed in the browser. In Practice Mode they stay there; the Worker / Durable Object layer only relays control messages and state.
 - **Songs added to a karaoke queue are uploaded** to the room's Durable Object so that the playing device can fetch them. Anyone in the room can fetch them too. They are deleted when removed from the queue, or 24 hours after the room was last used.
-- When an AI adds a song by URL, the Worker fetches that HTTPS address.
+- When a person or an AI opens a link, the Worker fetches that HTTPS address and passes on only score and zip files. Files opened this way in Practice Mode are not stored on the server.
 - Reports about the hosted instance at musepiano.ca are welcome through the same private channel.

@@ -1,6 +1,8 @@
 import pkg from "../package.json";
 import { CORS_HEADERS, handleMcpRequest } from "./mcp";
-import { MAX_SONG_BYTES, normalizeRoom, PianoRoom, type PianoEnv } from "./room";
+import { RoomError } from "./errors";
+import { fetchLink, listLink, MAX_SONG_BYTES } from "./links";
+import { normalizeRoom, PianoRoom, type PianoEnv } from "./room";
 
 export { PianoRoom };
 
@@ -63,6 +65,30 @@ export default {
       target.search = url.search;
       target.searchParams.set("room", room);
       return env.PIANO_ROOM.getByName(room).fetch(new Request(target, request));
+    }
+
+    // Shared folders and files that the page's own script may not read. The custom header keeps other sites out.
+    if ((path === "/api/links" || path === "/api/links/file") && request.method === "POST") {
+      if (!request.headers.has("X-Room-Key")) {
+        return Response.json({ ok: false, error: "Missing X-Room-Key header" }, { status: 400 });
+      }
+      try {
+        const { url: link } = (await request.json()) as { url?: unknown };
+        const key = env.GOOGLE_API_KEY ?? "";
+        if (path === "/api/links") return Response.json({ ok: true, ...(await listLink(String(link ?? ""), key)) });
+        const file = await fetchLink(String(link ?? ""), key);
+        return new Response(file.data, {
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": "attachment",
+            "X-File-Name": encodeURIComponent(file.filename),
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (err) {
+        if (!(err instanceof RoomError)) throw err;
+        return Response.json({ ok: false, code: err.code, error: err.message }, { status: 400 });
+      }
     }
 
     if (path.startsWith("/api/")) {

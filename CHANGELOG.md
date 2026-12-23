@@ -7,6 +7,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Karaoke rooms.** Several people share one song queue: upload several files at once, play now, move to the front, remove, previous and next song. The next song starts by itself. One device plays and the others are remote controls.
+- **Songs from a link.** Paste a shared Google Drive, Dropbox or GitHub folder, or a zip file, and add all its songs at once, on the page or over MCP. This replaces the **Load URL** box, which most sites blocked.
 - **Private rooms** with a password, and a limit on waiting songs per person.
 - **Scan to join.** The main display shows a QR code. The page it opens connects Muse, Claude, ChatGPT, Codex, Gemini or another AI agent to the room, or turns the phone into a remote control.
 - **MCP tools for the whole room:** `karaoke_queue` controls the shared queue and takes songs as links or file content; `karaoke_room` lists who is here, moves the sound, and lets the organiser's agent change the settings. `piano_control` now also covers single tracks, output devices, lyric size and saved profiles.

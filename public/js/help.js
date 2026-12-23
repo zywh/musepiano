@@ -15,6 +15,7 @@ const HELP = {
       ['Karaoke room', `<ul>
         <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the link.</li>
         <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page.</li>
+        <li><b>From a link.</b> Press <b>From a link</b> and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. Tick the songs you want and add them all at once. In Google Drive, share the folder with <b>Anyone with the link</b> first. In practice, the same button is under <b>Setup</b>.</li>
         <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
         <li><b>Change the order.</b> ▶ plays a song now, ↑ moves it to the front, ✕ removes it.</li>
         <li><b>Private room.</b> The organiser (the first person in) can switch on <b>Private room</b> in <b>Room settings</b> and set a password. The same place has the limit of waiting songs per person.</li>
@@ -53,6 +54,7 @@ const HELP = {
       ['点歌房', `<ul>
         <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制链接。</li>
         <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。</li>
+        <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
         <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>
         <li><b>调整顺序：</b>▶ 马上唱，↑ 置顶，✕ 删除。</li>
         <li><b>私密房间：</b>组织者（第一个进房间的人）在「房间设置」里打开「私密房间」并设密码。每人最多排几首也在这里设置。</li>

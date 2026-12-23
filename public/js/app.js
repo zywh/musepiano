@@ -6,6 +6,7 @@ import { createMcpClient } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createKaraoke } from './karaoke.js';
 import { openHelp } from './help.js';
+import { openLinks } from './links.js';
 import { SCORE_ACCEPT } from './formats.js';
 import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName } from './i18n.js';
 
@@ -1166,20 +1167,96 @@ function bindEvents() {
   $('drawer-demo-btn').onclick = () => openDemo('en');
   $('drawer-demo-zh-btn').onclick = () => openDemo('zh');
 
-  // Load URL
-  $('load-url-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const url = $('load-url-input').value.trim();
-    if (!url) return;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const name = decodeURIComponent(new URL(url).pathname.split('/').pop()) || 'song';
-      await openFiles([new File([await res.blob()], name)]);
-      $('load-url-input').value = '';
-    } catch (err) {
-      showToast(t('fileUnreadable', currentLang(), { reason: err.message }));
+  // Open from a link
+  const openLinkDialog = () => {
+    closeDrawer();
+    if (!$('link-dialog').open) $('link-dialog').showModal();
+    renderLinkList();
+  };
+  $('drawer-link-btn').onclick = openLinkDialog;
+  $('queue-link').onclick = openLinkDialog;
+  $('link-close').onclick = () => $('link-dialog').close();
+  $('link-dialog').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+  $('link-input').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      $('link-form').requestSubmit();
     }
+  };
+
+  let linked = { items: [], other: 0 };
+  const chosen = () => linked.items.filter((_, i) => $('link-list').querySelector(`[data-item="${i}"]`)?.checked);
+  const renderChosen = () => {
+    const n = chosen().length;
+    $('link-add').textContent = t('linkAdd', currentLang(), { n });
+    $('link-add').disabled = !n;
+    $('link-all').checked = n === linked.items.length;
+    $('link-all').indeterminate = n > 0 && n < linked.items.length;
+  };
+  // Karaoke picks any number of songs for the queue; practice opens one.
+  const renderLinkList = () => {
+    const { items, other } = linked;
+    const many = karaoke.canQueue();
+    $('link-all-row').hidden = $('link-add').hidden = !many || !items.length;
+    $('link-status').textContent = [
+      items.length ? t(many ? 'linkFound' : 'linkPick', currentLang(), { n: items.length }) : '',
+      other ? t('linkOther', currentLang(), { n: other }) : '',
+    ].filter(Boolean).join(' ');
+    $('link-list').replaceChildren(...items.map((item, i) => {
+      const li = document.createElement('li');
+      if (many) {
+        const row = document.createElement('label');
+        row.className = 'link-row';
+        const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+        box.dataset.item = i;
+        box.onchange = renderChosen;
+        row.append(box, Object.assign(document.createElement('span'), { textContent: item.name }));
+        li.append(row);
+      } else {
+        const open = Object.assign(document.createElement('button'), { type: 'button', className: 'link-row', textContent: item.name });
+        open.onclick = () => openLinked(item);
+        li.append(open);
+      }
+      return li;
+    }));
+    if (many) renderChosen();
+  };
+  const openLinked = async (item) => {
+    $('link-status').textContent = t('linkBusy', currentLang());
+    try {
+      await openFiles([await item.load()]);
+      $('link-dialog').close();
+    } catch (err) {
+      $('link-status').textContent = err.message;
+    }
+  };
+  $('link-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const find = $('link-find');
+    if (find.disabled) return;
+    find.disabled = true;
+    linked = { items: [], other: 0 };
+    renderLinkList();
+    $('link-status').textContent = t('linkBusy', currentLang());
+    try {
+      linked = await openLinks($('link-input').value);
+      renderLinkList();
+      if (!linked.items.length) $('link-status').textContent = [t('linkNone', currentLang()), $('link-status').textContent].join(' ').trim();
+      else if (linked.items.length === 1 && !karaoke.canQueue()) await openLinked(linked.items[0]);
+    } catch (err) {
+      $('link-status').textContent = err.message;
+    } finally {
+      find.disabled = false;
+    }
+  };
+  $('link-all').onchange = (e) => {
+    $('link-list').querySelectorAll('input').forEach((box) => { box.checked = e.target.checked; });
+    renderChosen();
+  };
+  $('link-add').onclick = () => {
+    const items = chosen();
+    $('link-dialog').close();
+    karaoke.addItems(items);
   };
 
   // Drag & Drop anywhere on page

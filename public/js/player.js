@@ -304,6 +304,12 @@ export class ChoirPlayer {
   }
 
   async loadUrl(url) {
+    if (new URL(url, location.href).origin !== location.origin) {
+      const { openLinks } = await import('./links.js');
+      const { items } = await openLinks(url);
+      if (!items.length) throw new Error('No score file was found at that link');
+      return this.loadFile(await items[0].load());
+    }
     const r = await fetch(url);
     if (!r.ok) throw new Error(`fetch ${r.status}: ${url}`);
     const buf = await r.arrayBuffer();

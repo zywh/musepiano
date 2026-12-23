@@ -27,7 +27,7 @@ A karaoke room is one queue of songs that several people share.
 
 1. On the computer connected to your sound system, choose **Karaoke**. This is the main display.
 2. Everyone else scans the QR code in the queue panel. **Invite** enlarges it and has a link to copy. The page that opens on the phone connects Muse or another AI to the room, or turns the phone into a remote control.
-3. Ask your AI to add a song, or open the remote, enter your name and press **Add songs**. You can pick several files at once, or drop them on the page.
+3. Ask your AI to add a song, or open the remote, enter your name and press **Add songs**. You can pick several files at once, or drop them on the page. To add a whole folder, press **From a link** and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. A Google Drive folder must be shared with **Anyone with the link**.
 4. Press nothing: songs play one after another. ▶ plays a song now, ↑ moves it to the front, ✕ removes it.
 
 **One device makes the sound**: the main display. Phones are remote controls and never take over the sound by themselves. **Play on this device** moves the sound.

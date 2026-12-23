@@ -71,7 +71,7 @@ Available MCP tools:
 4. **`piano_list_tracks`** — list all tracks/parts (SATB & piano) with mute, solo, volume, and timbre.
 5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping.
 6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a score file URL (`{ url: "https://..." }`).
-7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url`, or `content` with `filename` (text such as ABC or MusicXML as it is; other files with `base64: true`), or `demo: true`; plus optional `title` and `singer`.
+7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'browse' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url`, or `content` with `filename` (text such as ABC or MusicXML as it is; other files with `base64: true`), or `demo: true`; plus optional `title` and `singer`. For many songs at once, `url` can be a shared Google Drive, Dropbox or GitHub folder, a zip file, or several links separated by spaces: `browse` lists what is there, and `add` takes everything, or only `files: ['1', 'part of a name']`. One call adds up to 30.
 8. **`karaoke_room`** — no arguments: who is here, `joinLink` for inviting others, the settings, and which page makes the sound. `playOn`: `'display'` or a page's name moves the sound. Organiser's agent only: `newPassword` (`''` opens the room), `autoplay`, `songsPerPerson` (`0` = no limit).
 
 ### Route 2 — Browser JavaScript fallback (same laptop)
@@ -126,6 +126,8 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | sing Amazing Grace now | `karaoke_queue({ action: 'play', song: 'Amazing Grace' })` |
 | put number 3 first / 置顶 / 插队 | `karaoke_queue({ action: 'top', song: '3' })` |
 | add this song (+ link) for Amy / 点歌 | `karaoke_queue({ action: 'add', url: 'https://…', singer: 'Amy' })` |
+| add all songs in this folder (+ link) | `karaoke_queue({ action: 'add', url: 'https://drive.google.com/drive/folders/…' })` |
+| what's in this folder? / 这个文件夹里有什么歌 | `karaoke_queue({ action: 'browse', url: 'https://…' })` |
 | add this file / a tune you wrote | `karaoke_queue({ action: 'add', content: 'X:1…', filename: 'song.abc', title: '…' })` |
 | who's here / 房间里有谁 | `karaoke_room({})` |
 | how do others join / 怎么邀请 | `karaoke_room({})`, then share `joinLink` |

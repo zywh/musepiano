@@ -12,6 +12,7 @@ export const SCORE_FORMATS = [
   { name: 'Humdrum', ext: ['krn', 'kern'] },
   { name: 'UltraStar', ext: ['txt'] },
 ];
+export const SCORE_EXTENSIONS = new Set(SCORE_FORMATS.flatMap((f) => f.ext));
 export const SCORE_ACCEPT = SCORE_FORMATS.flatMap((f) => f.ext.map((e) => '.' + e)).join(',');
 
 const ALPHATAB_URL = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.core.min.mjs';

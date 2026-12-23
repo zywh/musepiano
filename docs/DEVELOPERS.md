@@ -11,6 +11,7 @@ MusePiano is a static web app plus a small Cloudflare Worker:
   - `POST /mcp?room=XXXX` — a Streamable HTTP MCP server.
   - `GET /ws` — the WebSocket the open player page connects to.
   - `/api/rooms/XXXX/songs` — upload (`POST`) and fetch (`GET …/ID`) the files of queued songs. Both need the `X-Room-Key` header.
+  - `POST /api/links` and `POST /api/links/file` — list the score files behind a link, and fetch one of them. Both take `{ "url": "…" }` and need the `X-Room-Key` header, which may be empty.
   - `POST /api/rooms/XXXX/join` — what the phone join page asks: checks the password and returns the room key.
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
 - **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_room`).
@@ -56,7 +57,12 @@ You only need this if you want your own instance — the hosted one at musepiano
    ```
 
    The first deploy creates the `PianoRoom` Durable Object (the migration is declared in `wrangler.jsonc`).
-4. Your MCP endpoint is now `https://<your-domain>/mcp?room=XXXX`.
+4. Optional: shared Google Drive folders are read from Drive's embeddable folder page, which is not a documented API and lists large folders only in part. To use the official API instead, create a Google Cloud API key with the Drive API enabled and store it as a secret:
+
+   ```bash
+   npx wrangler secret put GOOGLE_API_KEY
+   ```
+5. Your MCP endpoint is now `https://<your-domain>/mcp?room=XXXX`.
 
 ## MCP integration
 
@@ -109,8 +115,8 @@ These routes follow the MCP standard and should work, but they are **not persona
 | `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
 | `piano_list_tracks` | All parts with mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
-| `piano_load_song` | Load the built-in demo, or a score from a URL, straight into the player |
-| `karaoke_queue` | The room's shared queue: list, next, prev, play, add (URL, file content or demo), top, remove, clear |
+| `piano_load_song` | Load the built-in demo, or a score from a URL (Google Drive, Dropbox and GitHub file links work too), straight into the player |
+| `karaoke_queue` | The room's shared queue: list, next, prev, play, add (file, folder or zip URL, file content or demo), browse (list the files behind a URL), top, remove, clear |
 | `karaoke_room` | Who is here, the invitation link, which page makes the sound; for the organiser's agent, password, autoplay and song limit |
 
 Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand({...})` in the browser console of the same machine, and URL-hash commands such as `https://musepiano.ca/#solo=tenor&jump=12&tempo=85&view=score`. Both are documented in [SKILL.md](../public/SKILL.md).
@@ -129,7 +135,7 @@ To publish a version, raise `version` in `package.json` (and `package-lock.json`
 
 ```
 public/          the player (HTML/CSS/JS, SKILL.md)
-src/             Cloudflare Worker: worker.ts, room.ts (Durable Object), mcp.ts
+src/             Cloudflare Worker: worker.ts, room.ts (Durable Object), mcp.ts, links.ts (shared folders)
 samples/         public-domain sample scores (see samples/README.md)
 docs/            developer notes and screenshots
 wrangler.jsonc   Worker + Durable Object + assets configuration

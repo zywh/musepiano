@@ -46,16 +46,19 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
   const queue = (op, args = {}) => mcp.request({ type: 'queue', op, ...args }).catch(fail);
 
   // ===== Adding songs =====
-  /** Add files to the room's queue, one after another so that they keep their order. */
-  async function addFiles(files) {
-    const batch = [...files].map((file) => ({ file, name: file.name, error: '' }));
+  const addFiles = (files) => addItems([...files].map((file) => ({ name: file.name, load: async () => file })));
+
+  /** Add songs to the room's queue, one after another so that they keep their order. */
+  async function addItems(items) {
+    const batch = items.map(({ name, load }) => ({ load, name: name.split('/').pop(), error: '' }));
     uploads = [...uploads.filter((u) => u.error), ...batch];
     openPanel();
     render();
     for (const u of batch) {
       try {
-        if (u.file.size > MAX_FILE_BYTES) throw Object.assign(new Error('too big'), { code: 'too_big' });
-        const data = await u.file.arrayBuffer();
+        const file = await u.load();
+        if (file.size > MAX_FILE_BYTES) throw Object.assign(new Error('too big'), { code: 'too_big' });
+        const data = await file.arrayBuffer();
         let score;
         try {
           score = await parseScoreBuffer(data.slice(0), u.name);
@@ -66,6 +69,14 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
         uploads = uploads.filter((x) => x !== u);
       } catch (err) {
         u.error = errorText(err);
+        if (['over_limit', 'room_full', 'offline', 'locked'].includes(err.code)) {
+          // The rest would fail for the same reason, so say it once.
+          const rest = batch.slice(batch.indexOf(u) + 1);
+          uploads = uploads.filter((x) => !rest.includes(x));
+          if (rest.length) u.error += ' ' + tr('restNotAdded', { n: rest.length });
+          render();
+          return;
+        }
       }
       render();
     }
@@ -488,7 +499,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
   });
   window.addEventListener('piano:room-notice', (e) => {
     const { by, op, title } = e.detail;
-    if (inKaraoke() && (!by || by !== mcp.singer)) toast(`${by || tr('guest')}: ${tr('n_' + op, { title })}`);
+    if (inKaraoke() && (!by || by !== mcp.singer)) toast(`${by || tr('guest')}: ${tr('n_' + op, { title, n: title })}`);
   });
   let lastRoom = mcp.getRoom();
   window.addEventListener('piano:room', (e) => {
@@ -516,5 +527,5 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
 
   bind();
   render();
-  return { addFiles, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, closeOverlay };
+  return { addFiles, addItems, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, closeOverlay };
 }
