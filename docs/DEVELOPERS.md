@@ -29,6 +29,7 @@ One page is the **stage**: it makes the sound and answers playback commands. The
 | `public/js/qr.js` | QR code encoder |
 | `public/js/room-api.js` | `PlayerAPI` for the controls, local or forwarded to the stage |
 | `public/js/mcp-client.js` | WebSocket connection, room state, song upload and download |
+| `public/js/room-access.js` | The public / private control, in the queue panel and in Setup |
 | `public/js/drums.js` | Drum patterns and the two synthesised kits |
 | `public/js/hum.js` | Finds the tune and hums it |
 | `public/js/formats.js` | Converters for the formats beyond MIDI, MuseScore and MusicXML |
@@ -68,7 +69,7 @@ You only need this if you want your own instance — the hosted one at musepiano
 
 ### The room concept
 
-Every open player page displays a short **room code** (header pill `MCP · XXXX`, or Setup → MCP Agent). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. Without an open page, nothing plays; the song queue is kept for 24 hours.
+Every open player page displays a short **room code** (header pill `MCP · XXXX`, or Setup → Connect AI). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. Without an open page, nothing plays; the song queue is kept for 24 hours.
 
 The page behind the QR code builds each person's address. It adds `&name=` (shown as the singer on songs the agent adds), `&key=` (the room key, needed once the room is private) and, for the organiser, `&host=` (allows changing the room settings). An agent that is already connected can move to another room by passing `room`, and `password` (the password or the room key), with a tool call.
 

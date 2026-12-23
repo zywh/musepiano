@@ -144,6 +144,8 @@ function kidText(el, tag, def = '') {
   const t = k ? k.textContent.trim() : '';
   return t === '' ? def : t;
 }
+// Drum sounds by staff position, for percussion parts that do not name their MIDI sounds.
+const DRUM_STAFF = { D4: 44, F4: 36, A4: 43, C5: 38, D5: 47, E5: 48, F5: 51, G5: 42, A5: 49 };
 // Channel 10 (index 9) is drums in General MIDI, so melodic parts skip it.
 export const melodicChannel = (i) => { const c = i % 15; return c >= 9 ? c + 1 : c; };
 function firstTag(el, tag) {
@@ -466,8 +468,9 @@ function parseMuseScoreXml(doc, filename) {
       if (target) { used.add(target); staffs.push(target); }
     });
     const inst = kid(p, 'Instrument');
+    const percussion = kidText(inst, 'useDrumset') === '1';
     const name = (kidText(inst, 'trackName') || kidText(p, 'trackName') || kidText(inst, 'longName') || kidText(p, 'longName') || `Part ${parts.length + 1}`).trim();
-    parts.push({ name, staffs });
+    parts.push({ name, staffs, percussion });
   });
   if (!parts.length) parts.push({ name: 'Part 1', staffs: topStaffs });
 
@@ -550,7 +553,7 @@ function parseMuseScoreXml(doc, filename) {
         });
       });
       notes.sort((a, b) => a.t - b.t || a.n - b.n);
-      return { name: part.name, channel: melodicChannel(pi), notes, lyr };
+      return { name: part.name, channel: part.percussion ? 9 : melodicChannel(pi), percussion: part.percussion, notes, lyr };
     })
     .filter((tr) => tr.notes.length);
 
@@ -579,10 +582,17 @@ function parseMusicXmlDoc(doc, filename) {
   const title = (work && kidText(work, 'work-title')) || kidText(rootEl, 'movement-title') || cleanTitle(filename);
 
   const names = {};
+  const drumNotes = {}; // Drum sound of each percussion instrument, by its ID
+  const drumParts = new Set();
   const pl = firstTag(rootEl, 'part-list');
   if (pl) {
     kids(pl, 'score-part').forEach((sp) => {
       names[sp.getAttribute('id')] = (kidText(sp, 'part-name') || kidText(sp, 'part-abbreviation') || sp.getAttribute('id') || '').trim();
+      kids(sp, 'midi-instrument').forEach((mi) => {
+        if (kidText(mi, 'midi-channel') === '10') drumParts.add(sp.getAttribute('id'));
+        const note = parseInt(kidText(mi, 'midi-unpitched'), 10);
+        if (note > 0) drumNotes[mi.getAttribute('id')] = note - 1;
+      });
     });
   }
 
@@ -657,10 +667,14 @@ function parseMusicXmlDoc(doc, filename) {
             });
           }
           if (!kid(el, 'rest') && !kid(el, 'cue')) {
-            const pit = kid(el, 'pitch');
+            const drum = kid(el, 'unpitched');
+            const pit = kid(el, 'pitch') || drum;
             if (pit) {
+              if (drum) drumParts.add(part.id);
               const alter = parseFloat(kidText(pit, 'alter', '0')) || 0;
-              const midi = Math.round((parseInt(kidText(pit, 'octave', '4'), 10) + 1) * 12 + (STEP_PC[kidText(pit, 'step', 'C')] || 0) + alter);
+              const midi = drum
+                ? drumNotes[kid(el, 'instrument')?.getAttribute('id')] ?? DRUM_STAFF[kidText(drum, 'display-step') + kidText(drum, 'display-octave')] ?? 38
+                : Math.round((parseInt(kidText(pit, 'octave', '4'), 10) + 1) * 12 + (STEP_PC[kidText(pit, 'step', 'C')] || 0) + alter);
               let ts = false, tstart = false;
               kids(el, 'tie').forEach((t) => {
                 if (t.getAttribute('type') === 'stop') ts = true;
@@ -707,7 +721,8 @@ function parseMusicXmlDoc(doc, filename) {
       measures.forEach((m, mi) => m.words.forEach((w) => addLyric(lyr, (measureTicks[mi] || 0) + w.rel, w.d, w.s, w.syl, w.v)));
       measures.forEach((m, mi) => m.recs.forEach((r) => tieAdd(notes, open, `${r.voice}:${r.n}`, (measureTicks[mi] || 0) + r.rel, r.d, r.n, 90, r.ts, r.tstart)));
       notes.sort((a, b) => a.t - b.t || a.n - b.n);
-      return { name: names[scoreParts[pi].id] || `Part ${pi + 1}`, channel: melodicChannel(pi), notes, lyr };
+      const percussion = drumParts.has(scoreParts[pi].id);
+      return { name: names[scoreParts[pi].id] || `Part ${pi + 1}`, channel: percussion ? 9 : melodicChannel(pi), percussion, notes, lyr };
     })
     .filter((tr) => tr.notes.length);
 
@@ -909,7 +924,8 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
     return {
       index: ti,
       name: tr.name,
-      role: detectRole(tr.name),
+      role: tr.percussion ? 'other' : detectRole(tr.name),
+      percussion: !!tr.percussion || (format === 'midi' && tr.channel === 9),
       channel: tr.channel != null ? tr.channel : ti % 16,
       notes,
       lyrics,

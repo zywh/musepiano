@@ -2,6 +2,7 @@ import { INSTRUMENTS } from './audio.js';
 import { DRUM_STYLES } from './drums.js';
 import { SCORE_ACCEPT } from './formats.js';
 import { drawQr } from './qr.js';
+import { createRoomAccess } from './room-access.js';
 import { parseScoreBuffer } from './parser.js';
 import { t, timbreDisplayName, timbreGroupName } from './i18n.js';
 
@@ -43,6 +44,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     return known === 'err_' + err.code ? err.message : known;
   }
   const fail = (err) => toast(errorText(err));
+  const accessControls = ['queue-access', 'drawer-access'].map((id) =>
+    createRoomAccess($(id), { mcp, lang, onError: fail, onSaved: () => { toast(tr('passwordSaved')); render(); } }));
   const queue = (op, args = {}) => mcp.request({ type: 'queue', op, ...args }).catch(fail);
 
   // ===== Adding songs =====
@@ -301,16 +304,14 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     $('host-only').hidden = mcp.isHost;
     $('host-settings').disabled = !mcp.isHost;
     if (!$('host-settings').contains(document.activeElement)) {
-      $('room-private').checked = room.private;
       $('room-autoplay').checked = room.autoplay;
       $('room-limit').value = String(room.limit);
-      $('password-form').hidden = !room.private;
-      $('password-save').textContent = tr(room.private ? 'changePassword' : 'setPassword');
     }
   }
 
   function render() {
     const room = mcp.roomState;
+    accessControls.forEach((draw) => draw());
     layout();
     $('queue-offline').hidden = !!room;
     $('queue-offline').textContent = tr(mcp.locked ? 'roomLocked' : 'roomOffline');
@@ -338,6 +339,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
       if (none) sel.append(new Option(tr('noSecondInstrument'), ''));
       const groups = new Map();
       for (const [timbre, [label, , group]] of Object.entries(INSTRUMENTS)) {
+        if (group === 'Percussion') continue; // Drums have their own controls
         if (!groups.has(group)) {
           const g = document.createElement('optgroup');
           g.label = timbreGroupName(group, l);
@@ -379,7 +381,11 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     $('invite-sub').textContent = organiser ? tr('organiserSub') : [tr('inviteSub'), mcp.roomState?.private ? tr('invitePrivate') : ''].join(' ').trim();
     $('invite-code').hidden = organiser;
     $('invite-code').textContent = tr('inviteCode', { site: location.host, room });
-    $('invite-copy').onclick = (e) => copyText(url, e.currentTarget);
+    const password = organiser ? '' : mcp.roomPassword;
+    $('invite-password').hidden = !password;
+    $('invite-password').textContent = `${tr('password')} ${password}`;
+    const invitation = [tr('invitationText'), url, `${tr('roomTitle')} ${room}`, password && `${tr('password')} ${password}`].filter(Boolean).join('\n');
+    $('invite-copy').onclick = (e) => copyText(organiser ? url : invitation, e.currentTarget);
     if (!$('invite-dialog').open) $('invite-dialog').showModal();
   }
 
@@ -422,30 +428,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
     $('room-settings-btn').onclick = () => { settingsOpen = !settingsOpen; render(); };
 
     const settings = (changes) => mcp.request({ type: 'settings', ...changes }).catch((err) => { fail(err); render(); });
-    $('room-private').onchange = async (e) => {
-      if (e.target.checked) {
-        // Private takes effect once there is a password.
-        $('password-form').hidden = false;
-        $('password-save').textContent = tr('setPassword');
-        $('room-password').focus();
-      } else {
-        $('password-form').hidden = true;
-        await settings({ private: false });
-      }
-    };
-    $('password-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const password = $('room-password').value;
-      try {
-        await mcp.request({ type: 'settings', private: true, password });
-        $('room-password').value = '';
-        document.activeElement?.blur();
-        toast(tr('passwordSaved'));
-        render();
-      } catch (err) {
-        fail(err);
-      }
-    };
     $('room-autoplay').onchange = (e) => settings({ autoplay: e.target.checked });
     $('room-limit').onchange = (e) => settings({ limit: Number(e.target.value) });
     $('queue-clear').onclick = () => queue('clear');
@@ -527,5 +509,5 @@ export function createKaraoke({ api, player, mcp, toast, copyText }) {
 
   bind();
   render();
-  return { addFiles, addItems, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, closeOverlay };
+  return { addFiles, addItems, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, openInvite, closeOverlay };
 }

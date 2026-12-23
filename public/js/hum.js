@@ -11,7 +11,7 @@ const average = (notes) => notes.reduce((a, n) => a + n.pitch, 0) / Math.max(1, 
 
 /** The track that carries the tune: the sung one if there are lyrics, else the highest melodic part. */
 export function findMelodyTrack(score) {
-  const melodic = score.tracks.filter((t) => t.notes.length && !(t.channel === 9 && t.role === 'other'));
+  const melodic = score.tracks.filter((t) => t.notes.length && !(t.percussion && t.role === 'other'));
   const loose = score.lyricLines.length && !melodic.some((t) => t.lyrics.length);
   if (loose) {
     // Karaoke MIDI keeps the words apart from the tune: match the part whose notes start with the syllables.

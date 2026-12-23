@@ -37,7 +37,7 @@
           <button type="button" class="seg-btn" data-view="score" data-testid="view-tab-score" data-i18n="viewScore" aria-pressed="true">Score</button>
         </div>
 
-        <button type="button" id="mcp-pill" class="pill mcp-pill" data-testid="mcp-pill" data-status="connecting" title="MCP Agent connection — click to configure">
+        <button type="button" id="mcp-pill" class="pill mcp-pill" data-testid="mcp-pill" data-status="connecting" title="Connect an AI — click for the QR code">
           <span class="mcp-dot" aria-hidden="true"></span>
           <span class="mcp-label">MCP · <strong id="mcp-room-badge">----</strong></span>
         </button>
@@ -176,6 +176,7 @@
             <span id="qr-small" class="qr-box"></span>
             <span class="qr-card-text"><strong data-i18n="scanTitle">Scan to join</strong><span data-i18n="scanText">Control the room with Muse, another AI or your phone</span></span>
           </button>
+          <div id="queue-access" class="room-access" data-testid="queue-access" hidden></div>
           <label class="singer-field"><span data-i18n="yourName">Your name</span>
             <input type="text" id="singer-name" class="input" data-testid="singer-name" maxlength="24" autocomplete="nickname" data-i18n-placeholder="yourNameHint" placeholder="Shown on songs you add"></label>
 
@@ -197,14 +198,6 @@
             <div id="room-settings" class="room-settings" data-testid="room-settings" hidden>
               <p id="host-only" class="help-text" data-i18n="hostOnly">Only the organiser can change these.</p>
               <fieldset id="host-settings">
-                <div class="field-row field-switch">
-                  <label for="room-private" data-i18n="privateRoom">Private room</label>
-                  <input type="checkbox" id="room-private" class="switch" data-testid="room-private">
-                </div>
-                <form id="password-form" class="inline-form" hidden>
-                  <input type="password" id="room-password" class="input" data-testid="room-password" minlength="4" maxlength="64" autocomplete="new-password" required data-i18n-placeholder="passwordHint" placeholder="Password, 4 or more characters">
-                  <button type="submit" id="password-save" class="btn btn-gold btn-sm" data-testid="password-save"></button>
-                </form>
                 <div class="field-row field-switch">
                   <label for="room-autoplay" data-i18n="autoplayNext">Play the next song automatically</label>
                   <input type="checkbox" id="room-autoplay" class="switch" data-testid="room-autoplay">
@@ -324,7 +317,7 @@
       <button type="button" role="tab" class="drawer-tab is-active" data-tab="profiles" data-testid="tab-profiles" data-i18n="tabProfiles" aria-selected="true">Profiles</button>
       <button type="button" role="tab" class="drawer-tab" data-tab="tracks" data-testid="tab-tracks" data-i18n="tabTracks" aria-selected="false">Tracks</button>
       <button type="button" role="tab" class="drawer-tab" data-tab="audio" data-testid="tab-audio" data-i18n="tabAudio" aria-selected="false">Audio &amp; MIDI</button>
-      <button type="button" role="tab" class="drawer-tab" data-tab="mcp" data-testid="tab-mcp" data-i18n="tabMcp" aria-selected="false">MCP Agent</button>
+      <button type="button" role="tab" class="drawer-tab" data-tab="mcp" data-testid="tab-mcp" data-i18n="tabMcp" aria-selected="false">Connect AI</button>
       <button type="button" role="tab" class="drawer-tab" data-tab="display" data-testid="tab-display" data-i18n="tabDisplay" aria-selected="false">Display</button>
     </nav>
 
@@ -442,7 +435,7 @@
         </div>
       </section>
 
-      <!-- Tab 4: MCP Agent -->
+      <!-- Tab 4: Connect AI -->
       <section class="drawer-panel" data-panel="mcp" data-testid="panel-mcp" hidden>
         <div class="panel-group">
           <div class="mcp-status-card">
@@ -450,9 +443,20 @@
               <span class="mcp-dot" id="drawer-mcp-dot"></span>
               <strong id="drawer-mcp-status" data-testid="mcp-status">Connecting…</strong>
             </div>
-            <span id="webmcp-status" class="help-text"></span>
           </div>
         </div>
+
+        <div class="panel-group connect-box">
+          <button type="button" id="drawer-qr-btn" class="drawer-qr" data-testid="drawer-qr" data-i18n-aria="scanTitle" aria-label="Scan to join"><span id="drawer-qr" class="qr-box"></span></button>
+          <ol>
+            <li data-i18n="invite1">Point your phone’s camera at the code and open the link.</li>
+            <li data-i18n="invite2">Follow the steps to connect Muse, or copy the prompt into another AI.</li>
+            <li data-i18n="invite3">Talk or type: “next song”, “add this one”, “drums off”.</li>
+          </ol>
+          <a id="drawer-connect" class="btn btn-outline btn-sm" data-testid="drawer-connect" target="_blank" rel="noopener" data-i18n="connectHere">Connect an AI on this device</a>
+        </div>
+
+        <div id="drawer-access" class="panel-group room-access" data-testid="drawer-access" hidden></div>
 
         <div class="panel-group">
           <h3 class="panel-label" data-i18n="roomCode">Room Code</h3>
@@ -461,22 +465,6 @@
             <button type="submit" class="btn btn-gold btn-sm" data-testid="mcp-room-save" data-i18n="connectBtn">Connect</button>
             <button type="button" id="mcp-new-room" class="btn btn-outline btn-sm" data-testid="mcp-new-room" data-i18n="newCodeBtn">New Code</button>
           </form>
-        </div>
-
-        <div class="panel-group">
-          <div class="panel-head-row">
-            <h3 class="panel-label" data-i18n="mcpEndpointLabel">Streamable HTTP MCP Endpoint</h3>
-            <button type="button" id="copy-mcp-url" class="copy-btn" data-testid="copy-mcp-url" data-i18n="copyUrl">Copy URL</button>
-          </div>
-          <code id="mcp-endpoint-url" class="code-box mono" data-testid="mcp-endpoint-url"></code>
-        </div>
-
-        <div class="panel-group">
-          <div class="panel-head-row">
-            <h3 class="panel-label" data-i18n="mcpConfigLabel">MCP Config (Muse / Antigravity / Claude)</h3>
-            <button type="button" id="copy-mcp-config" class="copy-btn" data-testid="copy-mcp-config" data-i18n="copyJson">Copy JSON</button>
-          </div>
-          <pre id="mcp-config-snippet" class="code-pre mono" data-testid="mcp-config-snippet"></pre>
         </div>
 
         <div class="panel-group">
@@ -558,7 +546,8 @@
         <li data-i18n="invite3">Talk or type: “next song”, “add this one”, “drums off”.</li>
       </ol>
       <p id="invite-code"></p>
-      <button type="button" id="invite-copy" class="btn btn-gold btn-sm" data-testid="invite-copy" data-i18n="copyInvite">Copy link</button>
+      <p id="invite-password" class="invite-password" data-testid="invite-password" hidden></p>
+      <button type="button" id="invite-copy" class="btn btn-gold btn-sm" data-testid="invite-copy" data-i18n="copyInvite">Copy invitation</button>
     </div>
   </dialog>
 
