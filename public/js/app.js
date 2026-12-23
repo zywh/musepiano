@@ -1574,7 +1574,7 @@ window.addEventListener('resize', () => karaokeBg.resize());
 
 /* ===== Boot ===== */
 initScoreRenderer();
-karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText });
+karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, closeDrawer });
 bindEvents();
 renderMcpUi();
 renderMcpLog();

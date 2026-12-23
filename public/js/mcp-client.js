@@ -54,7 +54,7 @@ function formatCommandSummary(method, params, state) {
   if (method === 'loadDemo') {
     return t('mcpLoadedDemo', lang, { title: state?.title || (lang === 'zh' ? '示例曲目' : 'Demo') });
   }
-  if (method === 'loadUrl') {
+  if (method === 'loadUrl' || method === 'practise') {
     return t('mcpLoadedUrl', lang, { title: state?.title || params?.url || '' });
   }
   if (method === 'getState') return t('mcpReadState', lang);
@@ -455,6 +455,15 @@ export class McpClient {
       return { result, summary };
     }
 
+    if (method === 'practise') {
+      const result = await this.onPractise(params?.song);
+      const summary = formatCommandSummary(method, params, result);
+      window.dispatchEvent(new CustomEvent('piano:command', {
+        detail: { cmd: { song: params?.song }, summary, source: 'mcp' }
+      }));
+      return { result, summary };
+    }
+
     if (method === 'loadUrl') {
       const result = await api.loadUrl(params?.url);
       const summary = formatCommandSummary(method, params, result);
@@ -556,19 +565,21 @@ export class McpClient {
       },
       {
         name: 'piano_load_song',
-        description: 'Load the built-in choir demo song (demo: true, optional lang: "zh"|"en") or a MIDI/MuseScore/MusicXML URL.',
+        description: 'Load the built-in choir demo song (demo: true, optional lang: "zh"|"en") a MIDI/MuseScore/MusicXML URL, or a song that the room already has (song: its title).',
         inputSchema: {
           type: 'object',
           properties: {
             demo: { type: 'boolean' },
             lang: { type: 'string', enum: ['zh', 'en'] },
-            url: { type: 'string' }
+            url: { type: 'string' },
+            song: { type: 'string' }
           }
         },
         execute: async (params) => {
           if (params?.demo) return (await this._dispatchRpcMethod('loadDemo', { lang: params.lang })).result;
           if (params?.url) return (await this._dispatchRpcMethod('loadUrl', { url: params.url })).result;
-          throw new Error('Provide demo: true or url');
+          if (params?.song) return (await this._dispatchRpcMethod('practise', { song: params.song })).result;
+          throw new Error('Provide demo: true, url or song');
         }
       }
     ];
