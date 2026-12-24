@@ -297,7 +297,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_load_song",
     description:
-      "Load the built-in 4-part SATB choir demo piece (demo: true; lang: 'zh' for the Chinese demo or 'en' for Amazing Grace) or load a score from a URL (url), straight into the player. In a karaoke room use karaoke_queue `add` instead, so that nobody's song is interrupted.",
+      "Load the built-in 4-part SATB choir demo piece (demo: true; lang: 'zh' for the Chinese demo or 'en' for Amazing Grace) or load a score from a URL (url), straight into the player. Or open a song that the room already has (song) in the score view for practice, which leaves the queue as it is. In a karaoke room use karaoke_queue `add` instead, so that nobody's song is interrupted.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -316,6 +316,10 @@ const TOOLS: McpTool[] = [
           type: "string",
           description:
             "HTTPS URL of a score file: .mid, .kar, .mscz, .mscx, .musicxml, .mxl, .abc, .mei, .krn, .gp3–.gp5, .gpx, .gp, .capx, or UltraStar .txt.",
+        },
+        song: {
+          type: "string",
+          description: "Title, or part of the title, of a song in the room's queue to open for practice.",
         },
         room: ROOM_PROP,
         password: PASSWORD_PROP,
@@ -556,9 +560,12 @@ async function executeTool(
       } else if (typeof rest.url === "string" && rest.url.trim()) {
         rpcMethod = "loadUrl";
         rpcParams = { url: rest.url.trim() };
+      } else if (typeof rest.song === "string" && rest.song.trim()) {
+        rpcMethod = "practise";
+        rpcParams = { song: rest.song.trim() };
       } else {
         return toolResult(
-          "Provide either `demo: true` to load the built-in choir demo or `url` pointing to a MIDI/MuseScore/MusicXML file.",
+          "Provide `demo: true` to load the built-in choir demo, `url` pointing to a MIDI/MuseScore/MusicXML file, or `song` naming a song that the room already has.",
           true
         );
       }

@@ -232,11 +232,6 @@
   font-weight: 800;
 }
 
-.staff-part-label.is-zh {
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
 .staff-glyph-fill {
   fill: var(--score-ink);
 }

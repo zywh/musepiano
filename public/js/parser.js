@@ -57,6 +57,18 @@ export function detectRole(name) {
   return 'other';
 }
 
+const PLACEHOLDER_NAME = /^(part|track|voice|vocals?|staff|声部|人声|音轨)?\s*\d*$/i;
+
+/** Two sung parts that the score leaves unnamed are taken as a duet: the higher one female, the lower one male. */
+function nameUnnamedDuet(tracks, hasLyrics) {
+  const parts = tracks.filter((t) => t.notes.length && !t.percussion && t.role !== 'piano');
+  if (!hasLyrics || parts.length !== 2 || !parts.every((t) => PLACEHOLDER_NAME.test(t.name.trim()))) return;
+  const pitch = (t) => t.notes.reduce((sum, n) => sum + n.pitch, 0) / t.notes.length;
+  const [high, low] = parts.sort((a, b) => pitch(b) - pitch(a));
+  Object.assign(high, { name: 'Female', guessed: 'female' });
+  Object.assign(low, { name: 'Male', guessed: 'male' });
+}
+
 // ===== Lightweight XML DOM fallback for non-browser runtimes (Node smoke tests) =====
 function parseXmlFallback(xml) {
   const unesc = (s) =>
@@ -587,7 +599,7 @@ function parseMusicXmlDoc(doc, filename) {
   const pl = firstTag(rootEl, 'part-list');
   if (pl) {
     kids(pl, 'score-part').forEach((sp) => {
-      names[sp.getAttribute('id')] = (kidText(sp, 'part-name') || kidText(sp, 'part-abbreviation') || sp.getAttribute('id') || '').trim();
+      names[sp.getAttribute('id')] = (kidText(sp, 'part-name') || kidText(sp, 'part-abbreviation') || '').trim();
       kids(sp, 'midi-instrument').forEach((mi) => {
         if (kidText(mi, 'midi-channel') === '10') drumParts.add(sp.getAttribute('id'));
         const note = parseInt(kidText(mi, 'midi-unpitched'), 10);
@@ -931,6 +943,8 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
       lyrics,
     };
   });
+
+  nameUnnamedDuet(tracks, !!looseLyrics?.length || tracks.some((t) => t.lyrics.length));
 
   // Pick best lyric source for Karaoke lyricLines (prefer soprano/vocal track with lyrics, else looseLyrics)
   const primaryTrack =

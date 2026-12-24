@@ -1,5 +1,8 @@
 // Live-synced Choir Sheet Music Renderer — Standard Staff Notation (SVG)
 
+import { scorePartName } from './i18n.js';
+import { partColors } from './part-colors.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MEASURES_PER_SYSTEM = 4;
 const COMPACT_MAX_WIDTH = 560;
@@ -23,16 +26,6 @@ const KEY_INFO = {
   '7': { major: 'C♯ major', minor: 'A♯ minor' },
 };
 
-const ROLE_META = {
-  soprano: { short: 'S', shortZh: '女高', label: 'Soprano', labelZh: '女高', color: '#f472b6' },
-  alto: { short: 'A', shortZh: '女低', label: 'Alto', labelZh: '女低', color: '#38bdf8' },
-  tenor: { short: 'T', shortZh: '男高', label: 'Tenor', labelZh: '男高', color: '#34d399' },
-  bass: { short: 'B', shortZh: '男低', label: 'Bass', labelZh: '男低', color: '#a78bfa' },
-  piano: { short: 'P', shortZh: '钢琴', label: 'Piano', labelZh: '钢琴', color: '#94a3b8' },
-  other: { short: 'V', shortZh: '声部', label: 'Part', labelZh: '声部', color: '#fbbf24' },
-};
-
-const KNOWN_ROLES = new Set(['soprano', 'alto', 'tenor', 'bass', 'piano']);
 const VOCAL_ROLES = new Set(['soprano', 'alto', 'tenor', 'bass']);
 
 // Diatonic letter pitch classes: C=0, D=2, E=4, F=5, G=7, A=9, B=11
@@ -59,12 +52,19 @@ function keyDisplayName(fifths, mode = 'major', lang = 'en') {
     : raw;
 }
 
-function partLabel(track, lang = 'en') {
-  const rm = ROLE_META[track.role] || ROLE_META.other;
-  if (lang === 'zh') {
-    return KNOWN_ROLES.has(track.role) ? rm.labelZh : (track.name || rm.labelZh);
-  }
-  return track.name || rm.label;
+let measureContext = null;
+/** The name that the score gives a part, shortened to fit beside the staff: { text, size, width }. */
+function fitPartName(name, maxWidth) {
+  measureContext ||= document.createElement('canvas').getContext('2d');
+  const widthAt = (text, size) => {
+    measureContext.font = `800 ${size}px system-ui, sans-serif`;
+    return measureContext.measureText(text).width;
+  };
+  let size = 12;
+  while (size > 9 && widthAt(name, size) > maxWidth) size--;
+  let text = name;
+  while (text.length > 1 && widthAt(text, size) > maxWidth) text = text.replace(/…$/, '').slice(0, -1).trimEnd() + '…';
+  return { text, size, width: widthAt(text, size) };
 }
 
 function keyAlterMap(fifths) {
@@ -664,15 +664,19 @@ export class ScoreRenderer {
 
     const parts = htmlEl('div', 'score-parts-legend');
     for (const t of tracks) {
-      const rm = ROLE_META[t.role] || ROLE_META.other;
       const chip = htmlEl('span', 'score-part-chip');
-      chip.style.setProperty('--part-color', rm.color);
+      chip.style.setProperty('--part-color', this._partColor(t));
       chip.appendChild(htmlEl('span', 'score-part-dot'));
-      chip.appendChild(htmlEl('span', 'score-part-name', partLabel(t, lang)));
+      chip.appendChild(htmlEl('span', 'score-part-name', scorePartName(t, lang)));
       parts.appendChild(chip);
     }
     header.appendChild(parts);
     return header;
+  }
+
+  _partColor(track) {
+    const all = this.score.tracks;
+    return partColors(all)[all.indexOf(track)];
   }
 
   _renderStaffSystem(tracks, sysMeasures, slotCount, indexed, eventGrid, isFirstSystem, isLastSystem, prevMeasure, defaultFifths = 0) {
@@ -683,8 +687,9 @@ export class ScoreRenderer {
     const fifths = clampFifths(m0.fifths ?? defaultFifths);
     const showTimeSig = isFirstSystem || !prevMeasure || prevMeasure.num !== m0.num || prevMeasure.den !== m0.den;
 
-    const pillW = isZh ? 32 : 22;
-    const leftX = multiPart ? (isZh ? 48 : 38) : 14;
+    const labels = multiPart ? tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), this._compact ? 60 : 92)) : [];
+    const pillW = Math.max(22, ...labels.map((label) => Math.ceil(label.width) + 10));
+    const leftX = multiPart ? pillW + 16 : 14;
     const clefX = leftX + 6;
     const keyX = clefX + 32;
     const keyW = Math.abs(fifths) * 9.5;
@@ -778,21 +783,22 @@ export class ScoreRenderer {
 
     for (let ti = 0; ti < tracks.length; ti++) {
       const track = tracks[ti];
-      const rm = ROLE_META[track.role] || ROLE_META.other;
+      const label = labels[ti];
       const { staffTop, notesG } = rows[ti];
       const clef = indexed.get(track.index).clef;
       const trackG = svgEl('g', { class: 'staff-track' });
-      trackG.style.setProperty('--part-color', rm.color);
+      trackG.style.setProperty('--part-color', this._partColor(track));
 
       if (multiPart) {
+        trackG.appendChild(svgEl('title', {}, scorePartName(track, this.options.lang)));
         trackG.appendChild(svgEl('rect', {
           x: 4, y: staffTop + 8, width: pillW, height: 24, rx: 6,
           class: 'staff-part-pill',
         }));
         trackG.appendChild(svgEl('text', {
           x: 4 + pillW / 2, y: staffTop + 24, 'text-anchor': 'middle',
-          class: isZh ? 'staff-part-label is-zh' : 'staff-part-label',
-        }, isZh ? rm.shortZh : rm.short));
+          class: 'staff-part-label', style: `font-size: ${label.size}px`,
+        }, label.text));
       }
 
       const staffEndX = contentX + sysMeasures.length * measureW;

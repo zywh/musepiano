@@ -185,6 +185,8 @@ export const STRINGS = {
     pause: 'Pause',
     stopTitle: 'Stop',
     partAll: 'All',
+    partFemale: 'Female',
+    partMale: 'Male',
     partSoprano: 'S',
     partAlto: 'A',
     partTenor: 'T',
@@ -261,6 +263,7 @@ export const STRINGS = {
     enableLoop: 'Enable Loop',
     clearLoop: 'Clear Loop',
     loadSong: 'Load Song',
+    roomSongs: 'Already imported',
     loadLocalFile: 'Load Local File…',
     loadDemoEn: 'Demo (English)',
     loadDemoZh: 'Demo (中文)',
@@ -507,6 +510,8 @@ export const STRINGS = {
     pause: '暂停',
     stopTitle: '停止',
     partAll: '全部',
+    partFemale: '女声',
+    partMale: '男声',
     partSoprano: '女高',
     partAlto: '女低',
     partTenor: '男高',
@@ -583,6 +588,7 @@ export const STRINGS = {
     enableLoop: '启用循环',
     clearLoop: '清除循环',
     loadSong: '加载乐曲',
+    roomSongs: '已导入的歌',
     loadLocalFile: '选择本地文件…',
     loadDemoEn: '示例（英文）',
     loadDemoZh: '示例（中文）',
@@ -716,6 +722,11 @@ export function timbreGroupName(group, lang = 'en') {
   return t(key, lang);
 }
 
+/** What the score calls a part, or the voice it was taken for when the score gives no name. */
+export function scorePartName(track, lang = 'en') {
+  return track.guessed ? t(track.guessed === 'female' ? 'partFemale' : 'partMale', lang) : track.name;
+}
+
 export function trackDisplayName(track, lang = 'en', karaoke = false) {
   if (!track) return '';
   // In karaoke the piano part is whichever instruments the singers picked.
@@ -727,5 +738,5 @@ export function trackDisplayName(track, lang = 'en', karaoke = false) {
   if (role === 'tenor') return '男高音';
   if (role === 'bass') return '男低音';
   if (role === 'piano') return '钢琴';
-  return track.name || '';
+  return scorePartName(track, lang) || '';
 }

@@ -1240,6 +1240,7 @@ export class ChoirPlayer {
       tracks: this.tracks.map((t) => ({
         index: t.index,
         name: t.name,
+        guessed: t.guessed,
         role: t.role,
         mute: t.mute,
         solo: t.index === soloIdx,
