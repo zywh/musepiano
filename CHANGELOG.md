@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.4.0 - 2026-12-24
+
+### Added
+
+- **Visit statistics** for musepiano.ca with Google Analytics. Room codes, passwords, keys and song names are not reported, and advertising features are off. Copies of the site on another address do not report anything.
+
 ## 1.3.1 - 2026-12-23
 
 ### Fixed
