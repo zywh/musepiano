@@ -57,7 +57,7 @@ You only need this if you want your own instance — the hosted one at musepiano
    npm run deploy   # wrangler deploy
    ```
 
-   Visit statistics (`public/js/analytics.js`) run only on musepiano.ca. For your own, change the hostname and the Measurement ID there. In that property, turn off **Form interactions** under Enhanced measurement: those events contain the page address with the room code.
+   Visit statistics (`public/js/analytics.js`) run only on musepiano.ca. For your own, change the hostname and the Measurement ID there. In that property, under Enhanced measurement, turn off **Form interactions** and the page views **based on browser history events**: both contain the page address with the room code. As a second guard, add `room`, `key`, `host`, `password`, `name`, `url` and `title` under Redact data → URL query parameters.
 
    The first deploy creates the `PianoRoom` Durable Object (the migration is declared in `wrangler.jsonc`).
 4. Optional: shared Google Drive folders are read from Drive's embeddable folder page, which is not a documented API and lists large folders only in part. To use the official API instead, create a Google Cloud API key with the Drive API enabled and store it as a secret:

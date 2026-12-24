@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.4.1 - 2026-12-24
+
+### Fixed
+
+- The first page view sent to Google Analytics no longer contains the room code.
+
 ## 1.4.0 - 2026-12-24
 
 ### Added
