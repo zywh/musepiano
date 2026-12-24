@@ -21,4 +21,5 @@ Include what you found, how to reproduce it, and the impact you believe it has. 
 - Score files are parsed in the browser. In Practice Mode they stay there; the Worker / Durable Object layer only relays control messages and state.
 - **Songs added to a karaoke queue are uploaded** to the room's Durable Object so that the playing device can fetch them. Anyone in the room can fetch them too. They are deleted when removed from the queue, or 24 hours after the room was last used.
 - When a person or an AI opens a link, the Worker fetches that HTTPS address and passes on only score and zip files. Files opened this way in Practice Mode are not stored on the server.
+- **Visit statistics.** musepiano.ca uses Google Analytics, which sets cookies. The page reports its path without the room code, password or keys, and advertising features are off. Copies of the site on another address load nothing from Google Analytics.
 - Reports about the hosted instance at musepiano.ca are welcome through the same private channel.
