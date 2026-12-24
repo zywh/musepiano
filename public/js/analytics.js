@@ -1,8 +1,8 @@
 // Google Analytics for the hosted site: counts visits to musepiano.ca, and does nothing on any other address.
 // Room codes and keys travel in page addresses, so only the path and campaign tags are reported.
 (() => {
-  const MEASUREMENT_ID = '';
-  if (!MEASUREMENT_ID || location.hostname !== 'musepiano.ca') return;
+  const MEASUREMENT_ID = 'G-T3ZF5GNWD1';
+  if (location.hostname !== 'musepiano.ca') return;
 
   const publicAddress = (address) => {
     const url = new URL(address);
