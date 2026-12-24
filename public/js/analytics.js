@@ -13,7 +13,7 @@
 
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
-  gtag('js', new Date());
+  // Before 'js': Google's tag sends the first page view as soon as it reads that command.
   gtag('set', {
     page_location: publicAddress(location.href),
     page_referrer: document.referrer && publicAddress(document.referrer),
@@ -22,6 +22,7 @@
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
   });
+  gtag('js', new Date());
   gtag('config', MEASUREMENT_ID);
 
   const script = document.createElement('script');
