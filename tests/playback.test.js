@@ -176,3 +176,14 @@ test('the sample scores without repeats play front to back', async () => {
     assert.ok(score.durationSec > 5, name);
   }
 });
+
+test('a note held over several measures stops where the music repeats', async () => {
+  const held = (types, before = '', after = '') => `${before}<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration>${types.map((x) => `<tie type="${x}"/>`).join('')}<voice>1</voice></note>${after}`;
+  const score = await parseScoreBuffer(bytes(`<score-partwise><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${held(['start'])}</measure>
+    <measure number="2">${held(['stop', 'start'], '', BACK)}</measure>
+    <measure number="3">${held(['stop'])}</measure></part></score-partwise>`), 'test.musicxml');
+  assert.equal(playedBars(score), '1 2 1 2 3');
+  const bar = score.played.measures[0].endTick;
+  assert.deepEqual(score.played.tracks[0].notes.map((n) => [n.startTick / bar, n.endTick / bar]), [[0, 2], [2, 5]]);
+});
