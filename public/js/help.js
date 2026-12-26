@@ -46,6 +46,7 @@ const HELP = {
         <p>Finale, Sibelius and Dorico files cannot be opened directly: export them as MusicXML. LilyPond: export MIDI. PDFs and photos of sheet music are pictures, so convert them with a music scanning app first.</p>`],
       ['Sound', `<ul>
         <li>In <b>Setup → Audio &amp; MIDI</b>, choose the speakers or a MIDI device. With MIDI, drums go out on channel 10 and the mixing is up to your equipment.</li>
+        <li>All sounds are open and free: VSCO 2 Community Edition (CC0), Splendid Grand Piano (public domain) and Musyng Kite (CC BY-SA 3.0). <a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">Sources and licences</a></li>
         <li><b>No sound on an iPhone?</b> Turn off the silent switch.</li>
         <li><b>No MIDI device listed?</b> Use Chrome or Edge, and allow MIDI when asked.</li></ul>`],
     ],
@@ -92,6 +93,7 @@ const HELP = {
         <p>Finale、Sibelius、Dorico 的文件不能直接打开，请先导出为 MusicXML；LilyPond 请导出 MIDI。PDF 和乐谱照片是图片，请先用识谱软件转换。</p>`],
       ['声音', `<ul>
         <li>在「设置 → 音频与 MIDI」里选择扬声器或 MIDI 设备。用 MIDI 时，鼓走第 10 通道，混音由您的音响设备处理。</li>
+        <li>所有音色都是开放、免费的：VSCO 2 Community Edition（CC0）、Splendid Grand Piano（公有领域）、Musyng Kite（CC BY-SA 3.0）。<a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">来源和许可</a></li>
         <li><b>iPhone 没有声音？</b>请关闭侧面的静音开关。</li>
         <li><b>找不到 MIDI 设备？</b>请用 Chrome 或 Edge，并允许使用 MIDI。</li></ul>`],
     ],
