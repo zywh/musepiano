@@ -34,9 +34,12 @@ The on-screen controls cover all three modes — and everything they do can also
 - **One device plays, the rest are remote controls.** The main display sends its sound to speakers, or over MIDI to your own instruments and mixer.
 - **Private rooms** — the organiser can set a password and limit the waiting songs per person.
 - **Backing band** — a drum track generated to fit the song (two kits, six rhythms), a main and an optional second instrument, and a hummed guide melody in a woman's or a man's voice.
+- **Mixing desk** — add instruments that play along with the song's harmony, plug in up to four microphones, and set tone, reverb, pan and level for each. Auto balance matches voices and instruments, and a pitch guide shows how the singing follows the tune.
 - **Everything over MCP** — *"Next song."* — *"Put Amazing Grace first."* — *"Drums off."* — *"Hum the tune in a man's voice."*
 
 ![Karaoke room with the shared song queue](docs/screenshots/karaoke-room.png)
+
+![Mixing desk with added instruments and a microphone](docs/screenshots/karaoke-mixer.png)
 
 These extras appear in Karaoke Mode only; Practice Mode stays plain.
 

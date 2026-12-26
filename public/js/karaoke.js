@@ -1,10 +1,11 @@
-import { INSTRUMENTS } from './audio.js';
 import { DRUM_STYLES } from './drums.js';
 import { SCORE_ACCEPT } from './formats.js';
 import { drawQr } from './qr.js';
 import { createRoomAccess } from './room-access.js';
 import { parseScoreBuffer } from './parser.js';
-import { t, timbreDisplayName, timbreGroupName } from './i18n.js';
+import { createMixerView, fillInstruments } from './mixer-view.js';
+import { createPitchView } from './pitch-view.js';
+import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const INTRO_MS = 3500;
@@ -181,6 +182,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     if (!room || !room.isStage) {
       // Another device plays now, so this one falls silent.
       if (room && inKaraoke() && player.state().playing) player.stop();
+      if (room) player.player.mixer.closeMics();
       if (room) {
         handledSeq = room.seq;
         wasRemote = true;
@@ -230,7 +232,9 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   }
 
   function showMixer(on) {
+    if ($('mixer').hidden === !on) return;
     $('mixer').hidden = !on;
+    mixerView.setOpen(on);
     $('dock-mixer').setAttribute('aria-expanded', String(on));
   }
 
@@ -396,27 +400,17 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const l = lang();
     if (l === mixerLang) return;
     mixerLang = l;
-    for (const [id, none] of [['mix-inst1', false], ['mix-inst2', true]]) {
-      const sel = $(id);
-      sel.replaceChildren();
-      if (none) sel.append(new Option(tr('noSecondInstrument'), ''));
-      const groups = new Map();
-      for (const [timbre, [label, , group]] of Object.entries(INSTRUMENTS)) {
-        if (group === 'Percussion') continue; // Drums have their own controls
-        if (!groups.has(group)) {
-          const g = document.createElement('optgroup');
-          g.label = timbreGroupName(group, l);
-          groups.set(group, g);
-          sel.append(g);
-        }
-        groups.get(group).append(new Option(timbreDisplayName(timbre, label, l), timbre));
-      }
-    }
+    fillInstruments($('mix-inst1'), l);
+    fillInstruments($('mix-inst2'), l, tr('noSecondInstrument'));
     $('mix-style').replaceChildren(...DRUM_STYLES.map((s) => new Option(tr('style_' + s), s)));
   }
 
+  const mixerView = createMixerView({ api, player: player.player, strips: $('mixer-strips'), master: $('mixer-master'), lang });
+  const updatePitchGuide = createPitchView({ player: player.player, root: $('pitch-guide'), canvas: $('pitch-canvas'), chips: $('pitch-chips'), lang });
+
   function renderControls(st) {
     layout();
+    updatePitchGuide();
     if (!inKaraoke()) return;
     fillMixer();
     const k = st.karaoke;
@@ -429,10 +423,13 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     put('mix-inst1', k.instrument);
     put('mix-inst2', k.instrument2);
     put('mix-style', k.drumStyle);
-    put('mix-drum-vol', String(Math.round(k.drumVol * 100)));
-    put('mix-guide-vol', String(Math.round(k.guideVol * 100)));
     $('mix-style').disabled = k.songHasDrums;
     $('own-drums').hidden = !k.songHasDrums;
+    if (st.mixer) {
+      $('mix-balance').setAttribute('aria-pressed', String(st.mixer.autoBalance));
+      $('mix-pitch').setAttribute('aria-pressed', String(st.mixer.pitchGuide));
+      mixerView.render(st);
+    }
   }
 
   // ===== Invitation =====
@@ -464,12 +461,19 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     change('mix-inst1', 'instrument');
     change('mix-inst2', 'instrument2');
     change('mix-style', 'drumStyle');
-    // Percentages under 2 would read as a 0-1 fraction, so send the fraction.
-    $('mix-drum-vol').onchange = (e) => api.setKaraoke({ drumVol: Number(e.target.value) / 100 });
-    $('mix-guide-vol').onchange = (e) => api.setKaraoke({ guideVol: Number(e.target.value) / 100 });
+    $('mix-add-instrument').onclick = () => api.setMixer({ add: [{}] });
+    $('mix-add-mic').onclick = (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      Promise.resolve(api.setMixer({ add: [{ microphone: true }] })).finally(() => { button.disabled = false; });
+    };
+    $('mix-balance').onclick = () => api.setMixer({ autoBalance: !api.state().mixer.autoBalance });
+    $('mix-pitch').onclick = () => api.setMixer({ pitchGuide: !api.state().mixer.pitchGuide });
+    $('mixer-close').onclick = () => { showMixer(false); $('dock-mixer').focus(); };
     $('dock-mixer').onclick = () => showMixer($('mixer').hidden);
     document.addEventListener('pointerdown', (e) => {
-      if (!$('mixer').hidden && !$('mixer').contains(e.target) && !$('dock-mixer').contains(e.target)) showMixer(false);
+      // The transport bar stays in use while mixing.
+      if (!$('mixer').hidden && !e.target.closest('.transport-bar')) showMixer(false);
     });
 
     $('queue-files').accept = SCORE_ACCEPT;

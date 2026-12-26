@@ -1,3 +1,5 @@
+import { PLAYS } from './backing.js';
+import { melodicInstruments } from './karaoke-mixer.js';
 import { t } from './i18n.js';
 
 const ROOM_STORAGE_KEY = 'piano.mcp.room';
@@ -79,6 +81,7 @@ function formatCommandSummary(method, params, state) {
   if (p.lang) bits.push(p.lang === 'zh' ? '中文' : 'English');
   if (p.profile) bits.push(`${lang === 'zh' ? '配置档' : 'Profile'}: ${p.profile}`);
   if (p.drum != null) bits.push(`${lang === 'zh' ? '鼓' : 'Drums'} ${p.drum ? (lang === 'zh' ? '开' : 'on') : (lang === 'zh' ? '关' : 'off')}`);
+  if (p.mixer) bits.push(t('mixer', lang));
   if (p.output) bits.push(`${lang === 'zh' ? '输出' : 'Output'}: ${p.output}`);
   if (p.click != null) bits.push(p.click ? (lang === 'zh' ? '开节拍器' : 'Click On') : (lang === 'zh' ? '关节拍器' : 'Click Off'));
   return bits.length ? bits.join(' · ') : method;
@@ -435,6 +438,14 @@ export class McpClient {
       return { result, summary: formatCommandSummary(method, params, result) };
     }
 
+    if (method === 'mixer') {
+      const { by, ...mixer } = params || {};
+      const changes = Object.keys(mixer).length > 0;
+      const st = changes ? await api.applyCommand({ action: 'status', mixer }, 'mcp') : api.state();
+      const result = { ...st.mixer, view: st.view, instruments: melodicInstruments(), plays: PLAYS };
+      return { result, summary: t(changes ? 'mixer' : 'mcpReadState', st.lang) };
+    }
+
     if (method === 'listTracks') {
       const st = api.state();
       const result = (st && st.tracks) || [];
@@ -524,6 +535,22 @@ export class McpClient {
           }
         },
         execute: async (params) => (await this._dispatchRpcMethod('applyCommand', params)).result
+      },
+      {
+        name: 'karaoke_mixer',
+        description: 'Karaoke mixing desk. No arguments: list the channels, instruments and microphones. add: [{ instrument, plays }] or [{ microphone: true }]; remove: [channel ids]; channels: [{ channel, vol, pan, low, mid, high, reverb, mute, solo, instrument, plays, octave }]; autoBalance; pitchGuide; reset.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            add: { type: 'array', items: { type: 'object' } },
+            remove: { type: 'array', items: { type: 'string' } },
+            channels: { type: 'array', items: { type: 'object' } },
+            autoBalance: { type: 'boolean' },
+            pitchGuide: { type: 'boolean' },
+            reset: { type: 'boolean' }
+          }
+        },
+        execute: async (params) => (await this._dispatchRpcMethod('mixer', params)).result
       },
       {
         name: 'piano_get_state',
