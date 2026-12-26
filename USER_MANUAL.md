@@ -46,8 +46,17 @@ A room and its songs are deleted 24 hours after it was last used.
 
 - **Previous song / Next song**
 - **Drums** — a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.
-- **Guide** — hums the tune in a woman's or a man's voice.
-- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, drum and guide volume.
+- **Guide** — hums or sings the tune in a woman's or a man's voice.
+- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, drum and guide volume, and the guide sound.
+
+**The real singing voice.** In **Mixer → Guide sound**, choose **Real singing voice**. It sings the lyrics in the file, in Chinese and English, or "la" if there are none. Lyrics in other scripts are hummed.
+
+- The first time, the computer that makes the sound downloads about 450 MB. After that the voice stays in the browser.
+- The voice is prepared phrase by phrase, ahead of the music. A phrase that is not ready yet is hummed. A new key or tempo needs new phrases.
+- Use a computer with a recent Chrome, Edge or Safari and graphics acceleration. Without it, preparing takes several times longer than the song.
+- The man's voice sounds young and light.
+- It plays through the speakers only. A MIDI device gets the notes, as before.
+- The voice is CHiAKi v1.8.3 (DiffSinger). If you publish a recording, [credit it](https://chiaki.ch/en/character/chiaki#terms), for example "Vocal: CHiAKi (DiffSinger)".
 
 With MIDI output, drums go out on channel 10 and the guide on a free channel, so your own equipment can mix them.
 
@@ -92,6 +101,7 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Sc
 | "What's in the queue?" | Reads out the waiting songs |
 | "Drums off." / "Bossa rhythm." | Changes the karaoke drums |
 | "Hum the tune in a man's voice." | Turns on the guide voice |
+| "Sing the words with a real voice." | Turns on the singing voice |
 
 ## iPhone note
 

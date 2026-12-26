@@ -64,7 +64,7 @@ Available MCP tools:
    - `lang`: `'zh' | 'en'` (switch UI language)
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
-   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (humming voice: `'off' | 'female' | 'male'`), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
+   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (guide voice: `'off' | 'female' | 'male'`), `guideStyle` (`'hum'`, or `'sing'` for a realistic voice that sings the lyrics; its first use downloads about 450 MB to the computer that makes the sound, so say so before you turn it on; `karaoke.singing` in the state shows the progress), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
    - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
    - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
@@ -134,7 +134,8 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | how do others join / 怎么邀请 | `karaoke_room({})`, then share `joinLink` |
 | drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
 | add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
-| hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male' })` |
+| hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male', guideStyle: 'hum' })` |
+| sing the words with a real voice / 用真人声唱 | `piano_control({ action: 'status', guide: 'female', guideStyle: 'sing' })` |
 
 Combine everything in one utterance into one call ("alto, from bar 12, a bit slower, score view, in Chinese" → single `piano_control` with `lang: 'zh'`, `part: 'alto'`, `measure: 12`, `tempoPct: 85`, `view: 'score'`, `action: 'play'`). Use `play` when the user wants to hear it now; use `status` or `piano_set_view` for live changes that must not restart playback.
 

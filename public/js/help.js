@@ -31,7 +31,7 @@ const HELP = {
       ['Karaoke controls', `<ul>
         <li><b>Previous / Next song</b> move through the queue.</li>
         <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
-        <li><b>Guide</b> hums the tune in a woman's or a man's voice.</li>
+        <li><b>Guide</b> hums the tune in a woman's or a man's voice. For a real voice that sings the words in Chinese or English, choose <b>Mixer → Guide sound → Real singing voice</b>. The first time, it downloads about 450 MB. It works best on a recent computer.</li>
         <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and the volumes. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
         <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
       ['Files you can open', `<ul class="help-formats">${formatList}</ul>
@@ -70,7 +70,7 @@ const HELP = {
       ['底部的卡拉OK 功能', `<ul>
         <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
         <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
-        <li><b>导唱：</b>用女声或男声哼出主旋律。</li>
+        <li><b>导唱：</b>用女声或男声哼出主旋律。想听真人声唱出中文或英文歌词，选「调音 → 导唱方式 → 真人声」。第一次使用要下载约 450 MB，较新的电脑效果最好。</li>
         <li><b>调音：</b>主乐器和第二乐器、两种鼓组、节奏型和音量。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
         <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
       ['支持的文件', `<ul class="help-formats">${formatList}</ul>

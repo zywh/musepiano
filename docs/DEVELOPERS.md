@@ -134,6 +134,12 @@ Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand
 - The control API also accepts Chinese voice-part names as input aliases (for example the soprano/alto/tenor/bass/piano names in Chinese) — see `public/js/player.js`. All documentation is in English.
 - A room code is a session identifier, not a credential: anyone who knows the code of an open page can control that page's playback, unless the room is private. See [SECURITY.md](../SECURITY.md).
 
+## The singing voice
+
+`public/js/sing-plan.js` cuts the tune into phrases and turns lyrics into phonemes. `singer.js` keeps the phrases of the current song ready, and `sing-worker.js` runs the models with ONNX Runtime Web, on WebGPU where there is one.
+
+The voice is CHiAKi v1.8.3, a DiffSinger voicebank. The worker reads the files it needs out of the official zip on Hugging Face with range requests, pinned to one revision, and keeps them in Cache Storage. [Its terms](https://chiaki.ch/en/character/chiaki#terms) allow use inside an app with credit, but not handing out the voicebank by itself, so do not add its files to this repository. If your copy of the site charges its users, the terms ask you to email the author.
+
 ## Releases
 
 To publish a version, raise `version` in `package.json` (and `package-lock.json`) and add a section with that number to `CHANGELOG.md` in the same pull request. When it reaches `main`, `.github/workflows/release.yml` creates the tag and the GitHub release from that section. Deploying the Worker stays a separate step.
