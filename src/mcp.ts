@@ -25,7 +25,7 @@ const SERVER_INSTRUCTIONS =
   "Controls the live MusePiano choir practice player at https://musepiano.ca. " +
   "Match the 4-character room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
   "Combine voice commands into a single `piano_control` call whenever possible. " +
-  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. " +
+  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. " +
   "A private room needs its key in the URL (?key=), or the password or key in the `password` argument.";
 
 const ROOM_PROP = {
@@ -425,6 +425,73 @@ const TOOLS: McpTool[] = [
   },
 ];
 
+const CHANNEL_PROPS = {
+  vol: { type: "integer", minimum: 0, maximum: 100, description: "Fader, 0–100 (80 is the usual place for an instrument, 70 for a microphone)." },
+  pan: { type: "integer", minimum: -100, maximum: 100, description: "-100 left, 0 centre, 100 right." },
+  low: { type: "integer", minimum: -12, maximum: 12, description: "Bass, in dB." },
+  mid: { type: "integer", minimum: -12, maximum: 12, description: "Middle, in dB." },
+  high: { type: "integer", minimum: -12, maximum: 12, description: "Treble, in dB." },
+  reverb: { type: "integer", minimum: 0, maximum: 100, description: "Hall sound, 0–100 (30 is normal)." },
+  mute: { type: "boolean" },
+  plays: {
+    type: "string",
+    enum: ["chords", "rhythm", "arpeggio", "bass", "melody", "harmony"],
+    description: "Added instruments: what to play. The notes are worked out from the song: held chords, strummed chords, broken chords, bass line, the tune, or a second voice below it.",
+  },
+  octave: { type: "integer", minimum: -2, maximum: 2, description: "Added instruments: octaves up or down." },
+  echo: { type: "boolean", description: "Microphones: take the speakers' sound out of the microphone. For a laptop's own microphone; leave it off for a singer's microphone." },
+};
+
+TOOLS.push({
+  name: "karaoke_mixer",
+  description:
+    "The karaoke mixing desk (调音台) of the device that makes the sound. With no arguments: every channel with its settings, the instruments to choose from, the microphones, and for each microphone the note being sung and whether it is in tune with the melody. With arguments: add instrument tracks that play along with the song, add singers' microphones, remove them, and set volume, pan, tone, reverb, mute and solo of any channel. For the drum kit and rhythm, and to turn the guide voice on, use piano_control.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      add: {
+        type: "array",
+        description: "Instruments or microphones to add, e.g. [{ instrument: 'cello', plays: 'bass' }] or [{ microphone: 'default', name: 'Amy' }]. At most 8 instruments and 4 microphones.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            instrument: { type: "string", description: "Instrument to add, from `instruments`, e.g. strings, guitar, flute." },
+            microphone: { type: "string", description: "Add a microphone instead: 'default', or part of a name from `microphones`. Somebody at the device may have to allow it once." },
+            name: { type: "string", description: "Microphones: the singer's name." },
+            ...CHANNEL_PROPS,
+          },
+        },
+      },
+      remove: { type: "array", items: { type: "string" }, description: "Ids of added instruments or microphones to remove, e.g. ['added2', 'mic1']." },
+      channels: {
+        type: "array",
+        description: "Changes to channels; settings that are left out stay as they are.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["channel"],
+          properties: {
+            channel: { type: "string", description: "Id or name: 'part1', 'drums', 'guide', 'added1', 'mic1', 'master'." },
+            ...CHANNEL_PROPS,
+            solo: { type: "boolean", description: "While any channel has solo, only those with solo are heard." },
+            instrument: { type: "string", description: "Another instrument for a part or an added instrument." },
+            second: { type: "string", description: "Parts of the song: second instrument, '' for none." },
+            microphone: { type: "string", description: "Microphones: use another device, by part of its name." },
+            name: { type: "string", description: "Microphones: the singer's name." },
+          },
+        },
+      },
+      autoBalance: { type: "boolean", description: "Keep voices and instruments in balance automatically. The faders then set how far each channel stands out." },
+      pitchGuide: { type: "boolean", description: "Show the tune and the pitch that is sung into the microphones on the display." },
+      reset: { type: "boolean", description: "Put pan, tone and reverb of all channels back to normal and clear every solo." },
+      room: ROOM_PROP,
+      password: PASSWORD_PROP,
+    },
+  },
+});
+
 interface JsonRpcRequest {
   jsonrpc?: string;
   id?: string | number | null;
@@ -586,6 +653,11 @@ async function executeTool(
       const { action, ...params } = rest;
       rpcMethod = `queue.${String(action ?? "list")}`;
       rpcParams = params;
+      break;
+    }
+    case "karaoke_mixer": {
+      rpcMethod = "mixer";
+      rpcParams = rest;
       break;
     }
     case "karaoke_room": {

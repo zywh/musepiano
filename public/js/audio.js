@@ -1,5 +1,6 @@
 import { DrumSynth, DRUM_KITS, DRUM_TIMBRES } from './drums.js';
 import { HumVoice } from './hum.js';
+import { NEUTRAL_STRIP } from './mixer.js';
 
 export const INSTRUMENTS = {
   'grand-piano': ['Grand Piano', '', 'Keys'],
@@ -56,6 +57,16 @@ export function layerGain(timbre, layer) {
   return Math.max(0.15, Math.min(5, LAYER_BLEND * Math.pow(10, diff / 20)));
 }
 
+/** Evens out the instruments for a channel of its own, so that equal faders sound about equally loud. */
+export const evenGain = (timbre) => Math.max(0.3, Math.min(3, Math.pow(10, (-28 - (LEVEL_DB[timbre] ?? -30)) / 20)));
+
+// General MIDI program numbers (from 0), for instruments that the app adds itself on a MIDI device.
+export const GM_NUMBERS = {
+  'grand-piano': 0, epiano: 4, organ: 19, accordion: 21, musicbox: 10, vibraphone: 11, choir: 52, oohs: 53, strings: 48,
+  violin: 40, viola: 41, cello: 42, pizzicato: 45, harp: 46, guitar: 24, bass: 32, flute: 73, clarinet: 71, oboe: 68,
+  sax: 65, trumpet: 56, horn: 60, shakuhachi: 77, koto: 107, dulcimer: 15, pad: 89,
+};
+
 export const MIXES = {
   choir: { label: 'Choir + piano', voices: ['choir'], piano: 'grand-piano' },
   strings: { label: 'String ensemble', voices: ['violin', 'viola', 'cello'], piano: 'grand-piano', pianoLayer: 'strings' },
@@ -108,7 +119,10 @@ export class AudioEngine {
 
     this.ctx = null;
     this.masterGain = null;
+    this.reverbIn = null;
+    this.direct = null; // Sounds that belong to no channel: metronome and test notes
     this.trackBuses = new Map();
+    this.strips = new Map(); // Mixer settings by channel, kept for channels that make no sound yet
     this.oscVoices = new Map();
 
     this.smplrMod = null;
@@ -121,6 +135,7 @@ export class AudioEngine {
     this.hum = null;
     this.humName = '';
     this.sentPrograms = new Map();
+    this.sentControls = new Map();
 
     this.noteLog = [];
     this.restorePrefs();
@@ -187,6 +202,7 @@ export class AudioEngine {
     if (typeof localStorage !== 'undefined') localStorage.setItem('piano.masterVol', String(this.masterVol));
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(this.masterVol, this.ctx.currentTime, 0.03);
+      this.reverbIn.gain.setTargetAtTime(this.masterVol, this.ctx.currentTime, 0.03);
     }
     return true;
   }
@@ -236,9 +252,16 @@ export class AudioEngine {
       conv.buffer = ir;
       const wet = this.ctx.createGain();
       wet.gain.value = 0.16;
-      this.masterGain.connect(conv);
+      this.reverbIn = this.ctx.createGain();
+      this.reverbIn.gain.value = this.masterVol;
+      this.reverbIn.connect(conv);
       conv.connect(wet);
       wet.connect(comp);
+      this.direct = this.ctx.createGain();
+      this.direct.connect(this.masterGain);
+      this.direct.connect(this.reverbIn);
+      this.masterMeter = this.ctx.createAnalyser();
+      lim.connect(this.masterMeter);
 
       this.listAudioSinks();
     }
@@ -248,37 +271,124 @@ export class AudioEngine {
 
   configureTracks(tracks) {
     if (!this.ctx) return;
-    tracks.forEach((tr, i) => {
-      const bus = this.getTrackBus(i, tr.name, tr.vol);
-      if (bus && bus.pan) bus.pan.pan.value = panFor(tr.name, i);
-      this.setTrackVolume(i, tr.vol);
-    });
+    tracks.forEach((tr, i) => this.getTrackBus(i, tr.name, tr.vol));
   }
 
   getTrackBus(i, name = '', vol = 0.8) {
-    if (i == null || !this.ctx) return { input: this.masterGain, gain: this.masterGain, pan: null };
+    if (i == null || !this.ctx) return { input: this.direct };
     if (this.trackBuses.has(i)) return this.trackBuses.get(i);
-    const g = this.ctx.createGain();
-    g.gain.value = vol != null ? vol : 0.8;
-    let out = g;
-    let pan = null;
-    if (this.ctx.createStereoPanner) {
-      pan = this.ctx.createStereoPanner();
-      pan.pan.value = typeof i === 'number' ? panFor(name, i) : 0; // Drums and the guide voice sit in the middle
-      g.connect(pan);
-      out = pan;
-    }
+    // Input, tone controls, automatic balance, fader, pan; then to the master and, in part, to the reverb.
+    const ctx = this.ctx;
+    const filter = (type, hz) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.gain.value = 0; return f; };
+    const bus = {
+      input: ctx.createGain(),
+      low: filter('lowshelf', 200),
+      mid: filter('peaking', 1200),
+      high: filter('highshelf', 5000),
+      tap: ctx.createAnalyser(),
+      trim: ctx.createGain(),
+      gain: ctx.createGain(),
+      pan: ctx.createStereoPanner ? ctx.createStereoPanner() : null,
+      reverb: ctx.createGain(),
+    };
+    bus.mid.Q.value = 0.8;
+    bus.tap.fftSize = 2048;
+    bus.input.connect(bus.low).connect(bus.mid).connect(bus.high).connect(bus.trim).connect(bus.gain);
+    bus.high.connect(bus.tap);
+    const out = bus.pan ? bus.gain.connect(bus.pan) : bus.gain;
     out.connect(this.masterGain);
-    const bus = { input: g, gain: g, pan };
+    out.connect(bus.reverb).connect(this.reverbIn);
     this.trackBuses.set(i, bus);
+    const strip = this.strips.get(i) || { ...NEUTRAL_STRIP, gain: vol ?? 0.8, pan: typeof i === 'number' ? panFor(name, i) * 100 : 0 };
+    this.applyStrip(bus, strip, (param, value) => { param.value = value; });
     return bus;
   }
 
-  setTrackVolume(i, vol) {
-    const bus = this.trackBuses.get(i);
-    if (bus && this.ctx) {
-      bus.gain.gain.setTargetAtTime(vol != null ? vol : 0.8, this.ctx.currentTime, 0.03);
+  applyStrip(bus, s, set = (param, value) => param.setTargetAtTime(value, this.ctx.currentTime, 0.03)) {
+    set(bus.gain.gain, s.gain);
+    if (bus.pan) set(bus.pan.pan, s.pan / 100);
+    for (const band of ['low', 'mid', 'high']) set(bus[band].gain, s[band]);
+    set(bus.reverb.gain, s.reverb / NEUTRAL_STRIP.reverb);
+  }
+
+  /**
+   * Set a channel's fader (`gain`), pan, tone and reverb. A MIDI device gets the pan and the reverb, once
+   * they differ from `usualPan` and the normal reverb; its volume is in the notes.
+   */
+  setStrip(id, s) {
+    const old = this.strips.get(id);
+    this.strips.set(id, s);
+    const bus = this.trackBuses.get(id);
+    if (bus && (!old || Object.keys(s).some((k) => s[k] !== old[k]))) this.applyStrip(bus, s);
+    if (s.channel != null && this.midiOut && !this.usingSynth()) {
+      this.sendControl(s.channel, 10, s.pan === s.usualPan ? 64 : 64 + Math.round(s.pan * 0.63), 64);
+      this.sendControl(s.channel, 91, s.reverb === NEUTRAL_STRIP.reverb ? 40 : Math.round(s.reverb * 1.27), 40);
     }
+  }
+
+  dropChannel(id) {
+    this.smplrInst.forEach((rec, key) => {
+      if (!key.startsWith(`${id}|`)) return;
+      this.smplrSend(rec, [0xb0, 123, 0], performance.now());
+      this.smplrInst.delete(key);
+    });
+    const bus = this.trackBuses.get(id);
+    if (bus) Object.values(bus).forEach((node) => node?.disconnect());
+    this.trackBuses.delete(id);
+    this.strips.delete(id);
+  }
+
+  /** A microphone feeds its channel's input through a rumble filter and a gentle compressor. */
+  connectMic(id, stream) {
+    const ctx = this.ensureContext();
+    const source = ctx.createMediaStreamSource(stream);
+    const rumble = ctx.createBiquadFilter();
+    rumble.type = 'highpass';
+    rumble.frequency.value = 85;
+    const listen = ctx.createAnalyser(); // For the pitch, whatever the fader and the tone controls do
+    listen.fftSize = 4096;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -24;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.005;
+    comp.release.value = 0.2;
+    source.connect(rumble).connect(comp).connect(this.getTrackBus(id).input);
+    rumble.connect(listen);
+    return { listen, disconnect: () => [source, rumble, comp].forEach((n) => n.disconnect()) };
+  }
+
+  /** How loud a channel is before its fader: { peak, db }, with the bass weighted down as the ear does. */
+  measure(id) {
+    const tap = this.trackBuses.get(id)?.tap;
+    if (!tap) return { peak: 0, db: -100 };
+    if (!this.meterData) this.meterData = new Float32Array(2048);
+    const x = this.meterData;
+    tap.getFloatTimeDomainData(x);
+    const k = Math.exp((-2 * Math.PI * 150) / this.ctx.sampleRate);
+    let peak = 0, sum = 0, low = x[0];
+    for (const v of x) {
+      peak = Math.max(peak, Math.abs(v));
+      low = v + (low - v) * k;
+      sum += (v - low) * (v - low);
+    }
+    return { peak, db: 10 * Math.log10(sum / x.length + 1e-10) };
+  }
+
+  /** The level that leaves a channel, or the whole mixer for 'master', as a peak from 0 to 1. */
+  meter(id) {
+    if (!this.ctx) return 0;
+    if (id === 'master') {
+      const x = new Float32Array(this.masterMeter.fftSize);
+      this.masterMeter.getFloatTimeDomainData(x);
+      return x.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+    }
+    const bus = this.trackBuses.get(id);
+    return bus ? this.measure(id).peak * bus.trim.gain.value * bus.gain.gain.value : 0;
+  }
+
+  setTrim(id, db) {
+    const bus = this.trackBuses.get(id);
+    if (bus) bus.trim.gain.setTargetAtTime(Math.pow(10, db / 20), this.ctx.currentTime, 0.08);
   }
 
   // ===== Karaoke drums and humming guide =====
@@ -291,6 +401,19 @@ export class AudioEngine {
     if (this.sentPrograms.get(key) === program) return;
     this.sentPrograms.set(key, program);
     this.midiOut.send([0xc0 | ch, program], whenMs);
+  }
+
+  /** `usual` is what the device has if nothing was ever sent, so there is no need to send it. */
+  sendControl(ch, control, value, usual) {
+    const key = `${this.midiOut.id}:${ch}:${control}`;
+    if ((this.sentControls.get(key) ?? usual) === value) return;
+    this.sentControls.set(key, value);
+    this.midiOut.send([0xb0 | ch, control, value]);
+  }
+
+  /** Give a channel back to the song after an added instrument used it. */
+  resetProgram(ch) {
+    if (this.midiOut && this.sentPrograms.get(`${this.midiOut.id}:${ch}`)) this.sendProgram(ch, 0);
   }
 
   playDrum(pitch, velocity, whenMs, durMs, vol) {
@@ -385,6 +508,7 @@ export class AudioEngine {
   selectMidiDevice(id) {
     if (!this.midiAccess) return null;
     this.sentPrograms.clear();
+    this.sentControls.clear();
     this.midiOut = id ? this.midiAccess.outputs.get(id) || null : null;
     return this.midiDevice;
   }
@@ -429,7 +553,7 @@ export class AudioEngine {
     if (!this.smplrStorage && m.CacheStorage) {
       try { this.smplrStorage = new m.CacheStorage(); } catch {}
     }
-    const dest = trackIdx == null ? this.masterGain : this.getTrackBus(trackIdx, trackName, trackVol).input;
+    const dest = this.getTrackBus(trackIdx, trackName, trackVol).input;
     const level = ctx.createGain();
     level.connect(dest);
     const base = { destination: level, volume: 105 };
@@ -574,7 +698,7 @@ export class AudioEngine {
         g.gain.exponentialRampToValueAtTime(peak, at + 0.002);
         g.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
         o.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.direct);
         o.start(at);
         o.stop(at + 0.07);
       }
@@ -591,7 +715,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.0001, at);
       g.gain.exponentialRampToValueAtTime(Math.max(0.02, vel / 127) * 0.6, at + 0.015);
       o.connect(g);
-      g.connect(trackIdx == null ? this.masterGain : this.getTrackBus(trackIdx).input);
+      g.connect(this.getTrackBus(trackIdx).input);
       o.start(at);
       this.oscVoices.set(key, { o, g });
     } else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) {
@@ -634,7 +758,7 @@ export class AudioEngine {
       } else if (timbre !== 'click') {
         const rec = this.smplrInst.get(`${trackIdx == null ? 'test' : trackIdx}|${timbre}`);
         if (rec) {
-          this.setInstrumentGain(rec, 1);
+          this.setInstrumentGain(rec, meta?.gain ?? 1);
           this.smplrSend(rec, msg, ts);
         } else this.oscSend(msg, ts, trackIdx);
         if (layer && layer !== timbre && trackIdx != null) {

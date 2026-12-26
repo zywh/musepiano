@@ -47,18 +47,27 @@ A room and its songs are deleted 24 hours after it was last used.
 - **Previous song / Next song**
 - **Drums** — a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.
 - **Guide** — hums or sings the tune in a woman's or a man's voice.
-- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, drum and guide volume, and the guide sound.
+- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, the guide sound, and a mixing desk with a strip for every channel.
 
 **The real singing voice.** In **Mixer → Guide sound**, choose **Real singing voice**. It sings the lyrics in the file, in Chinese and English, or "la" if there are none. Lyrics in other scripts are hummed.
 
 - The first time, the computer that makes the sound downloads about 450 MB. After that the voice stays in the browser.
 - The voice is prepared phrase by phrase, ahead of the music. A phrase that is not ready yet is hummed. A new key or tempo needs new phrases.
-- Use a computer with a recent Chrome, Edge or Safari and graphics acceleration. Without it, preparing takes several times longer than the song.
+- Use a computer with a recent Chrome, Edge or Safari and graphics acceleration. A recent Mac needs about 3 seconds for 10 seconds of singing. Without graphics acceleration, preparing takes several times longer than the song.
 - The man's voice sounds young and light.
 - It plays through the speakers only. A MIDI device gets the notes, as before.
 - The voice is CHiAKi v1.8.3 (DiffSinger). If you publish a recording, [credit it](https://chiaki.ch/en/character/chiaki#terms), for example "Vocal: CHiAKi (DiffSinger)".
 
-With MIDI output, drums go out on channel 10 and the guide on a free channel, so your own equipment can mix them.
+**In the mixer:**
+
+- **+ Instrument** adds an instrument that plays along with any song, up to eight. The notes are worked out from the song's own harmony: held, strummed or broken chords, a bass line, the melody, or a second voice. Added instruments stay for the next songs.
+- **+ Microphone** adds a singer's microphone, up to four. It opens on the device that plays the sound, which asks for permission. The voice goes to the speakers and is not recorded or sent anywhere. Use a wired microphone; Bluetooth is late.
+- **Each strip** has low, mid and high tone, reverb, pan, **M** (mute), **S** (solo), a fader and a level meter. Double-click a knob or a fader for its normal setting. The meters show on the device that plays the sound.
+- **Auto balance** matches the levels of singers and instruments, and lowers the music a little while somebody sings. The faders set how far each one stands out.
+- **Pitch guide** shows the melody on the stage and the line that each singer draws. The line is thick where it is in tune. The octave does not matter, and there are no points.
+- If the speakers howl, turn the microphone away from them or lower its fader. For a laptop's own microphone, tick **Less echo**.
+
+With MIDI output, drums go out on channel 10 and the guide on a free channel, so your own equipment can mix them. Added instruments use the channels that the song leaves free, and pan and reverb are sent as MIDI controls. The tone knobs and auto balance do not affect MIDI instruments.
 
 ## Main controls
 
@@ -102,6 +111,8 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Sc
 | "Drums off." / "Bossa rhythm." | Changes the karaoke drums |
 | "Hum the tune in a man's voice." | Turns on the guide voice |
 | "Sing the words with a real voice." | Turns on the singing voice |
+| "Add a cello playing the bass line." | Adds an instrument to the mixer |
+| "Add a microphone for Amy." / "More reverb on Amy." | Adds and adjusts a microphone |
 
 ## iPhone note
 
