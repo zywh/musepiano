@@ -274,6 +274,14 @@ export class ChoirPlayer {
     return true;
   }
 
+  /** Sings on under new loop bounds: a phrase that is sounding was started to end with the old loop. */
+  loopChanged() {
+    if (!this.sungPhrase) return;
+    this.audio.stopSung();
+    this.sungPhrase = null;
+    this.joinSinging = true;
+  }
+
   seekExtras(tick) {
     this.audio.stopSung();
     this.sungPhrase = null;
@@ -1005,11 +1013,13 @@ export class ChoirPlayer {
     if (a != null) this.loopStart = Math.max(1, Math.min(max, parseInt(a, 10) || 1));
     if (b != null) this.loopEnd = Math.max(1, Math.min(max, parseInt(b, 10) || this.loopStart));
     if (enabled != null) this.loopEnabled = !!enabled;
+    this.loopChanged();
     this.dispatch('piano:statechange');
   }
 
   clearLoop() {
     this.loopEnabled = false;
+    this.loopChanged();
     this.dispatch('piano:statechange');
   }
 

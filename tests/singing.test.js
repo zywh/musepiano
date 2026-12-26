@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { isVowel, parseDictionary, phonemize, planPhrases } from '../public/js/sing-plan.js';
 import { Singer } from '../public/js/singer.js';
 import { AudioEngine } from '../public/js/audio.js';
+import { ChoirPlayer } from '../public/js/player.js';
 
 const TPB = 480;
 const secAt = (tick) => tick / TPB / 2; // 120 beats a minute
@@ -111,4 +112,27 @@ test('a phrase that is due to end at a loop can still be stopped earlier', () =>
   assert.equal(stops.length, 2);
   assert.ok(stops[0] > 8, 'the loop end');
   assert.equal(stops[1], 2.1);
+});
+
+test('clearing a loop during a phrase sings it on past the old loop end', () => {
+  const player = new ChoirPlayer();
+  const phrase = { key: 'a', startTick: 0, endTick: 4000 };
+  const ends = [];
+  let stopped = 0;
+  Object.assign(player, { score: { measures: [1, 2, 3, 4] }, playing: true, startCtx: 0, nextGuide: 0, loopEnabled: true });
+  player.guideEvents = [{ tick: 0, d: 2000, pitch: 60, phrase }, { tick: 2000, d: 2000, pitch: 62, phrase }];
+  player.dispatch = () => {};
+  player.whenOf = (tick) => performance.now() / 1000 + tick / 1000;
+  player.tickAt = () => 1000;
+  player.loopRange = () => ({ start: 0, end: 3000 });
+  player.singer.get = () => ({ pad: 0.5, lead: 0.1 });
+  player.audio.playSung = (sound, at, offset, vol, end) => ends.push(end);
+  player.audio.stopSung = () => { stopped++; };
+  player.scheduleExtras(performance.now() / 1000 + 0.2);
+  assert.equal(ends.length, 1);
+  assert.ok(ends[0] < Infinity);
+  player.clearLoop();
+  player.scheduleExtras(performance.now() / 1000 + 0.2);
+  assert.equal(stopped, 1);
+  assert.equal(ends[1], Infinity);
 });
