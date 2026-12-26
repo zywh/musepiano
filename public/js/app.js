@@ -1068,8 +1068,10 @@ function renderState(st) {
   $('prog-loop').hidden = !loopActive;
   if (loopActive) {
     $('loop-badge-text').textContent = t('loopBadge', lang, { start: loop.start, end: loop.end });
-    const leftPct = ((loop.start - 1) / Math.max(1, totM)) * 100;
-    const widthPct = ((loop.end - loop.start + 1) / Math.max(1, totM)) * 100;
+    const order = playedMeasures(st);
+    const from = Math.max(0, order.indexOf(loop.start));
+    const leftPct = (from / order.length) * 100;
+    const widthPct = ((Math.max(from, order.indexOf(loop.end, from)) - from + 1) / order.length) * 100;
     $('prog-loop').style.left = `${Math.max(0, leftPct)}%`;
     $('prog-loop').style.width = `${Math.min(100 - leftPct, Math.max(2, widthPct))}%`;
   }
@@ -1128,23 +1130,28 @@ function renderState(st) {
 }
 
 /* ===== Progress Scrub Bar ===== */
+/** Measure numbers in the order they are played, which differs from the page when there are repeats. */
+const playedMeasures = (st) => (st.playOrder || [[1, st.totalMeasures || 1]]).flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i));
+
 function bindScrubBar() {
   const wrap = $('progress-wrap');
   const tip = $('prog-tip');
   let dragging = false;
 
+  // With repeats, the bar covers the music as it is played, so a measure can appear more than once.
   const measureFromClientX = (clientX) => {
     const rect = wrap.getBoundingClientRect();
     const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-    const tot = Math.max(1, api.state().totalMeasures || 1);
-    return { frac, measure: Math.max(1, Math.min(tot, Math.floor(frac * tot) + 1)) };
+    const order = playedMeasures(api.state());
+    const at = Math.min(order.length - 1, Math.floor(frac * order.length));
+    return { frac, measure: order[at], pass: order.slice(0, at + 1).filter((m) => m === order[at]).length };
   };
 
   const seekAt = (clientX) => {
     const st = api.state();
     if (!st.loaded) return;
-    const { measure } = measureFromClientX(clientX);
-    api.applyCommand({ action: st.playing ? 'play' : 'status', measure }, 'ui');
+    const { measure, pass } = measureFromClientX(clientX);
+    api.applyCommand({ action: st.playing ? 'play' : 'status', measure, pass }, 'ui');
   };
 
   wrap.addEventListener('pointerdown', (e) => {

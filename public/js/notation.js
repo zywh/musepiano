@@ -778,6 +778,11 @@ export class ScoreRenderer {
         y: 20,
         class: 'staff-bar-num',
       }, String(m.number)));
+      const { endings, segno, coda, toCoda, fine, jump } = m.marks || {};
+      const newEnding = endings && String(endings) !== String(sysMeasures[mi - 1]?.marks?.endings);
+      const sign = (text, x, anchor) => text && mGroup.appendChild(svgEl('text', { x, y: 20, 'text-anchor': anchor, class: 'staff-bar-num' }, text));
+      sign([newEnding && `[${endings.join(', ')}.`, segno && '𝄋', coda && '𝄌'].filter(Boolean).join('  '), mx + 40, 'start');
+      sign([toCoda && 'To Coda', fine && 'Fine', jump && (jump === 'segno' ? 'D.S.' : 'D.C.')].filter(Boolean).join('  '), mx + measureW - 8, 'end');
       svg.appendChild(mGroup);
     }
 
@@ -839,6 +844,12 @@ export class ScoreRenderer {
         const mx = contentX + mi * measureW;
         const mRight = mx + measureW;
         const isFinalBar = isLastSystem && mi === sysMeasures.length - 1;
+        const repeatDots = (x) => [15, 25].forEach((dy) => trackG.appendChild(svgEl('circle', { cx: x, cy: staffTop + dy, r: 2, class: 'staff-repeat-dot' })));
+        if (m.marks?.start) {
+          trackG.appendChild(svgEl('line', { x1: mx + 1, y1: staffTop, x2: mx + 1, y2: staffTop + 40, class: 'staff-barline-final' }));
+          repeatDots(mx + 7);
+        }
+        if (m.marks?.end) repeatDots(mRight - (isFinalBar ? 10 : 7));
 
         if (isFinalBar) {
           trackG.appendChild(svgEl('line', {

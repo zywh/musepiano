@@ -32,6 +32,8 @@ One page is the **stage**: it makes the sound and answers playback commands. The
 | `public/js/room-access.js` | The public / private control, in the queue panel and in Setup |
 | `public/js/drums.js` | Drum patterns and the two synthesised kits |
 | `public/js/hum.js` | Finds the tune and hums it |
+| `public/js/repeats.js` | Playing order of repeats, endings and jumps |
+| `public/js/tempo-map.js` | Converts score positions to time across tempo changes |
 | `public/js/formats.js` | Converters for the formats beyond MIDI, MuseScore and MusicXML |
 
 Guitar Pro and Capella files are converted by [alphaTab](https://www.alphatab.net/) (MPL-2.0), and MEI and Humdrum by [Verovio](https://www.verovio.org/) (LGPL-3.0). Both load from jsDelivr only when such a file is opened.
@@ -43,7 +45,9 @@ npm install
 npm run dev        # wrangler dev on http://localhost:8080
 ```
 
-Open the local URL, load a score, play. `npm run typecheck` type-checks the Worker.
+Open the local URL, load a score, play. `npm run typecheck` type-checks the Worker, and `npm test` runs the playback tests (Node 22 or later).
+
+A parsed score holds the page as written; `score.played` holds the same music with repeats written out, and is what the player times.
 
 ## Deploy your own copy (optional)
 

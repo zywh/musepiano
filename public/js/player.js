@@ -3,6 +3,7 @@ import { AudioEngine, TIMBRES, MIXES, defaultTimbreFor, isPianoName } from './au
 import { createDemoScoreBuffer } from './sample-song.js';
 import { DRUM_KITS, DRUM_STYLES, DRUM_TIMBRES, buildDrumEvents } from './drums.js';
 import { GUIDE_VOICES, buildGuideEvents } from './hum.js';
+import { createTempoMap } from './tempo-map.js';
 import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
 
 /** The entry whose name is, or contains, what the caller said. */
@@ -63,6 +64,7 @@ export class ChoirPlayer {
     this.transpose = 0;
     this.clickOn = false;
     this.fromMeasure = 1;
+    this.fromPass = 1;
     this.pausedTick = null;
 
     this.loopEnabled = false;
@@ -199,12 +201,12 @@ export class ChoirPlayer {
   buildExtras() {
     const on = this.score && this.inKaraoke;
     const k = this.karaoke;
-    this.drumEvents = on && k.drum && !this.scoreHasDrums() ? buildDrumEvents(this.score, k.drumStyle) : [];
-    this.guideEvents = on && k.guide !== 'off' ? buildGuideEvents(this.score, k.guide) : [];
+    this.drumEvents = on && k.drum && !this.scoreHasDrums() ? buildDrumEvents(this.score.played, k.drumStyle) : [];
+    this.guideEvents = on && k.guide !== 'off' ? buildGuideEvents(this.score.played, k.guide) : [];
     const used = new Set(this.tracks.map((t) => t.channel));
     this.guideChannel = [15, 14, 13, 12, 11, 10].find((c) => !used.has(c)) ?? 15;
     // Pick up after what has already been scheduled, so a change mid-song never doubles a hit.
-    this.seekExtras(this.playing ? this.currentTickPos() + 0.15 * this.tps(this.startTickPos) : 0);
+    this.seekExtras(this.playing ? this.tickAt(performance.now() / 1000 + 0.15) : 0);
   }
 
   seekExtras(tick) {
@@ -213,8 +215,8 @@ export class ChoirPlayer {
     this.nextGuide = from(this.guideEvents);
   }
 
-  scheduleExtras(ahead, rate) {
-    const whenOf = (e) => this.startCtx + (e.tick - this.startTickPos) / rate;
+  scheduleExtras(ahead) {
+    const whenOf = (e) => this.whenOf(e.tick);
     for (; this.nextDrum < this.drumEvents.length; this.nextDrum++) {
       const e = this.drumEvents[this.nextDrum];
       if (whenOf(e) > ahead) break;
@@ -223,7 +225,7 @@ export class ChoirPlayer {
     for (; this.nextGuide < this.guideEvents.length; this.nextGuide++) {
       const e = this.guideEvents[this.nextGuide];
       if (whenOf(e) > ahead) break;
-      this.audio.playHum(this.karaoke.guide, e.pitch, whenOf(e) * 1000, e.d / rate, this.karaoke.guideVol, this.guideChannel);
+      this.audio.playHum(this.karaoke.guide, e.pitch, whenOf(e) * 1000, this.whenOf(e.tick + e.d) - whenOf(e), this.karaoke.guideVol, this.guideChannel);
     }
   }
 
@@ -269,6 +271,7 @@ export class ChoirPlayer {
     this.stop(true);
     const score = await parseScoreBuffer(arrayBuffer, filename);
     this.score = score;
+    this.tempoMap = createTempoMap(score.played.tempos, score.tpb);
     this.transpose = 0;
     this.tracks = score.tracks.map((t) => ({
       ...t,
@@ -280,7 +283,7 @@ export class ChoirPlayer {
       lastOn: 0,
     }));
     this.flatEvents = [];
-    this.tracks.forEach((tr, ti) => {
+    score.played.tracks.forEach((tr, ti) => {
       tr.notes.forEach((n) => {
         this.flatEvents.push({
           id: n.id,
@@ -297,6 +300,7 @@ export class ChoirPlayer {
     this.flatEvents.sort((a, b) => a.tick - b.tick);
 
     this.fromMeasure = 1;
+    this.fromPass = 1;
     this.pausedTick = null;
     this.paused = false;
     this.loopEnabled = false;
@@ -347,21 +351,26 @@ export class ChoirPlayer {
   }
 
   // ===== Measure / Tempo math =====
-  measureStartTick(m) {
-    if (!this.score || !this.score.measures.length) return 0;
-    const idx = Math.max(0, Math.min(this.score.measures.length - 1, (parseInt(m, 10) || 1) - 1));
-    return this.score.measures[idx].startTick;
+  // Positions are ticks in the score as it is played, with repeats written out.
+  /** Where a measure of the page is played; `pass` 2 is the second time through. */
+  playedIndex(m, pass = 1, from = 0) {
+    const list = this.score.played.measures;
+    const n = Math.max(1, Math.min(this.score.measures.length, parseInt(m, 10) || 1));
+    let found = -1;
+    for (let i = from; i < list.length && pass > 0; i++) if (list[i].number === n) { found = i; pass--; }
+    if (found >= 0) return found;
+    // A measure that is never played, such as a skipped ending: take the next one that is.
+    return Math.max(from, list.findIndex((x, i) => i >= from && x.number > n));
   }
 
-  measureEndTick(m) {
+  measureStartTick(m, pass = 1) {
     if (!this.score || !this.score.measures.length) return 0;
-    const idx = Math.max(0, Math.min(this.score.measures.length - 1, (parseInt(m, 10) || 1) - 1));
-    return this.score.measures[idx].endTick;
+    return this.score.played.measures[this.playedIndex(m, pass)].startTick;
   }
 
   measureAtTick(tick) {
     if (!this.score || !this.score.measures.length) return null;
-    const ms = this.score.measures;
+    const ms = this.score.played.measures;
     let lo = 0, hi = ms.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
@@ -371,31 +380,22 @@ export class ChoirPlayer {
     return ms[lo];
   }
 
-  usPerBeatAt(tick) {
-    if (!this.score || !this.score.tempos.length) return 500000;
-    let cur = this.score.tempos[0];
-    for (let i = 1; i < this.score.tempos.length; i++) {
-      if (this.score.tempos[i].tick <= tick) cur = this.score.tempos[i];
-      else break;
-    }
-    return cur.usPerBeat || 500000;
+  /** Clock time, in seconds, at which a tick sounds, given where and when playing last started. */
+  whenOf(tick) {
+    return this.startCtx + ((this.tempoMap.secAt(tick) - this.tempoMap.secAt(this.startTickPos)) * 100) / this.tempoPct;
   }
 
-  tps(tick = this.startTickPos) {
-    if (!this.score) return 960;
-    const spb = (this.usPerBeatAt(tick) / 1e6) / (this.tempoPct / 100);
-    return this.score.tpb / spb;
+  /** The tick that sounds at a clock time; the inverse of whenOf. */
+  tickAt(when) {
+    const elapsed = Math.max(0, when - this.startCtx);
+    return this.tempoMap.tickAt(this.tempoMap.secAt(this.startTickPos) + (elapsed * this.tempoPct) / 100);
   }
 
   currentTickPos() {
     if (!this.score) return 0;
-    if (this.playing) {
-      const elapsed = Math.max(0, performance.now() / 1000 - this.startCtx);
-      const raw = this.startTickPos + elapsed * this.tps(this.startTickPos);
-      return Math.max(0, Math.min(this.score.totalTicks, raw));
-    }
+    if (this.playing) return Math.max(0, Math.min(this.score.played.totalTicks, this.tickAt(performance.now() / 1000)));
     if (this.paused && this.pausedTick != null) return this.pausedTick;
-    return this.measureStartTick(this.fromMeasure);
+    return this.measureStartTick(this.fromMeasure, this.fromPass);
   }
 
   currentMeasure() {
@@ -469,7 +469,7 @@ export class ChoirPlayer {
       return this.state();
     }
 
-    const resumeTick = this.paused && this.pausedTick != null ? this.pausedTick : this.measureStartTick(this.fromMeasure);
+    const resumeTick = this.paused && this.pausedTick != null ? this.pausedTick : this.measureStartTick(this.fromMeasure, this.fromPass);
     this.stop(true);
 
     this.startTickPos = resumeTick;
@@ -510,28 +510,34 @@ export class ChoirPlayer {
   schedule() {
     if (!this.playing || !this.score) return;
     const now = performance.now() / 1000;
-    const ahead = now + 0.15;
-    const rate = this.tps(this.startTickPos);
+    let ahead = now + 0.15;
+    let loop = null;
+    if (this.loopEnabled) {
+      const first = this.playedIndex(Math.min(this.loopStart, this.loopEnd));
+      const ms = this.score.played.measures;
+      loop = { start: ms[first].startTick, end: ms[this.playedIndex(Math.max(this.loopStart, this.loopEnd), 1, first)].endTick };
+      ahead = Math.min(ahead, this.whenOf(loop.end) - 0.001); // Nothing after the loop is heard
+    }
 
     while (this.nextIdx < this.flatEvents.length) {
       const ev = this.flatEvents[this.nextIdx];
-      const when = this.startCtx + (ev.tick - this.startTickPos) / rate;
+      const when = this.whenOf(ev.tick);
       if (when > ahead) break;
       const tr = this.tracks[ev.track];
       const drumsOff = this.inKaraoke && !this.karaoke.drum && tr && isDrums(tr);
-      if (tr && !tr.mute && !drumsOff) this.emitScoreNote(ev, tr, when * 1000, ev.d / rate);
+      if (tr && !tr.mute && !drumsOff) this.emitScoreNote(ev, tr, when * 1000, this.whenOf(ev.tick + ev.d) - when);
       this.nextIdx++;
     }
-    this.scheduleExtras(ahead, rate);
+    this.scheduleExtras(ahead);
 
     if (this.clickOn) {
-      const curM = this.measureAtTick(Math.max(0, this.startTickPos + (now - this.startCtx) * rate));
+      const curM = this.measureAtTick(this.tickAt(now));
       const beatStep = Math.max(1, Math.round((this.score.tpb * 4) / (curM?.den || 4)));
       if (this.lastBeatTick < this.startTickPos - beatStep) {
         this.lastBeatTick = Math.floor(this.startTickPos / beatStep) * beatStep - beatStep;
       }
       for (let bt = this.lastBeatTick + beatStep; ; bt += beatStep) {
-        const when = this.startCtx + (bt - this.startTickPos) / rate;
+        const when = this.whenOf(bt);
         if (when > ahead) break;
         if (when >= now - 0.05) {
           const m = this.measureAtTick(bt);
@@ -544,15 +550,10 @@ export class ChoirPlayer {
       }
     }
 
-    const pos = this.startTickPos + (now - this.startCtx) * rate;
-    if (this.loopEnabled) {
-      const a = Math.max(1, Math.min(this.loopStart, this.loopEnd));
-      const b = Math.min(this.score.measures.length, Math.max(this.loopStart, this.loopEnd));
-      const loopStartTick = this.measureStartTick(a);
-      const loopEndTick = this.measureEndTick(b);
-      if (loopEndTick > loopStartTick && pos >= loopEndTick) {
-        this.startCtx += (loopEndTick - loopStartTick) / rate;
-        this.startTickPos = loopStartTick;
+    if (loop) {
+      if (loop.end > loop.start && now >= this.whenOf(loop.end)) {
+        this.startCtx = this.whenOf(loop.end);
+        this.startTickPos = loop.start;
         this.nextIdx = 0;
         while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < this.startTickPos) {
           this.nextIdx++;
@@ -560,7 +561,7 @@ export class ChoirPlayer {
         this.seekExtras(this.startTickPos);
         this.lastBeatTick = -Infinity;
       }
-    } else if (this.nextIdx >= this.flatEvents.length && pos >= this.score.totalTicks + rate * 0.25) {
+    } else if (this.nextIdx >= this.flatEvents.length && now >= this.whenOf(this.score.played.totalTicks) + 0.25) {
       this.stop(false, 'Playback finished');
       this.dispatch('piano:ended');
     }
@@ -592,12 +593,11 @@ export class ChoirPlayer {
   emitTick() {
     if (typeof window === 'undefined') return;
     const lagSec = this.audio.getLatencySec();
-    const rawTick = this.currentTickPos();
     const minTick = this.playing ? Math.round(this.startTickPos) : 0;
-    const tick = Math.max(minTick, Math.round(rawTick - (this.playing ? lagSec * this.tps(rawTick) : 0)));
+    const tick = Math.max(minTick, Math.round(this.playing ? Math.min(this.score.played.totalTicks, this.tickAt(performance.now() / 1000 - lagSec)) : this.currentTickPos()));
     const measure = this.score ? this.currentMeasure() : 0;
     const beat = this.score ? this.currentBeat(tick) : 1;
-    const progress = this.score && this.score.totalTicks > 0 ? Math.max(0, Math.min(1, tick / this.score.totalTicks)) : 0;
+    const progress = this.score ? Math.max(0, Math.min(1, tick / this.score.played.totalTicks)) : 0;
 
     const nowMs = performance.now() - lagSec * 1000;
     this.activeNotes = this.activeNotes.filter((n) => n.offMs > nowMs);
@@ -627,6 +627,7 @@ export class ChoirPlayer {
     this.paused = true;
     this.pausedTick = tick;
     this.fromMeasure = m;
+    this.fromPass = this.measureAtTick(tick).pass || 1;
     this.setStatus(`Paused at measure ${m}`);
     this.dispatch('piano:stopped');
     return this.state();
@@ -812,11 +813,11 @@ export class ChoirPlayer {
 
   // ===== Transport / Settings setters =====
   setTempo(pct) {
-    const oldRate = this.score ? this.tps(this.startTickPos) : 0;
+    const now = performance.now() / 1000;
+    const tick = this.playing && this.score ? this.tickAt(now) : null;
     this.tempoPct = Math.max(40, Math.min(160, Math.round(Number(pct) || 100)));
-    if (this.playing && this.score) {
-      const now = performance.now() / 1000;
-      this.startTickPos = this.startTickPos + Math.max(0, now - this.startCtx) * oldRate;
+    if (tick != null) {
+      this.startTickPos = tick;
       this.startCtx = now + 0.04;
     }
     this.dispatch('piano:statechange');
@@ -838,7 +839,8 @@ export class ChoirPlayer {
       });
     });
     this.flatEvents.forEach((ev) => { ev.pitch = byId.get(ev.id); });
-    [...this.score.measures, ...this.score.keySignatures].forEach((k) => {
+    if (!this.score.played.straight) this.score.played.tracks.forEach((tr) => tr.notes.forEach((n) => { n.pitch = byId.get(n.id); }));
+    [...new Set([...this.score.measures, ...this.score.played.measures]), ...this.score.keySignatures].forEach((k) => {
       if (k.baseFifths == null) k.baseFifths = k.fifths;
       k.fifths = transposeFifths(k.baseFifths, next);
     });
@@ -852,9 +854,8 @@ export class ChoirPlayer {
 
   // Silence what is sounding and pick up from the same spot, so held notes change pitch at once.
   resoundFromHere() {
-    const rate = this.tps(this.startTickPos);
     const now = performance.now() / 1000;
-    const pos = this.startTickPos + Math.max(0, now - this.startCtx) * rate;
+    const pos = this.tickAt(now);
     this.audio.allNotesOff();
     this.startTickPos = pos;
     this.startCtx = Math.max(now, this.startCtx);
@@ -862,7 +863,7 @@ export class ChoirPlayer {
     this.nextIdx = 0;
     while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < pos) {
       const ev = this.flatEvents[this.nextIdx++];
-      const left = (ev.tick + ev.d - pos) / rate;
+      const left = this.whenOf(ev.tick + ev.d) - this.startCtx;
       const tr = this.tracks[ev.track];
       if (left > 0.08 && tr && !tr.mute) this.emitScoreNote(ev, tr, this.startCtx * 1000, left);
     }
@@ -875,9 +876,10 @@ export class ChoirPlayer {
     return this.clickOn;
   }
 
-  setFrom(m) {
+  setFrom(m, pass = 1) {
     const max = this.score ? this.score.measures.length : 999;
     this.fromMeasure = Math.max(1, Math.min(max, parseInt(m, 10) || 1));
+    this.fromPass = Math.max(1, parseInt(pass, 10) || 1);
     this.pausedTick = null;
     this.paused = false;
     this.emitTick();
@@ -885,8 +887,8 @@ export class ChoirPlayer {
     return this.fromMeasure;
   }
 
-  jump(m) {
-    this.setFrom(m);
+  jump(m, pass = 1) {
+    this.setFrom(m, pass);
     if (this.playing) {
       this.stop(true);
       this.play();
@@ -899,8 +901,8 @@ export class ChoirPlayer {
   seekProgress(fraction) {
     if (!this.score) return 0;
     const f = Math.max(0, Math.min(1, Number(fraction) || 0));
-    const m = this.measureAtTick(Math.round(f * this.score.totalTicks));
-    return this.jump(m ? m.number : 1);
+    const m = this.measureAtTick(Math.round(f * this.score.played.totalTicks));
+    return this.jump(m ? m.number : 1, m?.pass);
   }
 
   setLoop(a, b, enabled = true) {
@@ -1112,7 +1114,7 @@ export class ChoirPlayer {
     else if (a === 'prev') { this.nextPart(-1); parts.push(zh ? '上一声部' : 'Prev'); }
 
     if (cmd.measure != null) {
-      this.setFrom(Number(cmd.measure));
+      this.setFrom(Number(cmd.measure), cmd.pass);
       parts.push(zh ? `第${this.fromMeasure}小节` : `Bar ${this.fromMeasure}`);
     }
 
@@ -1193,13 +1195,28 @@ export class ChoirPlayer {
   }
 
   // ===== State snapshot & events =====
+  /** The page's measures in playing order, as [first, last] runs. Null when it is simply front to back. */
+  playOrder() {
+    const played = this.score?.played;
+    if (!played || played.straight) return null;
+    if (!played.runs) {
+      played.runs = [];
+      for (const { number } of played.measures) {
+        const run = played.runs[played.runs.length - 1];
+        if (run && run[1] === number - 1) run[1] = number;
+        else played.runs.push([number, number]);
+      }
+    }
+    return played.runs;
+  }
+
   state() {
     const tick = Math.round(this.currentTickPos());
     const measure = this.currentMeasure();
     const totalMeasures = this.score ? this.score.measures.length : 0;
-    const progress = this.score && this.score.totalTicks > 0 ? Math.round((tick / this.score.totalTicks) * 10000) / 10000 : 0;
+    const progress = this.score ? Math.round((tick / this.score.played.totalTicks) * 10000) / 10000 : 0;
     const curM = this.score ? this.measureAtTick(tick) : null;
-    const baseBpm = curM ? curM.bpm : 120;
+    const baseBpm = curM ? Math.round(60e7 / this.tempoMap.usPerBeatAt(tick)) / 10 : 120;
     const bpm = Math.round(baseBpm * (this.tempoPct / 100) * 10) / 10;
     const ks = curM ? keySignatureLabel(curM.fifths, curM.mode) : keySignatureLabel(0, 'major');
     const timeSig = curM ? `${curM.num}/${curM.den}` : '4/4';
@@ -1218,6 +1235,8 @@ export class ChoirPlayer {
       paused: this.paused,
       measure,
       totalMeasures,
+      pass: curM?.pass || 1,
+      playOrder: this.playOrder(),
       tick,
       progress,
       tempoPct: this.tempoPct,

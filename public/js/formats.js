@@ -85,10 +85,39 @@ function abcSyllables(line) {
   return out;
 }
 
+/** Ending numbers written at a place in a line of ABC, such as "1", "1,3" or "1-3". */
+function endingAt(line, from) {
+  const text = /^\d[\d,-]*/.exec(line.slice(from))?.[0];
+  if (!text) return null;
+  return text.split(',').filter(Boolean).flatMap((part) => {
+    const [a, b = a] = part.split('-').map(Number);
+    return Array.from({ length: Math.min(20, Math.max(1, b - a + 1)) }, (_, i) => a + i);
+  });
+}
+
+function abcMarks(signs, measureTicks) {
+  const marks = measureTicks.map(() => ({}));
+  let open = null;
+  let next = 0;
+  measureTicks.slice(0, -1).forEach((tick, i) => {
+    for (; next < signs.length && signs[next].tick <= tick; next++) {
+      const s = signs[next];
+      if (s.end && i > 0) marks[i - 1].end = 2;
+      if (s.end || s.stop) open = null;
+      if (s.start) { marks[i].start = true; open = null; }
+      if (s.ending) open = s.ending;
+    }
+    if (open) marks[i].endings = open;
+  });
+  if (measureTicks.length > 1 && signs.slice(next).some((s) => s.end)) marks[measureTicks.length - 2].end = 2;
+  return marks;
+}
+
 export function parseAbc(text) {
   const tempos = [], timeSignatures = [], keySignatures = [];
   const voices = new Map();
   const bars = new Set();
+  const signs = []; // Repeats and endings, by the tick of their bar line
   let title = '';
   let unit = null, meter = { num: 4, den: 4 }, key = abcKey('C');
   let voice = null, inBody = false, tunes = 0;
@@ -189,7 +218,12 @@ export function parseAbc(text) {
       } else if (m[11]) {
         v.acc = {};
         v.line.push('|');
-        if (v === [...voices.values()][0]) bars.add(Math.round(v.tick));
+        if (v === [...voices.values()][0]) {
+          bars.add(Math.round(v.tick));
+          signs.push({ tick: Math.round(v.tick), end: /^:/.test(m[11]), start: /:$|:\d?$/.test(m[11]) && !/^:+\|+$/.test(m[11]), stop: /\|[|\]]/.test(m[11]), ending: endingAt(line, m.index + m[0].length - (/\d$/.test(m[0]) ? 1 : 0)) });
+        }
+      } else if (m[0] === '[' && v === [...voices.values()][0]) {
+        signs.push({ tick: Math.round(v.tick), ending: endingAt(line, m.index + 1) });
       } else if (m[12]) {
         const p = Number(m[12]);
         const q = Number(m[13]) || { 2: 3, 3: 2, 4: 3, 6: 2, 8: 3 }[p] || (meter.den === 8 && meter.num % 3 === 0 ? 3 : 2);
@@ -245,6 +279,7 @@ export function parseAbc(text) {
   if (end > measureTicks[measureTicks.length - 1]) measureTicks.push(end);
   return {
     title,
+    marks: abcMarks(signs, measureTicks),
     format: 'abc',
     tpb: TPB,
     tempos, timeSignatures, keySignatures, measureTicks,

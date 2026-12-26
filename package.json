@@ -1,11 +1,12 @@
 {
   "name": "musepiano",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8080",
     "deploy": "wrangler deploy",
+    "test": "node --test tests/*.test.js",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types"
   },
