@@ -74,6 +74,7 @@ Available MCP tools:
 6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a score file URL (`{ url: "https://..." }`).
 7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'browse' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url`, or `content` with `filename` (text such as ABC or MusicXML as it is; other files with `base64: true`), or `demo: true`; plus optional `title` and `singer`. For many songs at once, `url` can be a shared Google Drive, Dropbox or GitHub folder, a zip file, or several links separated by spaces: `browse` lists what is there, and `add` takes everything, or only `files: ['1', 'part of a name']`. One call adds up to 30.
 8. **`karaoke_room`** — no arguments: who is here, `joinLink` for inviting others, the settings, and which page makes the sound. `playOn`: `'display'` or a page's name moves the sound. Organiser's agent only: `newPassword` (`''` opens the room), `autoplay`, `songsPerPerson` (`0` = no limit).
+9. **`karaoke_mixer`** — the karaoke mixing desk. No arguments: all channels with settings, `instruments`, `plays`, `microphones`, and for each microphone `pitch` (`note`, `cents`, `match`: `'in tune' | 'too high' | 'too low'`). `add`: `[{ instrument, plays }]` (`plays`: `'chords' | 'rhythm' | 'arpeggio' | 'bass' | 'melody' | 'harmony'`) or `[{ microphone: 'default', name }]`; `remove`: ids such as `['added1']`; `channels`: `[{ channel, vol 0–100, pan -100–100, low/mid/high -12–12 dB, reverb 0–100, mute, solo, instrument, plays, octave }]`, where `channel` is an id or a name; `autoBalance`, `pitchGuide`, `reset`. Works in Karaoke view.
 
 ### Route 2 — Browser JavaScript fallback (same laptop)
 
@@ -134,6 +135,10 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | how do others join / 怎么邀请 | `karaoke_room({})`, then share `joinLink` |
 | drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
 | add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
+| add a cello bass line / 加大提琴低音 | `karaoke_mixer({ add: [{ instrument: 'cello', plays: 'bass' }] })` |
+| add a microphone for Amy / 加麦克风 | `karaoke_mixer({ add: [{ microphone: 'default', name: 'Amy' }] })` |
+| Amy louder, more reverb / 人声大一点 | `karaoke_mixer({ channels: [{ channel: 'Amy', vol: 85, reverb: 50 }] })` |
+| am I in tune? / 我唱准了吗 | `karaoke_mixer({})`, then read `pitch` |
 | hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male' })` |
 
 Combine everything in one utterance into one call ("alto, from bar 12, a bit slower, score view, in Chinese" → single `piano_control` with `lang: 'zh'`, `part: 'alto'`, `measure: 12`, `tempoPct: 85`, `view: 'score'`, `action: 'play'`). Use `play` when the user wants to hear it now; use `status` or `piano_set_view` for live changes that must not restart playback.

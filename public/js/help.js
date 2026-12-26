@@ -32,8 +32,15 @@ const HELP = {
         <li><b>Previous / Next song</b> move through the queue.</li>
         <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
         <li><b>Guide</b> hums the tune in a woman's or a man's voice.</li>
-        <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and the volumes. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
+        <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and a strip for every channel. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
         <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
+      ['Mixer and microphones', `<ul>
+        <li><b>+ Instrument</b> adds an instrument that plays along with any song. Choose what it plays: chords, a bass line, the melody or a second voice. You can add up to eight.</li>
+        <li><b>+ Microphone</b> adds a singer's microphone, up to four. It opens on the device that plays the sound, and that browser asks for permission. The voice goes to the speakers and is not recorded or sent anywhere.</li>
+        <li>Each strip has tone, reverb and pan knobs, <b>M</b> (mute), <b>S</b> (solo) and a fader. Drag a knob up or down; double-click it for the normal setting.</li>
+        <li><b>Auto balance</b> keeps singers and instruments at a matching level, and lowers the music a little while somebody sings. The faders set how far each one stands out. It balances microphones and the built-in sound, but not instruments played over MIDI.</li>
+        <li><b>Pitch guide</b> shows the melody and the line you sing. A thick line is in tune. You can sing in any octave.</li>
+        <li><b>A howling sound?</b> Turn the microphone away from the speakers or lower its fader. For a laptop's own microphone, tick <b>Less echo</b>. Bluetooth microphones and speakers sound late, so use cables.</li></ul>`],
       ['Files you can open', `<ul class="help-formats">${formatList}</ul>
         <p>Guitar Pro, Capella, MEI and Humdrum need an internet connection the first time.</p>
         <p>Finale, Sibelius and Dorico files cannot be opened directly: export them as MusicXML. LilyPond: export MIDI. PDFs and photos of sheet music are pictures, so convert them with a music scanning app first.</p>`],
@@ -71,8 +78,15 @@ const HELP = {
         <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
         <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
         <li><b>导唱：</b>用女声或男声哼出主旋律。</li>
-        <li><b>调音：</b>主乐器和第二乐器、两种鼓组、节奏型和音量。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
+        <li><b>调音台：</b>主乐器和第二乐器、两种鼓组、节奏型，以及每一轨的控制条。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
         <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
+      ['调音台和麦克风', `<ul>
+        <li><b>+ 乐器：</b>加一种乐器，为任何歌曲伴奏。可以选它演奏什么：和弦、低音、主旋律或第二声部。最多加八种。</li>
+        <li><b>+ 麦克风：</b>接入歌手的麦克风，最多四支。麦克风在播放声音的设备上打开，那台设备的浏览器会请求许可。人声只送到音箱，不会录音，也不会上传。</li>
+        <li>每一轨都有音色、混响、声像旋钮，<b>M</b>（静音）、<b>S</b>（独奏）和推子。上下拖动旋钮调节，双击恢复正常。</li>
+        <li><b>自动平衡：</b>让人声和乐器的音量相配，有人唱歌时音乐会稍微降低。推子决定每一轨突出多少。它能平衡麦克风和内置声音，不能平衡通过 MIDI 演奏的乐器。</li>
+        <li><b>音准提示：</b>显示主旋律和您唱出的线。线粗表示音准。唱哪个八度都可以。</li>
+        <li><b>有啸叫声？</b>让麦克风背对音箱，或把推子拉低。用电脑自带麦克风时，请勾选「减少回声」。蓝牙麦克风和音箱有延迟，请用有线的。</li></ul>`],
       ['支持的文件', `<ul class="help-formats">${formatList}</ul>
         <p>Guitar Pro、Capella、MEI 和 Humdrum 第一次打开时需要联网。</p>
         <p>Finale、Sibelius、Dorico 的文件不能直接打开，请先导出为 MusicXML；LilyPond 请导出 MIDI。PDF 和乐谱照片是图片，请先用识谱软件转换。</p>`],
