@@ -15,6 +15,7 @@ Thanks for helping! Contributions are welcome via pull requests.
 npm install
 npm run dev        # wrangler dev on http://localhost:8080
 npm run typecheck  # type-check the Worker (src/)
+npm test           # playback tests: tempo, repeats, endings, verses
 ```
 
 The player in `public/` is plain HTML/CSS/JavaScript with no build step — edit and reload. The Worker (`src/`) is TypeScript.

@@ -203,6 +203,10 @@
   stroke-width: 1.2;
 }
 
+.staff-repeat-dot {
+  fill: var(--score-ink);
+}
+
 .staff-barline-final {
   stroke: var(--score-ink);
   stroke-width: 3.4;

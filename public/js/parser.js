@@ -1,4 +1,6 @@
 import { convertGuitarPro, convertWithVerovio, parseAbc, parseUltraStar, unwrapRmid } from './formats.js';
+import { playOrder, writeOutRepeats } from './repeats.js';
+import { createTempoMap, describeTempo, resolveTempos } from './tempo-map.js';
 
 const MAJOR_NAMES = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
 const MINOR_NAMES = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'];
@@ -453,6 +455,35 @@ function parseMidi(buf, filename, extra = null) {
 }
 
 // ===== MuseScore (.mscx/.mscz) parser =====
+const endingNumbers = (text) => (String(text || '').match(/\d+/g) || []).map(Number).filter((n) => n > 0);
+
+/** Repeats, endings and jumps, which MuseScore keeps on the first staff. */
+function museScoreMarks(staff) {
+  const marks = [];
+  const at = (i) => (marks[i] ||= {});
+  kids(staff, 'Measure').forEach((m, i) => {
+    if (kid(m, 'startRepeat')) at(i).start = true;
+    if (kid(m, 'endRepeat')) at(i).end = parseInt(kidText(m, 'endRepeat'), 10) || 2;
+    for (const sp of m.getElementsByTagName('Spanner')) {
+      const volta = sp.getAttribute('type') === 'Volta' && kid(sp, 'Volta');
+      if (!volta) continue;
+      const endings = endingNumbers(kidText(volta, 'endings') || kidText(volta, 'beginText'));
+      const length = parseInt(kidText(kid(kid(sp, 'next'), 'location'), 'measures', '1'), 10) || 1;
+      for (let k = 0; endings.length && k < length; k++) at(i + k).endings = endings;
+    }
+    for (const marker of m.getElementsByTagName('Marker')) {
+      const label = kidText(marker, 'label').toLowerCase();
+      if (label === 'fine') at(i).fine = true;
+      else if (/segno/.test(label)) at(i).segno = true;
+      else if (label === 'coda') at(i).toCoda = true;
+      else if (/^(codab|varcoda|codetta)/.test(label)) at(i).coda = true;
+    }
+    const jump = m.getElementsByTagName('Jump')[0];
+    if (jump) at(i).jump = /segno/i.test(kidText(jump, 'jumpTo')) ? 'segno' : 'start';
+  });
+  return marks;
+}
+
 function parseMuseScoreXml(doc, filename) {
   const rootEl = doc.documentElement;
   const score = kid(rootEl, 'Score') || firstTag(doc, 'Score');
@@ -512,7 +543,8 @@ function parseMuseScoreXml(doc, filename) {
         timeSignatures.push({ tick: Math.round(cur), num, den });
       } else if (collectMeta && tag === 'Tempo') {
         const v = parseFloat(kidText(ch, 'tempo'));
-        if (v > 0) tempos.push({ tick: Math.round(cur), usPerBeat: Math.round(1e6 / v), bpm: Math.round(v * 60 * 10) / 10 });
+        const words = kidText(ch, 'type') === 'aTempo' ? 'a tempo' : kidText(ch, 'text');
+        if (v > 0) tempos.push({ tick: Math.round(cur), usPerBeat: Math.round(1e6 / v), bpm: Math.round(v * 60 * 10) / 10, ...describeTempo(words, kidText(ch, 'visible') !== '0') });
       } else if (tag === 'Chord') {
         const dur = scoreDurTicks(ch, tpb, ratio());
         if (kid(ch, 'small')) continue;
@@ -571,6 +603,7 @@ function parseMuseScoreXml(doc, filename) {
 
   if (!rawTracks.length) throw new Error('MuseScore file has no notes');
   return finalizeScore({
+    marks: museScoreMarks(topStaffs[0]),
     title: title || cleanTitle(filename),
     format: 'musescore',
     tpb,
@@ -619,12 +652,35 @@ function parseMusicXmlDoc(doc, filename) {
   }
   const rawMeta = { tempos: [], timeSignatures: [], keySignatures: [] };
 
+  const marks = [];
+  let openEnding = null;
+  const readSound = (mi, sound) => {
+    const m = (marks[mi] ||= {});
+    const has = (name) => { const v = sound.getAttribute(name); return !!v && v !== 'no'; };
+    for (const [name, key] of [['segno', 'segno'], ['coda', 'coda'], ['tocoda', 'toCoda'], ['fine', 'fine']]) if (has(name)) m[key] = true;
+    if (has('dacapo')) m.jump = 'start';
+    else if (has('dalsegno')) m.jump = 'segno';
+  };
+
   const walked = scoreParts.map((part, pi) => {
     let divisions = 1;
     const measures = [];
     part.measures.forEach((m, mi) => {
       let cur = 0, lastOnset = 0, mx = 0;
       const recs = [], words = [];
+      if (pi === 0) {
+        const bars = kids(m, 'barline');
+        const mark = (marks[mi] ||= {});
+        for (const bar of bars) {
+          const repeat = kid(bar, 'repeat');
+          if (repeat?.getAttribute('direction') === 'forward') mark.start = true;
+          else if (repeat) mark.end = parseInt(repeat.getAttribute('times'), 10) || 2;
+          const ending = kid(bar, 'ending');
+          if (ending?.getAttribute('type') === 'start') openEnding = endingNumbers(ending.getAttribute('number'));
+        }
+        if (openEnding?.length) mark.endings = openEnding;
+        if (bars.some((bar) => /stop|discontinue/.test(kid(bar, 'ending')?.getAttribute('type')))) openEnding = null;
+      }
       for (const el of kids(m)) {
         const tag = el.tagName;
         if (tag === 'attributes') {
@@ -646,17 +702,20 @@ function parseMusicXmlDoc(doc, filename) {
           }
         } else if (tag === 'direction' && pi === 0) {
           const snd = kid(el, 'sound');
+          if (snd) readSound(mi, snd);
           const bpm = snd ? parseFloat(snd.getAttribute('tempo')) : 0;
           if (bpm > 0) {
-            rawMeta.tempos.push({ mi, rel: cur, bpm });
+            const text = [...el.getElementsByTagName('words')].map((x) => x.textContent).join(' ');
+            rawMeta.tempos.push({ mi, rel: cur, bpm, ...describeTempo(text || (firstTag(el, 'metronome') ? '=' : '')) });
           } else {
             const pm = firstTag(el, 'per-minute');
             const pmBpm = pm ? parseFloat(pm.textContent) : 0;
             if (pmBpm > 0) rawMeta.tempos.push({ mi, rel: cur, bpm: pmBpm });
           }
         } else if (tag === 'sound' && pi === 0) {
+          readSound(mi, el);
           const bpm = parseFloat(el.getAttribute('tempo'));
-          if (bpm > 0) rawMeta.tempos.push({ mi, rel: cur, bpm });
+          if (bpm > 0) rawMeta.tempos.push({ mi, rel: cur, bpm, passing: true });
         } else if (tag === 'backup') {
           cur -= Math.round(((parseInt(kidText(el, 'duration', '0'), 10) || 0) * tpb) / divisions);
         } else if (tag === 'forward') {
@@ -722,6 +781,8 @@ function parseMusicXmlDoc(doc, filename) {
     den: t.den,
   }));
   const tempos = rawMeta.tempos.map((t) => ({
+    restore: t.restore,
+    passing: t.passing,
     tick: (measureTicks[t.mi] || 0) + t.rel,
     bpm: Math.round(t.bpm * 10) / 10,
     usPerBeat: Math.round(60e6 / t.bpm),
@@ -740,6 +801,7 @@ function parseMusicXmlDoc(doc, filename) {
 
   if (!rawTracks.length) throw new Error('MusicXML file has no notes');
   return finalizeScore({
+    marks,
     title,
     format: 'musicxml',
     tpb,
@@ -841,8 +903,8 @@ function buildLyricLines(src, notes, tpb, measureAt) {
   }));
 }
 
-function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatures, measureTicks, rawTracks, looseLyrics }) {
-  const normTempos = dedupeByTick(tempos, { tick: 0, bpm: 120, usPerBeat: 500000 });
+function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatures, measureTicks, rawTracks, looseLyrics, marks = [] }) {
+  const normTempos = dedupeByTick(resolveTempos(tempos), { tick: 0, bpm: 120, usPerBeat: 500000 });
   const normTimeSigs = dedupeByTick(timeSignatures, { tick: 0, num: 4, den: 4 });
   const normKeySigs = dedupeByTick(keySignatures, { tick: 0, fifths: 0, mode: 'major', label: '1=C' });
 
@@ -883,26 +945,21 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
       fifths: ks.fifths,
       mode: ks.mode,
       bpm: tm.bpm,
+      marks: marks[i],
     });
   }
 
-  const measureAt = (tick) => {
-    let lo = 0, hi = measures.length - 1;
+  const findMeasure = (list, tick) => {
+    let lo = 0, hi = list.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (measures[mid].startTick <= tick) lo = mid;
+      if (list[mid].startTick <= tick) lo = mid;
       else hi = mid - 1;
     }
-    return measures[lo] || { number: 1, startTick: 0, endTick: tpb * 4, num: 4, den: 4 };
+    return list[lo] || { number: 1, startTick: 0, endTick: tpb * 4, num: 4, den: 4 };
   };
 
-  let durationSec = 0;
-  for (let i = 0; i < normTempos.length; i++) {
-    const t0 = normTempos[i].tick;
-    const t1 = i + 1 < normTempos.length ? Math.min(totalTicks, normTempos[i + 1].tick) : totalTicks;
-    if (t1 > t0) durationSec += ((t1 - t0) / tpb) * (normTempos[i].usPerBeat / 1e6);
-  }
-  durationSec = Math.round(durationSec * 100) / 100;
+  const measureAt = (tick) => findMeasure(measures, tick);
 
   const tracks = rawTracks.map((tr, ti) => {
     const lyrByTick = new Map();
@@ -946,15 +1003,22 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
 
   nameUnnamedDuet(tracks, !!looseLyrics?.length || tracks.some((t) => t.lyrics.length));
 
+  // What is heard: the same as the page, unless the score has repeats or jumps.
+  const order = playOrder(marks, measures.length);
+  const straight = order.length === measures.length && order.every((m, i) => m === i);
+  const played = straight ? { totalTicks, tempos: normTempos, measures, tracks } : writeOutRepeats({ measures, tracks, tempos: normTempos, order });
+  const durationSec = Math.round(createTempoMap(played.tempos, tpb).secAt(played.totalTicks) * 100) / 100;
+  const playedMeasureAt = (tick) => findMeasure(played.measures, tick);
+
   // Pick best lyric source for Karaoke lyricLines (prefer soprano/vocal track with lyrics, else looseLyrics)
   const primaryTrack =
-    tracks.find((t) => t.role === 'soprano' && t.lyrics.length) ||
-    tracks.find((t) => t.role !== 'piano' && t.lyrics.length) ||
-    tracks.find((t) => t.lyrics.length);
+    played.tracks.find((t) => t.role === 'soprano' && t.lyrics.length) ||
+    played.tracks.find((t) => t.role !== 'piano' && t.lyrics.length) ||
+    played.tracks.find((t) => t.lyrics.length);
   let lyricLines = [];
   if (primaryTrack) {
     const src = primaryTrack.lyrics.map((l) => ({ t: l.tick, d: Math.max(1, l.endTick - l.tick), s: l.text, v: l.verse, join: l.join, brk: l.brk }));
-    lyricLines = buildLyricLines(src, primaryTrack.notes, tpb, measureAt);
+    lyricLines = buildLyricLines(src, primaryTrack.notes, tpb, playedMeasureAt);
   } else if (looseLyrics && looseLyrics.length) {
     lyricLines = buildLyricLines(looseLyrics, null, tpb, measureAt);
   }
@@ -971,6 +1035,7 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
     measures,
     tracks,
     lyricLines,
+    played: { ...played, tpb, lyricLines, straight },
   };
 }
 

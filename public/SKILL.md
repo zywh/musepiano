@@ -53,6 +53,7 @@ Available MCP tools:
    - `action`: `'play' | 'pause' | 'stop' | 'next' | 'prev' | 'status'`
    - `part`: `'soprano' | 'alto' | 'tenor' | 'bass' | 'piano' | 'all' | 'voices'`, a Chinese alias (see Facts), or track name/index
    - `measure`: bar number (1-based)
+   - `pass`: with `measure`, in a score with repeats: which time through (`2` = the second time). `playOrder` in the state lists the runs of bars in playing order; `null` means front to back
    - `tempoPct`: `40–160`
    - `transpose`: `-12–12` semitones from the original key (`0` = original)
    - `click`: `boolean`

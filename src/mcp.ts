@@ -84,6 +84,11 @@ const TOOLS: McpTool[] = [
           minimum: 1,
           description: "Bar/measure number (1-based) to jump to.",
         },
+        pass: {
+          type: "integer",
+          minimum: 1,
+          description: "With `measure`, in a score with repeats: which time through that measure (2 = the second time). `playOrder` in the state lists the runs of measures in playing order.",
+        },
         tempoPct: {
           type: "integer",
           minimum: 40,

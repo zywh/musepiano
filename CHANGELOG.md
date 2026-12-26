@@ -2,6 +2,21 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.4.2 - 2026-12-26
+
+### Fixed
+
+- Playback follows the tempo changes in the score. It used to keep the speed of the place where Play was pressed.
+- "a tempo" goes back to the speed before, and no longer to the 120 that MuseScore saves with it.
+- Repeats, first and second endings, D.C., D.S., Coda and Fine are played, from MuseScore, MusicXML and ABC files (ABC: repeats and endings). Bar numbers stay as written, and the staves show the repeat signs.
+- An A–B loop no longer lets the start of the next bar sound.
+- When a section repeats, the lyrics move on to the next verse.
+
+### Added
+
+- `pass` in `piano_control` starts from the second time through a repeated measure, and `playOrder` in the state lists the measures in playing order.
+- Automated playback tests, run with `npm test` and on every pull request.
+
 ## 1.4.1 - 2026-12-24
 
 ### Fixed
