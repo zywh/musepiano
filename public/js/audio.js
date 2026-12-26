@@ -134,6 +134,7 @@ export class AudioEngine {
     this.drumKit = 'acoustic';
     this.hum = null;
     this.humName = '';
+    this.sung = new Set();
     this.sentPrograms = new Map();
     this.sentControls = new Map();
 
@@ -468,18 +469,20 @@ export class AudioEngine {
     gain.gain.linearRampToValueAtTime(SUNG_LEVEL, at + 0.015);
     source.connect(gain);
     gain.connect(this.getTrackBus('guide', '', vol).input);
-    source.onended = () => gain.disconnect();
+    const voice = { source, gain };
+    source.onended = () => { gain.disconnect(); this.sung.delete(voice); };
     source.start(at, Math.max(0, offset));
-    this.sung = { source, gain };
+    this.sung.add(voice);
     if (stopMs < Infinity) this.stopSung(at + (stopMs - whenMs) / 1000);
   }
 
+  /** Ends the singing at a time. A phrase stays known until it is over, so that an earlier stop still reaches it. */
   stopSung(at = this.ctx?.currentTime ?? 0) {
-    if (!this.sung) return;
-    const { source, gain } = this.sung;
-    gain.gain.setTargetAtTime(0, at, 0.015);
-    source.stop(at + 0.1);
-    this.sung = null;
+    for (const { source, gain } of this.sung) {
+      gain.gain.cancelScheduledValues(at);
+      gain.gain.setTargetAtTime(0, at, 0.015);
+      source.stop(at + 0.1);
+    }
   }
 
   async initMidi() {

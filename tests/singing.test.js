@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isVowel, parseDictionary, phonemize, planPhrases } from '../public/js/sing-plan.js';
 import { Singer } from '../public/js/singer.js';
+import { AudioEngine } from '../public/js/audio.js';
 
 const TPB = 480;
 const secAt = (tick) => tick / TPB / 2; // 120 beats a minute
@@ -88,4 +89,26 @@ test('the phrase after the current position is prepared first, and only once', (
   assert.ok(singer.get(plan[1]));
   assert.equal(singer.get(plan[0]), null);
   assert.deepEqual(singer.state(), { status: 'ready', progress: 0, phrasesReady: 3, phrases: 3 });
+});
+
+test('a phrase that is due to end at a loop can still be stopped earlier', () => {
+  const stops = [];
+  const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} };
+  const ctx = {
+    currentTime: 1,
+    createBuffer: () => ({ copyToChannel() {} }),
+    createBufferSource: () => ({ connect() {}, start() {}, stop: (at) => stops.push(at) }),
+    createGain: () => ({ gain: param, connect() {}, disconnect() {} }),
+  };
+  const audio = new AudioEngine();
+  audio.ctx = ctx;
+  audio.ensureContext = () => ctx;
+  audio.getTrackBus = () => ({ input: {} });
+  const now = performance.now();
+  audio.playSung({ samples: new Float32Array(10), rate: 44100 }, now, 0, 1, now + 8000);
+  ctx.currentTime = 2;
+  audio.stopSung();
+  assert.equal(stops.length, 2);
+  assert.ok(stops[0] > 8, 'the loop end');
+  assert.equal(stops[1], 2.1);
 });
