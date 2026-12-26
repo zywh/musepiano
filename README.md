@@ -69,4 +69,4 @@ Contributions are welcome via pull requests — see [CONTRIBUTING.md](CONTRIBUTI
 
 ## License
 
-[MIT](LICENSE). Sample scores keep their own licences — see [samples/README.md](samples/README.md).
+[MIT](LICENSE). Sample scores and instrument sounds keep their own licences — see [samples/README.md](samples/README.md) and [public/sounds/README.md](public/sounds/README.md).

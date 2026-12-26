@@ -26,4 +26,5 @@ The player in `public/` is plain HTML/CSS/JavaScript with no build step — edit
 - Keep the player dependency-free on the front end (no new frameworks or bundlers); Worker changes should stay within the existing Wrangler/Durable Object setup.
 - Test playback changes with at least one file from `samples/` and, if you touch the MCP tools, with a real client against a local room.
 - **Music files:** only contribute scores that are public domain or freely licensed, and add their provenance and licence to `samples/README.md` in the same PR. Do not contribute copyrighted arrangements or scans.
+- **Sounds:** only contribute recordings under an open licence (CC0, CC BY, CC BY-SA), and list them in `public/sounds/README.md`.
 - By contributing, you agree to the [Code of Conduct](CODE_OF_CONDUCT.md) and that your contribution is licensed under the project's [MIT License](LICENSE).
