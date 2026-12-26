@@ -31,7 +31,7 @@ const HELP = {
       ['Karaoke controls', `<ul>
         <li><b>Previous / Next song</b> move through the queue.</li>
         <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
-        <li><b>Guide</b> hums the tune in a woman's or a man's voice.</li>
+        <li><b>Guide</b> hums the tune in a woman's or a man's voice. For a real voice that sings the words in Chinese or English, choose <b>Mixer → Guide sound → Real singing voice</b>. The first time, it downloads about 450 MB. It works best on a recent computer.</li>
         <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and a strip for every channel. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
         <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
       ['Mixer and microphones', `<ul>
@@ -46,7 +46,7 @@ const HELP = {
         <p>Finale, Sibelius and Dorico files cannot be opened directly: export them as MusicXML. LilyPond: export MIDI. PDFs and photos of sheet music are pictures, so convert them with a music scanning app first.</p>`],
       ['Sound', `<ul>
         <li>In <b>Setup → Audio &amp; MIDI</b>, choose the speakers or a MIDI device. With MIDI, drums go out on channel 10 and the mixing is up to your equipment.</li>
-        <li>All sounds are open and free: VSCO 2 Community Edition (CC0), Splendid Grand Piano (public domain) and Musyng Kite (CC BY-SA 3.0). <a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">Sources and licences</a></li>
+        <li>All sounds are free: VSCO 2 Community Edition (CC0), Splendid Grand Piano (public domain) and Musyng Kite (CC BY-SA 3.0). The real singing voice is CHiAKi v1.8.3 (DiffSinger), under its own terms. <a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">Sources and licences</a></li>
         <li><b>No sound on an iPhone?</b> Turn off the silent switch.</li>
         <li><b>No MIDI device listed?</b> Use Chrome or Edge, and allow MIDI when asked.</li></ul>`],
     ],
@@ -78,7 +78,7 @@ const HELP = {
       ['底部的卡拉OK 功能', `<ul>
         <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
         <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
-        <li><b>导唱：</b>用女声或男声哼出主旋律。</li>
+        <li><b>导唱：</b>用女声或男声哼出主旋律。想听真人声唱出中文或英文歌词，选「调音台 → 导唱方式 → 真人声」。第一次使用要下载约 450 MB，较新的电脑效果最好。</li>
         <li><b>调音台：</b>主乐器和第二乐器、两种鼓组、节奏型，以及每一轨的控制条。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
         <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
       ['调音台和麦克风', `<ul>
@@ -93,7 +93,7 @@ const HELP = {
         <p>Finale、Sibelius、Dorico 的文件不能直接打开，请先导出为 MusicXML；LilyPond 请导出 MIDI。PDF 和乐谱照片是图片，请先用识谱软件转换。</p>`],
       ['声音', `<ul>
         <li>在「设置 → 音频与 MIDI」里选择扬声器或 MIDI 设备。用 MIDI 时，鼓走第 10 通道，混音由您的音响设备处理。</li>
-        <li>所有音色都是开放、免费的：VSCO 2 Community Edition（CC0）、Splendid Grand Piano（公有领域）、Musyng Kite（CC BY-SA 3.0）。<a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">来源和许可</a></li>
+        <li>所有音色都是免费的：VSCO 2 Community Edition（CC0）、Splendid Grand Piano（公有领域）、Musyng Kite（CC BY-SA 3.0）。真人声是 CHiAKi v1.8.3（DiffSinger），按其自有条款使用。<a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">来源和许可</a></li>
         <li><b>iPhone 没有声音？</b>请关闭侧面的静音开关。</li>
         <li><b>找不到 MIDI 设备？</b>请用 Chrome 或 Edge，并允许使用 MIDI。</li></ul>`],
     ],

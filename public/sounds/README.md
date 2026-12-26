@@ -1,6 +1,6 @@
 # Instrument sounds
 
-Every sound MusePiano plays is openly licensed and free to use, also commercially.
+Every sound MusePiano plays is free to use, also commercially. All are openly licensed except the real singing voice, which has its own terms.
 
 | Sound | Source | Licence |
 |---|---|---|
@@ -8,6 +8,7 @@ Every sound MusePiano plays is openly licensed and free to use, also commerciall
 | Grand piano (loaded from the web) | [Splendid Grand Piano](https://github.com/sfzinstruments/SplendidGrandPiano), samples by AKAI | Public domain |
 | All other pitched instruments, and the fallback for the files in this folder (loaded from the web) | Musyng Kite, from [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts) by Benjamin Gleitzman | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | Drums and the humming guide voice | Synthesised by MusePiano | [MIT](../../LICENSE) |
+| The real singing voice of the guide (loaded from the web when it is chosen) | [CHiAKi](https://chiaki.ch/en/character/chiaki) v1.8.3 (DiffSinger), from its [official page](https://huggingface.co/chiakic/chiaki-diffsinger) | [Its own terms](https://chiaki.ch/en/character/chiaki#terms): free in an app with credit; the voice files may not be passed on by themselves |
 
 The [smplr](https://github.com/danigb/smplr) library (MIT) plays the web-loaded sounds.
 

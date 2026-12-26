@@ -46,8 +46,17 @@ A room and its songs are deleted 24 hours after it was last used.
 
 - **Previous song / Next song**
 - **Drums** — a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.
-- **Guide** — hums the tune in a woman's or a man's voice.
-- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, and a mixing desk with a strip for every channel.
+- **Guide** — hums or sings the tune in a woman's or a man's voice.
+- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, the guide sound, and a mixing desk with a strip for every channel.
+
+**The real singing voice.** In **Mixer → Guide sound**, choose **Real singing voice**. It sings the lyrics in the file, in Chinese and English, or "la" if there are none. Lyrics in other scripts are hummed.
+
+- The first time, the computer that makes the sound downloads about 450 MB. After that the voice stays in the browser.
+- The voice is prepared phrase by phrase, ahead of the music. A phrase that is not ready yet is hummed. A new key or tempo needs new phrases.
+- Use a computer with a recent Chrome, Edge or Safari and graphics acceleration. A recent Mac needs about 3 seconds for 10 seconds of singing. Without graphics acceleration, preparing takes several times longer than the song.
+- The man's voice sounds young and light.
+- It plays through the speakers only. A MIDI device gets the notes, as before.
+- The voice is CHiAKi v1.8.3 (DiffSinger). If you publish a recording, [credit it](https://chiaki.ch/en/character/chiaki#terms), for example "Vocal: CHiAKi (DiffSinger)".
 
 **In the mixer:**
 
@@ -101,6 +110,7 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Sc
 | "What's in the queue?" | Reads out the waiting songs |
 | "Drums off." / "Bossa rhythm." | Changes the karaoke drums |
 | "Hum the tune in a man's voice." | Turns on the guide voice |
+| "Sing the words with a real voice." | Turns on the singing voice |
 | "Add a cello playing the bass line." | Adds an instrument to the mixer |
 | "Add a microphone for Amy." / "More reverb on Amy." | Adds and adjusts a microphone |
 

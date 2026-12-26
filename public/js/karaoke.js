@@ -423,6 +423,12 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     put('mix-inst1', k.instrument);
     put('mix-inst2', k.instrument2);
     put('mix-style', k.drumStyle);
+    put('mix-guide-style', k.guideStyle || 'hum');
+    const s = k.singing;
+    const singing = k.guideStyle === 'sing' && s;
+    $('singing-status').textContent = singing && s.status === 'ready'
+      ? tr(s.phrasesReady < s.phrases ? 'singing_preparing' : 'singing_ready', { ready: s.phrasesReady, total: s.phrases })
+      : tr(singing ? `singing_${s.status}` : 'singingAbout', { progress: s?.progress });
     $('mix-style').disabled = k.songHasDrums;
     $('own-drums').hidden = !k.songHasDrums;
     if (st.mixer) {
@@ -461,6 +467,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     change('mix-inst1', 'instrument');
     change('mix-inst2', 'instrument2');
     change('mix-style', 'drumStyle');
+    change('mix-guide-style', 'guideStyle');
     $('mix-add-instrument').onclick = () => api.setMixer({ add: [{}] });
     $('mix-add-mic').onclick = (e) => {
       const button = e.currentTarget;

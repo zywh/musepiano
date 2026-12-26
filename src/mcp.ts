@@ -173,13 +173,19 @@ const TOOLS: McpTool[] = [
           type: "string",
           enum: ["off", "female", "male"],
           description:
-            "Karaoke only: a synthesised voice that hums the melody to guide the singer ('female' or 'male'), or 'off'.",
+            "Karaoke only: a guide voice for the melody ('female' or 'male'), or 'off'. guideStyle sets whether it hums or sings.",
+        },
+        guideStyle: {
+          type: "string",
+          enum: ["hum", "sing"],
+          description:
+            "Karaoke only: 'hum' is a simple hum. 'sing' is a realistic voice that sings the lyrics (Chinese and English; 'la' if there are none). The first use downloads about 450 MB to the computer that makes the sound, so tell the user before you turn it on. karaoke.singing in piano_get_state shows the progress; until a phrase is ready, it is hummed.",
         },
         guideVol: {
           type: "integer",
           minimum: 0,
           maximum: 100,
-          description: "Karaoke only: humming guide volume (0–100).",
+          description: "Karaoke only: guide voice volume (0–100).",
         },
         instrument: {
           type: "string",

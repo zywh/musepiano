@@ -12,7 +12,7 @@
 .mixer[hidden] { display: none; }
 .mixer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mixer-head .icon-close { margin-left: auto; }
-.mixer-band { display: grid; grid-template-columns: repeat(4, minmax(130px, 220px)); gap: 6px 14px; }
+.mixer-band { display: grid; grid-template-columns: repeat(5, minmax(120px, 220px)); gap: 6px 14px; }
 .mixer-band .help-text { grid-column: 1 / -1; margin: 0; }
 .mixer .mini-field { min-width: 0; font-size: 13px; }
 

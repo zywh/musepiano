@@ -103,6 +103,8 @@ export function panFor(name, i) {
 
 const midiFreq = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+const SUNG_LEVEL = 1.6; // The voice model sings softer than the instruments play
+
 export class AudioEngine {
   constructor({ onNote = null, onStatus = null, onTrackLoadState = null } = {}) {
     this.onNote = onNote;
@@ -136,6 +138,7 @@ export class AudioEngine {
     this.drumKit = 'acoustic';
     this.hum = null;
     this.humName = '';
+    this.sung = new Set();
     this.sentPrograms = new Map();
     this.sentControls = new Map();
 
@@ -455,6 +458,37 @@ export class AudioEngine {
     }
   }
 
+  /** Plays a sung phrase from `offset` seconds into it. Only one phrase sounds at a time. */
+  playSung({ samples, rate }, whenMs, offset, vol, stopMs = Infinity) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const at = Math.max(ctx.currentTime, ctx.currentTime + (whenMs - performance.now()) / 1000);
+    this.stopSung(at);
+    const buffer = ctx.createBuffer(1, samples.length, rate);
+    buffer.copyToChannel(samples, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(SUNG_LEVEL, at + 0.015);
+    source.connect(gain);
+    gain.connect(this.getTrackBus('guide', '', vol).input);
+    const voice = { source, gain };
+    source.onended = () => { gain.disconnect(); this.sung.delete(voice); };
+    source.start(at, Math.max(0, offset));
+    this.sung.add(voice);
+    if (stopMs < Infinity) this.stopSung(at + (stopMs - whenMs) / 1000);
+  }
+
+  /** Ends the singing at a time. A phrase stays known until it is over, so that an earlier stop still reaches it. */
+  stopSung(at = this.ctx?.currentTime ?? 0) {
+    for (const { source, gain } of this.sung) {
+      gain.gain.cancelScheduledValues(at);
+      gain.gain.setTargetAtTime(0, at, 0.015);
+      source.stop(at + 0.1);
+    }
+  }
+
   async initMidi() {
     if (this.midiAccess) return this.midiAccess;
     if (typeof navigator === 'undefined' || !navigator.requestMIDIAccess) return null;
@@ -743,6 +777,7 @@ export class AudioEngine {
         this.oscSend(msg, ts, null);
         this.drums?.stopAll();
         this.hum?.silence();
+        this.stopSung();
         return;
       }
       if (DRUM_TIMBRES[timbre] || (ch === 9 && timbre !== 'click')) {

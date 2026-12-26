@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.7.0 - 2026-12-26
+
+### Added
+
+- **A real singing voice** for the karaoke guide, a woman's or a man's, that sings the lyrics in Chinese and English. Turn it on in Mixer → Guide sound, or with `guideStyle: 'sing'` in `piano_control`. The first use downloads about 450 MB, once per computer. The hum stays the default, and fills in for phrases that are not ready. The voice is CHiAKi v1.8.3 (DiffSinger).
+
 ## 1.6.0 - 2026-12-26
 
 ### Added
