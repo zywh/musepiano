@@ -2,6 +2,21 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.5.0 - 2026-12-26
+
+### Added
+
+- **Mixing desk** in Karaoke, under **Mixer**: a strip for every channel with a fader, level meter, low / mid / high tone, reverb, pan, mute and solo, and a master.
+- **+ Instrument** adds up to eight instruments that play along with any song. Each plays held, strummed or broken chords, a bass line, the melody or a second voice, worked out from the song.
+- **+ Microphone** adds up to four singers' microphones to the mix. The voice stays on the device that plays the sound.
+- **Auto balance** matches the levels of singers and instruments. It is on at first, so karaoke songs can sound a little different from before.
+- **Pitch guide** shows the melody and the line that each singer draws, without points.
+- `karaoke_mixer`, an MCP tool for all of this.
+
+### Changed
+
+- The volumes of the drums and the guide voice are now faders in the mixer.
+
 ## 1.4.3 - 2026-12-26
 
 ### Fixed

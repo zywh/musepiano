@@ -39,10 +39,9 @@ export function findMelodyTrack(score) {
   );
 }
 
-/** One note at a time: the top note of every chord, cut where the next one starts. */
-export function buildGuideEvents(score, voice) {
-  const cfg = VOICES[voice];
-  const track = cfg && findMelodyTrack(score);
+/** The tune, one note at a time: the top note of every chord, cut where the next one starts. */
+export function melodyLine(score) {
+  const track = findMelodyTrack(score);
   if (!track) return [];
   const byTick = new Map();
   for (const n of track.notes) {
@@ -57,6 +56,12 @@ export function buildGuideEvents(score, voice) {
     if (prev) prev.d = Math.min(prev.d, n.startTick - prev.tick);
     line.push({ tick: n.startTick, d: n.durationTicks, pitch: n.pitch });
   }
+  return line;
+}
+
+export function buildGuideEvents(score, voice) {
+  const cfg = VOICES[voice];
+  const line = cfg ? melodyLine(score) : [];
   const octave = 12 * Math.round((cfg.centre - average(line)) / 12);
   return line.map((n) => ({ ...n, pitch: Math.max(24, Math.min(96, n.pitch + octave)) }));
 }

@@ -11,7 +11,7 @@ import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
 import { SCORE_ACCEPT } from './formats.js';
 import { partColors } from './part-colors.js';
-import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName } from './i18n.js';
+import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName, playerErrorText } from './i18n.js';
 
 const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
 const isCJK = (s) => /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\u3040-\u30ff]/.test(s || '');
@@ -22,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 const player = createPlayer();
 const mcp = createMcpClient(window.PlayerAPI);
 window.McpClient = mcp;
-const api = createRoomApi(window.PlayerAPI, mcp, () => showToast(t('err_no_player', currentLang())));
+const api = createRoomApi(window.PlayerAPI, mcp, (err) => showToast(playerErrorText(err, currentLang())));
 let karaoke = null;
 
 let scoreRenderer = null;
@@ -315,6 +315,7 @@ function applyLanguageChrome(lang) {
     el.placeholder = t(el.dataset.i18nPlaceholder, lang);
   });
 
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle, lang); });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
     el.setAttribute('aria-label', t(el.dataset.i18nAria, lang));
   });

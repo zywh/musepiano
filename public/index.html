@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/notation.css">
   <link rel="stylesheet" href="/css/hers.css">
   <link rel="stylesheet" href="css/karaoke.css">
+  <link rel="stylesheet" href="css/mixer.css">
 </head>
 <body data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop a score file to open it">
   <input type="file" id="f" data-testid="file-input" multiple aria-label="Open score files" hidden>
@@ -138,6 +139,11 @@
             <span id="km-bpm">♩=84</span>
           </div>
           <div id="km-next" class="km-next" data-testid="up-next" hidden></div>
+        </div>
+
+        <div id="pitch-guide" class="pitch-guide" data-testid="pitch-guide" hidden>
+          <canvas id="pitch-canvas" role="img" data-i18n-aria="mixPitchHelp" aria-label="The tune, and the pitch of each singer"></canvas>
+          <div id="pitch-chips" class="pitch-chips"></div>
         </div>
 
         <div id="song-intro" class="song-intro" data-testid="song-intro" hidden>
@@ -291,17 +297,28 @@
       </div>
 
       <div id="mixer" class="mixer" data-testid="mixer" role="group" data-i18n-aria="mixer" aria-label="Mixer" hidden>
-        <label class="mini-field"><span data-i18n="instrument1">Main instrument</span><select id="mix-inst1" class="input" data-testid="mix-inst1"></select></label>
-        <label class="mini-field"><span data-i18n="instrument2">Second instrument</span><select id="mix-inst2" class="input" data-testid="mix-inst2"></select></label>
-        <div class="mini-field"><span data-i18n="drumKit">Drum kit</span>
-          <div class="seg-group seg-full">
-            <button type="button" class="seg-btn" data-kit="acoustic" data-testid="kit-acoustic" data-i18n="kitAcoustic">Acoustic</button>
-            <button type="button" class="seg-btn" data-kit="electronic" data-testid="kit-electronic" data-i18n="kitElectronic">Electronic</button>
-          </div></div>
-        <label class="mini-field"><span data-i18n="drumStyle">Rhythm</span><select id="mix-style" class="input" data-testid="mix-style"></select></label>
-        <label class="mini-field"><span data-i18n="drumVolume">Drum volume</span><input type="range" id="mix-drum-vol" class="range" data-testid="mix-drum-vol" min="0" max="100"></label>
-        <label class="mini-field"><span data-i18n="guideVolume">Guide volume</span><input type="range" id="mix-guide-vol" class="range" data-testid="mix-guide-vol" min="0" max="100"></label>
-        <p id="own-drums" class="help-text" data-i18n="ownDrums" hidden>This song has its own drums, so the rhythm choice does not apply.</p>
+        <div class="mixer-head">
+          <button type="button" id="mix-add-instrument" class="dock-btn" data-testid="mix-add-instrument"><span aria-hidden="true">+</span> <span data-i18n="mixAddInstrument">Instrument</span></button>
+          <button type="button" id="mix-add-mic" class="dock-btn" data-testid="mix-add-mic"><span aria-hidden="true">+</span> <span data-i18n="mixAddMic">Microphone</span></button>
+          <button type="button" id="mix-balance" class="dock-btn dock-toggle" data-testid="mix-balance" data-i18n="mixBalance" data-i18n-title="mixBalanceHelp">Auto balance</button>
+          <button type="button" id="mix-pitch" class="dock-btn dock-toggle" data-testid="mix-pitch" data-i18n="mixPitch" data-i18n-title="mixPitchHelp">Pitch guide</button>
+          <button type="button" id="mixer-close" class="icon-close" data-testid="mixer-close" data-i18n-aria="mixClose" aria-label="Close mixer">✕</button>
+        </div>
+        <div class="mixer-band">
+          <label class="mini-field"><span data-i18n="instrument1">Main instrument</span><select id="mix-inst1" class="input" data-testid="mix-inst1"></select></label>
+          <label class="mini-field"><span data-i18n="instrument2">Second instrument</span><select id="mix-inst2" class="input" data-testid="mix-inst2"></select></label>
+          <div class="mini-field"><span data-i18n="drumKit">Drum kit</span>
+            <div class="seg-group seg-full">
+              <button type="button" class="seg-btn" data-kit="acoustic" data-testid="kit-acoustic" data-i18n="kitAcoustic">Acoustic</button>
+              <button type="button" class="seg-btn" data-kit="electronic" data-testid="kit-electronic" data-i18n="kitElectronic">Electronic</button>
+            </div></div>
+          <label class="mini-field"><span data-i18n="drumStyle">Rhythm</span><select id="mix-style" class="input" data-testid="mix-style"></select></label>
+          <p id="own-drums" class="help-text" data-i18n="ownDrums" hidden>This song has its own drums, so the rhythm choice does not apply.</p>
+        </div>
+        <div class="desk">
+          <div id="mixer-strips" class="desk-strips" data-testid="mixer-strips"></div>
+          <div id="mixer-master" class="desk-master"></div>
+        </div>
       </div>
     </footer>
   </div>
