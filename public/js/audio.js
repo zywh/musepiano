@@ -88,6 +88,8 @@ export function panFor(name, i) {
 
 const midiFreq = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+const SUNG_LEVEL = 1.6; // The voice model sings softer than the instruments play
+
 export class AudioEngine {
   constructor({ onNote = null, onStatus = null, onTrackLoadState = null } = {}) {
     this.onNote = onNote;
@@ -326,6 +328,35 @@ export class AudioEngine {
       this.midiOut.send([0x90 | midiChannel, pitch, Math.max(1, Math.round(100 * vol))], whenMs);
       this.midiOut.send([0x80 | midiChannel, pitch, 0], whenMs + durSec * 1000);
     }
+  }
+
+  /** Plays a sung phrase from `offset` seconds into it. Only one phrase sounds at a time. */
+  playSung({ samples, rate }, whenMs, offset, vol, stopMs = Infinity) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const at = Math.max(ctx.currentTime, ctx.currentTime + (whenMs - performance.now()) / 1000);
+    this.stopSung(at);
+    const buffer = ctx.createBuffer(1, samples.length, rate);
+    buffer.copyToChannel(samples, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(SUNG_LEVEL, at + 0.015);
+    source.connect(gain);
+    gain.connect(this.getTrackBus('guide', '', vol).input);
+    source.onended = () => gain.disconnect();
+    source.start(at, Math.max(0, offset));
+    this.sung = { source, gain };
+    if (stopMs < Infinity) this.stopSung(at + (stopMs - whenMs) / 1000);
+  }
+
+  stopSung(at = this.ctx?.currentTime ?? 0) {
+    if (!this.sung) return;
+    const { source, gain } = this.sung;
+    gain.gain.setTargetAtTime(0, at, 0.015);
+    source.stop(at + 0.1);
+    this.sung = null;
   }
 
   async initMidi() {
@@ -595,6 +626,7 @@ export class AudioEngine {
         this.oscSend(msg, ts, null);
         this.drums?.stopAll();
         this.hum?.silence();
+        this.stopSung();
         return;
       }
       if (DRUM_TIMBRES[timbre] || (ch === 9 && timbre !== 'click')) {

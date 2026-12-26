@@ -431,6 +431,12 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     put('mix-style', k.drumStyle);
     put('mix-drum-vol', String(Math.round(k.drumVol * 100)));
     put('mix-guide-vol', String(Math.round(k.guideVol * 100)));
+    put('mix-guide-style', k.guideStyle || 'hum');
+    const s = k.singing;
+    const singing = k.guideStyle === 'sing' && s;
+    $('singing-status').textContent = singing && s.status === 'ready'
+      ? tr(s.phrasesReady < s.phrases ? 'singing_preparing' : 'singing_ready', { ready: s.phrasesReady, total: s.phrases })
+      : tr(singing ? `singing_${s.status}` : 'singingAbout', { progress: s?.progress });
     $('mix-style').disabled = k.songHasDrums;
     $('own-drums').hidden = !k.songHasDrums;
   }
@@ -464,6 +470,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     change('mix-inst1', 'instrument');
     change('mix-inst2', 'instrument2');
     change('mix-style', 'drumStyle');
+    change('mix-guide-style', 'guideStyle');
     // Percentages under 2 would read as a 0-1 fraction, so send the fraction.
     $('mix-drum-vol').onchange = (e) => api.setKaraoke({ drumVol: Number(e.target.value) / 100 });
     $('mix-guide-vol').onchange = (e) => api.setKaraoke({ guideVol: Number(e.target.value) / 100 });
