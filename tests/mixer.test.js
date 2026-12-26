@@ -61,6 +61,33 @@ test('an added instrument plays on a free MIDI channel with its own sound', asyn
   assert.ok(sent.some((m) => m.kind === 0xb0 && m.ch === a.channel && m.a === 10 && m.b < 64));
 });
 
+test('an added instrument without a free MIDI channel stays silent and says so', async (t) => {
+  const { player, on } = await karaoke(t, async (p) => {
+    await p.mixer.change({ add: [{ instrument: 'bass', plays: 'bass' }, { instrument: 'flute', plays: 'melody' }] });
+    p.mixer.build(p.score.played, [12]);
+  });
+  const [bass, flute] = player.mixer.added;
+  assert.deepEqual([bass.channel, flute.channel], [12, null]);
+  assert.equal(on(12).length, 8);
+  assert.deepEqual(player.mixer.channels().filter((c) => c.kind === 'added').map((c) => c.noMidiChannel), [false, true]);
+});
+
+test('a microphone that is allowed too late is not switched on', async (t) => {
+  const { player } = await karaoke(t, async () => {});
+  let allow, stopped = 0;
+  const track = { label: 'USB Mic', stop: () => { stopped++; } };
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: { enumerateDevices: async () => [], getUserMedia: () => new Promise((r) => { allow = r; }) } } });
+  t.after(() => Object.defineProperty(globalThis, 'navigator', old));
+  const adding = player.mixer.addMic({ microphone: true });
+  while (!allow) await null;
+  player.mixer.closeMics(); // Another device takes over the sound
+  allow({ getAudioTracks: () => [track] });
+  await adding;
+  assert.equal(stopped, 1);
+  assert.equal(player.mixer.mics.length, 0);
+});
+
 test('solo silences the other channels, and ends with the score view', async (t) => {
   const { player, on } = await karaoke(t, (p) => p.mixer.change({ add: [{ instrument: 'flute', plays: 'melody' }], channels: [{ channel: 'part1', solo: true }] }));
   assert.ok(on(player.tracks[0].channel).length > 0);

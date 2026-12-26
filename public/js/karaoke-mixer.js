@@ -46,6 +46,7 @@ export class KaraokeMixer {
     this.lastGuide = 'female';
     this.timer = null;
     this.lastId = 0;
+    this.micSession = 0; // Goes up when all microphones are closed, also for those still being opened
     this.restore();
   }
 
@@ -93,7 +94,7 @@ export class KaraokeMixer {
     this.melody = score ? melodyLine(score) : [];
     this.added.forEach((a, i) => {
       a.events = score ? buildPart(score, a.plays, a.octave, chords) : [];
-      a.channel = channels[i] ?? channels[channels.length - 1] ?? 15;
+      a.channel = channels[i] ?? null; // Two instruments on one channel would change each other's sound
     });
   }
 
@@ -112,11 +113,13 @@ export class KaraokeMixer {
     if (a.mute || !this.heard(a.id)) return;
     const { audio } = this;
     const synth = audio.usingSynth();
-    if (!synth && audio.midiOut) audio.sendProgram(a.channel, GM_NUMBERS[a.instrument] ?? 0, fromMs);
+    if (!synth && a.channel == null) return;
+    const channel = a.channel ?? 15; // The built-in sound keeps instruments apart by itself
+    if (!synth && audio.midiOut) audio.sendProgram(channel, GM_NUMBERS[a.instrument] ?? 0, fromMs);
     const vel = clamp(Math.round(synth ? e.vel : (e.vel * a.vol) / 100), 1, 127);
     const meta = { gain: evenGain(a.instrument) };
-    audio.emit([0x90 | a.channel, e.pitch, vel], fromMs, a.id, a.instrument, '', meta);
-    audio.emit([0x80 | a.channel, e.pitch, 0], Math.max(fromMs + 50, untilMs - 15), a.id, a.instrument, '', meta);
+    audio.emit([0x90 | channel, e.pitch, vel], fromMs, a.id, a.instrument, '', meta);
+    audio.emit([0x80 | channel, e.pitch, 0], Math.max(fromMs + 50, untilMs - 15), a.id, a.instrument, '', meta);
   }
 
   schedule(ahead) {
@@ -166,7 +169,7 @@ export class KaraokeMixer {
     }
     list.push({ ...base('guide', 'guide', this.strips.guide), name: 'Guide voice', instrument: k.guide, vol: Math.round(k.guideVol * 100), mute: k.guide === 'off' });
     for (const a of this.added) {
-      list.push({ ...base(a.id, 'added', a.strip), name: TIMBRES[a.instrument], instrument: a.instrument, plays: a.plays, octave: a.octave, vol: a.vol, mute: a.mute, loadState: a.loadState });
+      list.push({ ...base(a.id, 'added', a.strip), name: TIMBRES[a.instrument], instrument: a.instrument, plays: a.plays, octave: a.octave, vol: a.vol, mute: a.mute, loadState: a.loadState, noMidiChannel: this.player.inKaraoke && player.tracks.length > 0 && a.channel == null && !this.audio.usingSynth() });
     }
     for (const m of this.mics) {
       list.push({ ...base(m.id, 'mic', m.strip), name: m.name, microphone: m.label, echo: m.echo, vol: m.vol, mute: m.mute, pitch: this.pitchOf(m) });
@@ -339,9 +342,11 @@ export class KaraokeMixer {
         m.input.disconnect();
         m.track.stop();
         try {
-          this.plug(m, await openMicrophone({ deviceId: device?.id || m.deviceId, echo: to.echo ?? (other ? null : m.echo) }));
+          const opened = await openMicrophone({ deviceId: device?.id || m.deviceId, echo: to.echo ?? (other ? null : m.echo) });
+          if (this.mics.includes(m)) this.plug(m, opened);
+          else opened.track.stop(); // Removed in the meantime
         } catch (err) {
-          this.closeMic(m);
+          if (this.mics.includes(m)) this.closeMic(m);
           throw err;
         }
       }
@@ -368,8 +373,9 @@ export class KaraokeMixer {
       if (!free) throw new Error(t('err_mic_no_other'));
       deviceId = free.id;
     }
+    const session = this.micSession;
     const opening = openMicrophone({ deviceId, echo }).then(async (opened) => {
-      if (!this.player.inKaraoke || this.mics.length >= MAX_MICS) { opened.track.stop(); return; }
+      if (session !== this.micSession || !this.player.inKaraoke || this.mics.length >= MAX_MICS) { opened.track.stop(); return; }
       const number = [1, 2, 3, 4].find((n) => !this.mics.some((m) => m.id === `mic${n}`));
       const m = {
         id: `mic${number}`, number, name: name ? String(name).slice(0, 40) : `Mic ${number}`,
@@ -414,6 +420,7 @@ export class KaraokeMixer {
   }
 
   closeMics() {
+    this.micSession++;
     if (!this.mics.length) return;
     [...this.mics].forEach((m) => this.closeMic(m));
     this.player.dispatch('piano:statechange');
