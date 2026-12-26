@@ -70,10 +70,14 @@ export function writeOutRepeats({ measures, tracks, tempos, order }) {
     const m = measures[i];
     const pass = (times.get(i) || 0) + 1;
     times.set(i, pass);
-    const out = { ...m, pass, startTick: tick, endTick: tick + m.endTick - m.startTick, from: m, goesOn: order[at + 1] === i + 1 };
+    const out = { ...m, pass, startTick: tick, endTick: tick + m.endTick - m.startTick, from: m };
     tick = out.endTick;
     return out;
   });
+  // Where the music next leaves the written order after each played measure, in written ticks.
+  for (let at = order.length - 1; at >= 0; at--) {
+    played[at].runEnd = order[at + 1] === order[at] + 1 ? played[at + 1].runEnd : played[at].from.endTick;
+  }
 
   const tempoAt = (t) => tempos.reduce((found, x) => (x.tick <= t ? x : found), tempos[0]);
   const playedTempos = [];
@@ -101,8 +105,8 @@ export function writeOutRepeats({ measures, tracks, tempos, order }) {
     for (const m of played) {
       const shift = m.startTick - m.from.startTick;
       for (const n of notes.get(m.number) || []) {
-        // A note held over the barline stops there if another measure comes next.
-        const endTick = shift + (m.goesOn ? n.endTick : Math.min(n.endTick, m.from.endTick));
+        // A held note stops where a repeat or jump leaves the written order.
+        const endTick = shift + Math.min(n.endTick, m.runEnd);
         const startTick = n.startTick + shift;
         out.notes.push({ ...n, startTick, endTick, durationTicks: Math.max(1, endTick - startTick) });
       }
@@ -118,7 +122,7 @@ export function writeOutRepeats({ measures, tracks, tempos, order }) {
   return {
     totalTicks: tick,
     tempos: playedTempos,
-    measures: played.map(({ from, goesOn, ...m }) => m),
+    measures: played.map(({ from, runEnd, ...m }) => m),
     tracks: playedTracks,
   };
 }

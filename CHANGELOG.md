@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.4.3 - 2026-12-26
+
+### Fixed
+
+- A note held over two or more barlines stops where the music repeats or jumps. It used to keep sounding into the repeated section.
+
 ## 1.4.2 - 2026-12-26
 
 ### Fixed
