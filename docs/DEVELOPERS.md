@@ -153,6 +153,7 @@ To publish a version, raise `version` in `package.json` (and `package-lock.json`
 
 ```
 public/          the player (HTML/CSS/JS, SKILL.md)
+public/sounds/   instrument recordings, with sources and licences in README.md
 src/             Cloudflare Worker: worker.ts, room.ts (Durable Object), mcp.ts, links.ts (shared folders)
 samples/         public-domain sample scores (see samples/README.md)
 docs/            developer notes and screenshots

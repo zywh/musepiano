@@ -72,4 +72,4 @@ Contributions are welcome via pull requests — see [CONTRIBUTING.md](CONTRIBUTI
 
 ## License
 
-[MIT](LICENSE). The singing voice is [CHiAKi](https://chiaki.ch/en/character/chiaki) v1.8.3 (DiffSinger), which is not part of this repository: the browser downloads it from its official page, under [its own terms](https://chiaki.ch/en/character/chiaki#terms). Sample scores keep their own licences — see [samples/README.md](samples/README.md).
+[MIT](LICENSE). The singing voice is [CHiAKi](https://chiaki.ch/en/character/chiaki) v1.8.3 (DiffSinger), which is not part of this repository: the browser downloads it from its official page, under [its own terms](https://chiaki.ch/en/character/chiaki#terms). Sample scores and instrument sounds keep their own licences — see [samples/README.md](samples/README.md) and [public/sounds/README.md](public/sounds/README.md).

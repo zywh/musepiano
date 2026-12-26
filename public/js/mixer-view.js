@@ -203,6 +203,12 @@ export function createMixerView({ api, player, strips, master, lang }) {
       node.append(buttons);
     }
 
+    if (c.kind === 'added') {
+      const note = el('span', 'strip-note', tr('mixNoChannel'));
+      updates.push((ch) => { note.hidden = !ch.noMidiChannel; });
+      node.append(note);
+    }
+
     const lane = el('div', 'strip-lane');
     const fader = el('input', 'fader');
     fader.type = 'range';

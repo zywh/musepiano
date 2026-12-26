@@ -1,5 +1,6 @@
 import { DrumSynth, DRUM_KITS, DRUM_TIMBRES } from './drums.js';
 import { HumVoice } from './hum.js';
+import { RecordedInstrument, addLoop, isRecorded } from './sampler.js';
 import { NEUTRAL_STRIP } from './mixer.js';
 
 export const INSTRUMENTS = {
@@ -50,6 +51,9 @@ const LEVEL_DB = {
   harp: -33.6, guitar: -35.2, bass: -31.7, flute: -29.8, clarinet: -27, oboe: -30.5, sax: -25.9,
   trumpet: -31.5, horn: -30.2, shakuhachi: -22.9, koto: -30.4, dulcimer: -42.7, pad: -24.2,
 };
+// Sounds that last as long as the player holds the note.
+const SUSTAINED = new Set(['organ', 'accordion', 'choir', 'oohs', 'strings', 'violin', 'viola', 'cello',
+  'flute', 'clarinet', 'oboe', 'sax', 'trumpet', 'horn', 'shakuhachi', 'pad']);
 const LAYER_BLEND = 0.8; // layer sits just under the main instrument
 
 export function layerGain(timbre, layer) {
@@ -561,13 +565,33 @@ export class AudioEngine {
     level.connect(dest);
     const base = { destination: level, volume: 105 };
     if (this.smplrStorage) base.storage = this.smplrStorage;
-    const inst =
-      timbre === 'grand-piano'
-        ? new m.SplendidGrandPiano(ctx, base)
-        : new m.Soundfont(ctx, Object.assign(base, { instrument: GM_PROGRAMS[timbre] || 'choir_aahs', kit: 'MusyngKite' }));
-    const rec = { inst, stops: new Map(), timers: new Set(), timbre, level, gain: 1 };
+    const rec = { inst: null, stops: new Map(), timers: new Set(), timbre, level, gain: 1 };
+    if (timbre === 'grand-piano') rec.inst = new m.SplendidGrandPiano(ctx, base);
+    else if (isRecorded(timbre)) {
+      rec.inst = new RecordedInstrument(ctx, timbre, level);
+      // Without our own recordings, play the General MIDI version.
+      rec.inst.load = rec.inst.load.catch(() => {
+        rec.inst = this.soundfont(m, ctx, timbre, base);
+        return rec.inst.load;
+      });
+    } else rec.inst = this.soundfont(m, ctx, timbre, base);
     this.smplrInst.set(key, rec);
     return rec;
+  }
+
+  soundfont(m, ctx, timbre, base) {
+    const inst = new m.Soundfont(ctx, { ...base, instrument: GM_PROGRAMS[timbre] || 'choir_aahs', kit: 'MusyngKite' });
+    if (SUSTAINED.has(timbre) || !GM_PROGRAMS[timbre]) {
+      // These recordings last 3 seconds. Loop them, or longer notes fall silent.
+      inst.load = inst.load.then(() => {
+        inst.group.regions.forEach((r) => {
+          const loop = addLoop(inst.player.buffers[r.sampleName]);
+          if (loop) r.sample = { ...r.sample, loop: true, ...loop };
+        });
+        return inst;
+      });
+    }
+    return inst;
   }
 
   async preloadTrack(trackIdx, timbre, layer = '', trackName = '', trackVol = 0.8) {

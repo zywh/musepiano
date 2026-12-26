@@ -8,6 +8,17 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 
 - **A real singing voice** for the karaoke guide, a woman's or a man's, that sings the lyrics in Chinese and English. Turn it on in Mixer → Guide sound, or with `guideStyle: 'sing'` in `piano_control`. The first use downloads about 450 MB, once per computer. The hum stays the default, and fills in for phrases that are not ready. The voice is CHiAKi v1.8.3 (DiffSinger).
 
+## 1.6.0 - 2026-12-26
+
+### Added
+
+- **Recorded orchestral instruments** for strings, viola, cello, flute, oboe, clarinet, French horn and harp, from the public-domain VSCO 2 Community Edition. Most have separate soft and loud recordings. If they cannot be loaded, the earlier sounds play.
+- Sources and licences of every sound, in `public/sounds/README.md` and in Help → Sound.
+
+### Fixed
+
+- Long notes keep sounding on choir, organ, violin, trumpet and the other sustained instruments. They used to fall silent after 3 seconds.
+
 ## 1.5.0 - 2026-12-26
 
 ### Added
