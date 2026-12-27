@@ -28,6 +28,8 @@ export interface RpcResult {
   ok: boolean;
   result?: unknown;
   error?: string;
+  /** Why it was refused, for the errors that callers tell apart. */
+  code?: string;
   connected?: boolean;
   room?: string;
 }
@@ -88,6 +90,9 @@ const cleanText = (v: unknown, max: number): string =>
 
 const hex = (buf: ArrayBuffer | Uint8Array): string =>
   [...new Uint8Array(buf as ArrayBuffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** The one address of a room, for the main display and for guests. */
+const roomLink = (origin: string, room: string): string => `${origin}/room/${encodeURIComponent(room)}`;
 
 const randomKey = (): string => hex(crypto.getRandomValues(new Uint8Array(16)));
 
@@ -246,13 +251,16 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
       if (url.pathname === "/rpc" && request.method === "POST") {
         const body = (await request.json()) as RpcRequestBody;
-        const isHost = !!body.hostKey && body.hostKey === this.meta("hostKey");
+        const reply = (result: unknown) => Response.json({ ok: true, connected: true, room: this.roomCode, result });
+        if (body.method === "create") return reply(await this.createRoom(body.params ?? {}, cleanText(body.name, 24), body.origin));
+        // The agent that opened the room passes the organiser's key as its password.
+        const hostKey = this.meta("hostKey");
+        const isHost = !!hostKey && (body.hostKey === hostKey || body.password === hostKey);
         if (!isHost) await this.assertAccess(body.key, body.password, ip);
         await this.touch();
         const params = body.params ?? {};
         const name = cleanText(body.name, 24);
         this.sawAgent(name);
-        const reply = (result: unknown) => Response.json({ ok: true, connected: true, room: this.roomCode, result });
         if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name));
         if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
         return Response.json(
@@ -356,14 +364,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       att.remote = msg.remote === true;
       const hostKey = this.meta("hostKey");
       let newHostKey: string | undefined;
-      if (!hostKey && !att.remote) {
-        // The first page to open a fresh room is its organiser.
-        newHostKey = randomKey();
+      if (hostKey && msg.hostKey === hostKey) att.host = true;
+      else if (!att.remote && (!hostKey || (this.meta("awaitsDisplay") === "1" && !this.isPrivate))) {
+        // The first page to open a fresh room is its organiser, together with the agent that created the room.
+        newHostKey = hostKey || randomKey();
         this.setMeta("hostKey", newHostKey);
         att.host = true;
-      } else {
-        att.host = !!hostKey && msg.hostKey === hostKey;
-      }
+      } else att.host = false;
+      if (att.host) this.setMeta("awaitsDisplay", "0");
       att.authed = !this.isPrivate || att.host || this.hasKey(msg.key);
       ws.serializeAttachment(att);
       if (!att.authed) {
@@ -761,6 +769,43 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     this.broadcast({ type: "notice", by, op, title });
   }
 
+  /** Open a fresh room for an agent, before any page is in it. */
+  private async createRoom(params: Record<string, unknown>, name: string, origin = "https://musepiano.ca"): Promise<unknown> {
+    if (this.meta("hostKey") || this.songs().length || this.getOpenSockets().length) {
+      throw new RoomError("room_taken", `Room "${this.roomCode}" is already in use. To use that room, pass it as \`room\` to the other tools. For a new one, choose another code or leave it out.`);
+    }
+    const password = typeof params.password === "string" ? params.password : "";
+    // Taken before the slow password hash, so that a second request for the same code is refused.
+    const hostKey = randomKey();
+    this.setMeta("hostKey", hostKey);
+    try {
+      await this.changeSettings({
+        autoplay: params.autoplay,
+        limit: params.songsPerPerson,
+        ...(password ? { private: true, password } : {}),
+      });
+    } catch (err) {
+      this.setMeta("hostKey", "");
+      throw err;
+    }
+    this.setMeta("awaitsDisplay", "1");
+    await this.touch();
+    this.sawAgent(name);
+    const link = roomLink(origin, this.roomCode);
+    return {
+      room: this.roomCode,
+      roomLink: link,
+      // A public room's first page becomes the organiser by itself, so it needs no link of its own.
+      ...(this.isPrivate ? { organiserLink: `${link}#host=${hostKey}` } : {}),
+      private: this.isPrivate,
+      organiserKey: hostKey,
+      next:
+        `Give the person roomLink: one link for everyone, like a meeting link. They open it on the computer connected to the speakers, which shows the lyrics and makes the sound, and send it to friends, who open it on their phones. Open it yourself if you can and are asked to. ` +
+        (this.isPrivate ? "Friends also need the password. organiserLink is for the organiser alone: it needs no password and can change the settings. " : "") +
+        `From now on pass room "${this.roomCode}" with every tool call, with organiserKey as \`password\`; do not read the key aloud. Songs can be added before anyone opens the link.`,
+    };
+  }
+
   /** Room commands from MCP. Changing the settings takes the organiser's key. */
   private async agentRoom(params: Record<string, unknown>, isHost: boolean, origin = "https://musepiano.ca"): Promise<unknown> {
     const changes: Record<string, unknown> = {};
@@ -794,6 +839,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const stage = this.stageSocket();
     return {
       room: this.roomCode,
+      roomLink: roomLink(origin, this.roomCode),
       joinLink: `${origin}/join?room=${encodeURIComponent(this.roomCode)}`,
       private: this.isPrivate,
       autoplay: this.autoplay,
@@ -804,7 +850,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         return { name: a.name || "Guest", kind: a.remote ? "phone" : "display", organiser: a.host, makesTheSound: a.stage };
       }),
       agents: this.agents(),
-      ...(stage ? {} : { warning: "The main display is not open, so nothing will sound." }),
+      ...(stage ? {} : { warning: "The main display is not open, so nothing will sound. Open roomLink on the computer connected to the speakers." }),
     };
   }
 
@@ -992,7 +1038,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (!stage) {
       const error = this.members().length
         ? `Room "${this.roomCode}" is open, but no page is set as the player. In Karaoke mode, tap "Play on this device" on the device that should make the sound.`
-        : `No browser tab is connected to room "${this.roomCode}". Open https://musepiano.ca and set the matching room code in Setup → Connect AI (or pass the room code shown in the header pill via ?room=XXXX, X-Piano-Room header, or the "room" tool argument).`;
+        : `No browser tab is connected to room "${this.roomCode}". Open ${roomLink("https://musepiano.ca", this.roomCode)} on the device that should make the sound. If a page is already open, pass the room code from its header as the "room" argument. For a new karaoke room, call karaoke_create_room.`;
       return { ok: false, connected: false, room: this.roomCode, error };
     }
 

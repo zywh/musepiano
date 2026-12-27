@@ -33,10 +33,7 @@ function randomRoom() {
 }
 
 function readUrlRoom() {
-  const qs = new URLSearchParams(location.search);
-  const fromQuery = sanitizeRoom(qs.get('room'));
-  if (fromQuery) return fromQuery;
-
+  // The "#" part first: a link can change it on an open page, whose address already names its room.
   const hash = location.hash.slice(1);
   if (hash) {
     for (const part of hash.split('&')) {
@@ -48,8 +45,21 @@ function readUrlRoom() {
       }
     }
   }
-  return '';
+  return sanitizeRoom(new URLSearchParams(location.search).get('room'));
 }
+
+/** Keep the address in step with the room, so that a reload or a copied address does not lead to an earlier one. */
+function updateAddress(room) {
+  const url = new URL(location.href);
+  const hash = url.hash.slice(1).split('&').filter((part) => part && !/^(room|host)=/.test(part)).join('&');
+  if (!readUrlRoom() && hash === url.hash.slice(1)) return;
+  url.searchParams.set('room', room);
+  url.hash = hash;
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
+}
+
+/** The organiser's key in the link of a room that an agent created. It follows the "#", which browsers never send. */
+const readUrlHostKey = () => new URLSearchParams(location.hash.slice(1)).get('host') || '';
 
 function formatCommandSummary(method, params, state) {
   const lang = state?.lang === 'zh' ? 'zh' : 'en';
@@ -97,6 +107,7 @@ export class McpClient {
     this.closed = false;
     this.log = [];
     this.room = this._resolveInitialRoom();
+    this._takeUrlHostKey();
     this.tabId = tabId();
     this.singer = localStorage.getItem('piano.singer') || '';
     this.roomState = null; // The shared room as the server last sent it; null while offline or locked out.
@@ -110,7 +121,7 @@ export class McpClient {
     this._onStatePush = () => this.sendState();
     this._onHashChange = () => {
       const urlRoom = readUrlRoom();
-      if (urlRoom && urlRoom !== this.room) this.setRoom(urlRoom);
+      if (urlRoom && (urlRoom !== this.room || readUrlHostKey())) this.setRoom(urlRoom);
     };
 
     for (const ev of ['piano:statechange', 'piano:loaded', 'piano:playing', 'piano:stopped']) {
@@ -137,6 +148,13 @@ export class McpClient {
     const fresh = randomRoom();
     localStorage.setItem(ROOM_STORAGE_KEY, fresh);
     return fresh;
+  }
+
+  /** Keep the organiser's key from the address, and take it out of sight. */
+  _takeUrlHostKey() {
+    const hostKey = readUrlRoom() === this.room && readUrlHostKey();
+    if (hostKey) this._saveSecrets({ hostKey });
+    updateAddress(this.room);
   }
 
   _getState() {
@@ -192,6 +210,7 @@ export class McpClient {
     this.room = clean;
     this.locked = false;
     localStorage.setItem(ROOM_STORAGE_KEY, clean);
+    this._takeUrlHostKey();
     this.retryMs = 1000;
     this.connect();
     return this.room;

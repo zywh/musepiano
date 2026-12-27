@@ -26,6 +26,7 @@ const HELP = {
         <li>Everyone else scans the QR code in the queue panel with their phone.</li>
         <li>The page that opens has a ready message for Muse, a prompt for any other AI, and steps for Claude, ChatGPT, Codex and Gemini. Or use the phone itself as a remote.</li>
         <li>Talk or type: “next song”, “put Amazing Grace first”, “what's in the queue?”, “drums off”, “add a violin”, “hum the tune with a man's voice”, “down two semitones”.</li></ol>
+        <p><b>Let Muse open the room:</b> once Muse is connected to <code>https://musepiano.ca/mcp</code>, say “create a karaoke room”. It gives you an address such as <code>musepiano.ca/room/K7PM</code>. Open it on the computer connected to your sound system, and send the same address to your friends: everyone is in the same room as Muse. On a phone it opens the page for joining. You can also type the address yourself, with any room code.</p>
         <p><b>Organiser:</b> in Room settings, press <b>Connect the organiser’s phone</b> and scan that code. Your AI can then also set the password and the song limit.</p>
         <p>The message for your AI lets its holder control the room, so share it only with people in it. After a password change, scan the code again.</p>`],
       ['Karaoke controls', `<ul>
@@ -73,6 +74,7 @@ const HELP = {
         <li>其他人用手机扫点歌面板里的二维码。</li>
         <li>手机上会打开设置页面：有现成的话可以发给 Muse，有提示词可以粘贴给其他 AI，也有 Claude、ChatGPT、Codex、Gemini 的步骤。不用 AI 的话，手机本身就能当遥控器。</li>
         <li>直接说话或打字：「下一首」「把奇异恩典置顶」「队列里有什么歌」「关掉鼓」「加小提琴」「用男声哼旋律」「降两个半音」。</li></ol>
+        <p><b>让 Muse 开房间：</b>Muse 连接 <code>https://musepiano.ca/mcp</code> 之后，说「帮我开一个卡拉OK房间」，它会给您一个网址，例如 <code>musepiano.ca/room/K7PM</code>。在连接音响的电脑上打开，再把同一个网址发给朋友，大家就和 Muse 在同一个房间了。手机打开时会先进加入页面。您也可以自己输入这个网址，房间号随意。</p>
         <p><b>组织者：</b>在「房间设置」里按「连接组织者的手机」，扫那个码。这样您的 AI 还能设密码和每人点歌上限。</p>
         <p>发给 AI 的那段话能控制房间，请只发给房间里的人。改过密码后，需要重新扫码。</p>`],
       ['底部的卡拉OK 功能', `<ul>
