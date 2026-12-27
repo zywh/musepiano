@@ -10,7 +10,7 @@ Every sound MusePiano plays is free to use, also commercially. All are openly li
 | Drums and the humming guide voice | Synthesised by MusePiano | [MIT](../../LICENSE) |
 | The real singing voice of the guide (loaded from the web when it is chosen) | [CHiAKi](https://chiaki.ch/en/character/chiaki) v1.8.3 (DiffSinger), from its [official page](https://huggingface.co/chiakic/chiaki-diffsinger) | [Its own terms](https://chiaki.ch/en/character/chiaki#terms): free in an app with credit; the voice files may not be passed on by themselves |
 
-The [smplr](https://github.com/danigb/smplr) library (MIT) plays the web-loaded sounds.
+`piano.json` lists the notes and key velocities of the grand piano's recordings, as in the [smplr](https://github.com/danigb/smplr) library (MIT), whose copy of them is used.
 
 ## How the files here were made
 

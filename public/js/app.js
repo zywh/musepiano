@@ -18,6 +18,8 @@ const isCJK = (s) => /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\u3040-\u30ff]/.te
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $ = (id) => document.getElementById(id);
+/** Sets a text only when it changes, because the browser lays the page out again each time. */
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 const player = createPlayer();
 const mcp = createMcpClient(window.PlayerAPI);
@@ -27,6 +29,8 @@ let karaoke = null;
 
 let scoreRenderer = null;
 let currentScore = null;
+let shown = null; // The state that the page was last drawn from
+let colors = []; // The parts' colours, in that state
 let lastLyricLineIdx = -2;
 let lyricSpans = [];
 let toastTimer = null;
@@ -129,6 +133,8 @@ const karaokeBg = (() => {
   let particles = [];
   let pulses = [];
   let lastPitchCount = 0;
+  let lastFrame = 0;
+  const small = window.matchMedia('(max-width: 820px)'); // Phones get a coarser picture, half as often
 
   const PALETTE = [
     [226, 188, 99],  // warm stage gold
@@ -137,9 +143,23 @@ const karaokeBg = (() => {
     [244, 114, 182], // subtle rose highlight
   ];
 
+  // One glowing dot for each colour, drawn once and then copied at any size and strength.
+  let dots = null;
+  const makeDots = () => PALETTE.map(([r, g, b]) => {
+    const dot = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+    const ctx = dot.getContext('2d');
+    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
+    glow.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, 0.35)`);
+    glow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 64, 64);
+    return dot;
+  });
+
   function seedParticles() {
+    dots = makeDots();
     particles = Array.from({ length: 56 }, (_, i) => {
-      const col = PALETTE[i % PALETTE.length];
       return {
         x: Math.random(),
         y: Math.random(),
@@ -148,7 +168,7 @@ const karaokeBg = (() => {
         vx: (Math.random() - 0.5) * 0.009,
         phase: Math.random() * Math.PI * 2,
         speed: 0.6 + Math.random() * 1.4,
-        col,
+        dot: dots[i % dots.length],
       };
     });
   }
@@ -158,7 +178,7 @@ const karaokeBg = (() => {
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = small.matches ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.round(width * dpr);
@@ -183,7 +203,8 @@ const karaokeBg = (() => {
     lastPitchCount = count;
   }
 
-  function drawFrame(nowMs) {
+  /** `step` is how many 60ths of a second the picture moves on. */
+  function drawFrame(nowMs, step = 1) {
     const canvas = $('karaoke-canvas');
     if (!canvas) return;
     if (!width || !height) resize();
@@ -191,7 +212,7 @@ const karaokeBg = (() => {
     if (!ctx || !width || !height) return;
 
     const sec = nowMs * 0.001;
-    energy += (targetEnergy - energy) * 0.06;
+    energy += (targetEnergy - energy) * 0.06 * step;
 
     ctx.clearRect(0, 0, width, height);
 
@@ -230,8 +251,8 @@ const karaokeBg = (() => {
     // 2. Subtle expanding harmonic light rings when notes strike
     for (let i = pulses.length - 1; i >= 0; i--) {
       const p = pulses[i];
-      p.r += 2.6 + energy * 2.2;
-      p.alpha *= 0.965;
+      p.r += (2.6 + energy * 2.2) * step;
+      p.alpha *= 0.965 ** step;
       if (p.alpha < 0.008 || p.r > p.maxR) {
         pulses.splice(i, 1);
         continue;
@@ -244,7 +265,7 @@ const karaokeBg = (() => {
     }
 
     // 3. Floating luminous bokeh & stardust particles
-    const dt = 0.016;
+    const dt = 0.016 * step;
     for (const p of particles) {
       p.y -= p.vy * (0.7 + energy * 0.9) * dt;
       p.x += (p.vx + Math.sin(sec * 0.5 + p.phase) * 0.004) * dt;
@@ -258,23 +279,19 @@ const karaokeBg = (() => {
       const radius = p.r * (0.9 + energy * 0.45);
       const alpha = (0.18 + twinkle * 0.42) * (0.75 + energy * 0.4);
 
-      const g = ctx.createRadialGradient(px, py, 0, px, py, radius * 4.2);
-      g.addColorStop(0, `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, ${alpha.toFixed(3)})`);
-      g.addColorStop(0.45, `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, ${(alpha * 0.35).toFixed(3)})`);
-      g.addColorStop(1, `rgba(${p.col[0]}, ${p.col[1]}, ${p.col[2]}, 0)`);
-
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(px, py, radius * 4.2, 0, Math.PI * 2);
-      ctx.fill();
+      const reach = radius * 4.2;
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.drawImage(p.dot, px - reach, py - reach, reach * 2, reach * 2);
     }
     ctx.restore();
   }
 
   function loop(nowMs) {
     if (!running) return;
-    drawFrame(nowMs);
     rafId = requestAnimationFrame(loop);
+    if (small.matches && nowMs - lastFrame < 30) return;
+    lastFrame = nowMs;
+    drawFrame(nowMs, small.matches ? 2 : 1);
   }
 
   function setActive(active) {
@@ -451,7 +468,6 @@ function updateKeyboardLegend(tracks, lang) {
 }
 
 function getSoundingNoteEntries(activePitches) {
-  const colors = partColors(api.state().tracks);
   if (player && Array.isArray(player.activeNotes) && player.activeNotes.length) {
     const lagMs = player.audio ? player.audio.getLatencySec() * 1000 : 0;
     const nowMs = performance.now() - lagMs;
@@ -470,9 +486,9 @@ function getSoundingNoteEntries(activePitches) {
   }).filter((e) => e.pitch != null);
 }
 
-function updateKeyboardNotes(activePitches) {
+function updateKeyboardNotes(sounding) {
   const lit = new Map();
-  for (const item of getSoundingNoteEntries(activePitches)) {
+  for (const item of sounding) {
     if (!lit.has(item.pitch)) lit.set(item.pitch, []);
     if (!lit.get(item.pitch).includes(item.color)) lit.get(item.pitch).push(item.color);
   }
@@ -509,12 +525,12 @@ function renderKaraokeLyrics(tick, st) {
   if (!lines.length) {
     lastLyricLineIdx = -1;
     lyricSpans = [];
-    prevEl.textContent = '';
-    curEl.textContent = st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : '');
-    nextEl.textContent = st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : '');
-    cueEl.textContent = '';
-    scoreCur.textContent = st.currentLyric || '';
-    scoreNext.textContent = st.nextLyric || '';
+    setText(prevEl, '');
+    setText(curEl, st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : ''));
+    setText(nextEl, st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : ''));
+    setText(cueEl, '');
+    setText(scoreCur, st.currentLyric || '');
+    setText(scoreNext, st.nextLyric || '');
     return;
   }
 
@@ -551,21 +567,21 @@ function renderKaraokeLyrics(tick, st) {
 
   for (const s of lyricSpans) {
     const pct = Math.round(Math.max(0, Math.min(1, (tick - s.start) / (s.end - s.start))) * 100);
+    if (s.pct === pct) continue;
+    s.pct = pct;
     s.el.style.setProperty('--p', pct + '%');
   }
 
   const beatsLeft = (line.startTick - tick) / tpb;
-  if (st.playing && beatsLeft > 0.15) {
-    cueEl.textContent = beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft)));
-  } else {
-    cueEl.textContent = '';
-  }
+  const waiting = st.playing && beatsLeft > 0.15;
+  setText(cueEl, !waiting ? '' : beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft))));
 }
 
-function renderKaraokeViz(tracks, activePitches, lang) {
+/** `sounding` lists the notes heard now; without it, the state says which parts were active. */
+function renderKaraokeViz(tracks, sounding, lang) {
   const viz = $('karaoke-viz');
   if (!viz) return;
-  const soundingTracks = new Set(getSoundingNoteEntries(activePitches).map((e) => e.trackIdx));
+  const soundingTracks = sounding && new Set(sounding.map((e) => e.trackIdx));
   const sig = lang + (tracks || []).map((tr) => tr.name).join('|');
   if (viz.dataset.sig !== sig) {
     viz.dataset.sig = sig;
@@ -585,7 +601,7 @@ function renderKaraokeViz(tracks, activePitches, lang) {
     const chip = viz.children[i];
     if (!chip) return;
     chip.classList.toggle('is-muted', !!tr.mute);
-    chip.classList.toggle('is-sounding', !tr.mute && (tr.active || soundingTracks.has(tr.index ?? i)));
+    chip.classList.toggle('is-sounding', !tr.mute && (soundingTracks ? soundingTracks.has(tr.index ?? i) : !!tr.active));
   });
 }
 
@@ -976,6 +992,8 @@ function closeDrawer() {
 /* ===== Main State Renderer ===== */
 function renderState(st) {
   if (!st) return;
+  shown = st;
+  colors = partColors(st.tracks);
   const lang = currentLang(st);
   applyLanguageChrome(lang);
 
@@ -1112,7 +1130,7 @@ function renderState(st) {
   if (st.tracks?.length) renderDrumRow($('tracks-container'), st.karaoke, lang);
   updateKeyboardLegend(st.tracks, lang);
   renderProfiles(st.profile, lang);
-  renderKaraokeViz(st.tracks, [], lang);
+  renderKaraokeViz(st.tracks, null, lang);
 
   // Sync score renderer options, current measure & lyrics
   syncScoreOptions(st);
@@ -1528,14 +1546,15 @@ window.addEventListener('piano:stopped', () => {
 window.addEventListener('piano:tick', (e) => {
   if (api.isRemote()) return;
   const d = e.detail || {};
-  const st = api.state();
+  // This runs on every frame. Whatever else changes the state also draws the page, so the last state will do.
+  const st = { ...(shown || api.state()), measure: d.measure, playing: d.playing };
   const lang = currentLang(st);
-  const curM = d.measure || st.measure || 1;
+  const curM = d.measure || 1;
   const totM = st.totalMeasures || 1;
-  const pct = Math.max(0, Math.min(100, (d.progress != null ? d.progress : (st.progress || 0)) * 100));
+  const pct = Math.max(0, Math.min(100, (d.progress || 0) * 100));
 
-  $('pos').textContent = t('barPos', lang, { cur: curM, total: totM });
-  $('km-bar').textContent = t('barPos', lang, { cur: curM, total: totM });
+  setText($('pos'), t('barPos', lang, { cur: curM, total: totM }));
+  setText($('km-bar'), t('barPos', lang, { cur: curM, total: totM }));
   $('prog-fill').style.width = pct + '%';
   $('prog-thumb').style.left = pct + '%';
   $('progress-wrap').setAttribute('aria-valuenow', String(curM));
@@ -1551,9 +1570,10 @@ window.addEventListener('piano:tick', (e) => {
   }
 
   const pitches = d.activePitches || [];
+  const sounding = getSoundingNoteEntries(pitches);
   renderKaraokeLyrics(d.tick || 0, st);
-  renderKaraokeViz(st.tracks, pitches, lang);
-  updateKeyboardNotes(pitches);
+  renderKaraokeViz(st.tracks, sounding, lang);
+  updateKeyboardNotes(sounding);
   karaokeBg.pulseFromNotes(pitches.length, !!st.playing);
 });
 

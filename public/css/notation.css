@@ -369,3 +369,9 @@
     transition: none;
   }
 }
+
+/* A long score is one tall page. Systems off the screen are not drawn until they come near it. */
+.score-system {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}

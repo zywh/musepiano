@@ -3,7 +3,7 @@
  * the state and changing the music go to the device that plays; everything else stays local.
  */
 export function createRoomApi(player, mcp, onError) {
-  const remote = () => player.state().view === 'karaoke' && mcp.isRemote();
+  const remote = () => player.player.inKaraoke && mcp.isRemote(); // Asked on every frame, so not from state()
   const control = (cmd) => mcp.request({ type: 'control', cmd }).catch(onError);
   const track = (index, change) => control({ tracks: [{ index, ...change }] });
 
