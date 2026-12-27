@@ -25,6 +25,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
 - **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
   Supports MIDI/KAR, MuseScore, MusicXML, Guitar Pro, ABC, MEI, Humdrum and UltraStar files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
 - **Karaoke rooms**: several people can open the same room and share one song queue. One page (the stage) makes the sound; the others are remote controls. For the next or previous **song**, use `karaoke_queue`; `piano_control` `next`/`prev` change the voice **part**.
+- **Creating a room**: when the user asks for a karaoke room, call `karaoke_create_room` (no page has to be open), give them `roomLink` (`https://musepiano.ca/room/XXXX`) to open on the computer with the speakers and to send to friends, and pass that `room` with every later call. Without MCP, make up a code and give them `https://musepiano.ca/room/<code>`: opening it creates the room.
 - **Private rooms** need the room key: use the MCP URL exactly as the join page gives it (`?room=XXXX&key=…&name=…`), or pass the password or key as `password` with the call. If a call says the room is private, ask the user for the room password. Never read the key or password aloud.
 - **Input aliases**: the part argument also accepts Chinese voice-part names as aliases — soprano = 女高, alto = 女低, tenor = 男高, bass = 男低, piano = 钢琴, all = 全部, voices = 声部. Everything else in this document is English; the aliases exist so Chinese-speaking users can name parts in their own language.
 
@@ -73,8 +74,9 @@ Available MCP tools:
 5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping.
 6. **`piano_load_song`** — load the built-in choir demo (`{ demo: true }` or `{ demo: true, lang: 'zh' | 'en' }`) or a score file URL (`{ url: "https://..." }`).
 7. **`karaoke_queue`** — the room's shared song queue. `action`: `'list' | 'next' | 'prev' | 'play' | 'add' | 'browse' | 'top' | 'remove' | 'clear'`. `play`, `top` and `remove` take `song` (number in the up-next list, or part of the title); `add` takes `url`, or `content` with `filename` (text such as ABC or MusicXML as it is; other files with `base64: true`), or `demo: true`; plus optional `title` and `singer`. For many songs at once, `url` can be a shared Google Drive, Dropbox or GitHub folder, a zip file, or several links separated by spaces: `browse` lists what is there, and `add` takes everything, or only `files: ['1', 'part of a name']`. One call adds up to 30.
-8. **`karaoke_room`** — no arguments: who is here, `joinLink` for inviting others, the settings, and which page makes the sound. `playOn`: `'display'` or a page's name moves the sound. Organiser's agent only: `newPassword` (`''` opens the room), `autoplay`, `songsPerPerson` (`0` = no limit).
-9. **`karaoke_mixer`** — the karaoke mixing desk. No arguments: all channels with settings, `instruments`, `plays`, `microphones`, and for each microphone `pitch` (`note`, `cents`, `match`: `'in tune' | 'too high' | 'too low'`). `add`: `[{ instrument, plays }]` (`plays`: `'chords' | 'rhythm' | 'arpeggio' | 'bass' | 'melody' | 'harmony'`) or `[{ microphone: 'default', name }]`; `remove`: ids such as `['added1']`; `channels`: `[{ channel, vol 0–100, pan -100–100, low/mid/high -12–12 dB, reverb 0–100, mute, solo, instrument, plays, octave }]`, where `channel` is an id or a name; `autoBalance`, `pitchGuide`, `reset`. Works in Karaoke view.
+8. **`karaoke_create_room`** — opens a new room and returns `room`, `roomLink` and `organiserKey`, and for a private room `organiserLink`, for the organiser alone. Optional: `code` (only if the user wants a particular one), `newPassword`, `autoplay`, `songsPerPerson`. Then pass `room`, and `organiserKey` as `password`, with every call. Never read the key aloud.
+9. **`karaoke_room`** — no arguments: who is here, `roomLink` for the main display and for inviting others, the settings, and which page makes the sound. `playOn`: `'display'` or a page's name moves the sound. Organiser's agent only: `newPassword` (`''` opens the room), `autoplay`, `songsPerPerson` (`0` = no limit).
+10. **`karaoke_mixer`** — the karaoke mixing desk. No arguments: all channels with settings, `instruments`, `plays`, `microphones`, and for each microphone `pitch` (`note`, `cents`, `match`: `'in tune' | 'too high' | 'too low'`). `add`: `[{ instrument, plays }]` (`plays`: `'chords' | 'rhythm' | 'arpeggio' | 'bass' | 'melody' | 'harmony'`) or `[{ microphone: 'default', name }]`; `remove`: ids such as `['added1']`; `channels`: `[{ channel, vol 0–100, pan -100–100, low/mid/high -12–12 dB, reverb 0–100, mute, solo, instrument, plays, octave }]`, where `channel` is an id or a name; `autoBalance`, `pitchGuide`, `reset`. Works in Karaoke view.
 
 ### Route 2 — Browser JavaScript fallback (same laptop)
 
@@ -131,8 +133,9 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | add all songs in this folder (+ link) | `karaoke_queue({ action: 'add', url: 'https://drive.google.com/drive/folders/…' })` |
 | what's in this folder? / 这个文件夹里有什么歌 | `karaoke_queue({ action: 'browse', url: 'https://…' })` |
 | add this file / a tune you wrote | `karaoke_queue({ action: 'add', content: 'X:1…', filename: 'song.abc', title: '…' })` |
+| create a karaoke room / 帮我开一个卡拉OK房间 | `karaoke_create_room({})`, then share `roomLink` |
 | who's here / 房间里有谁 | `karaoke_room({})` |
-| how do others join / 怎么邀请 | `karaoke_room({})`, then share `joinLink` |
+| how do others join / 怎么邀请 | `karaoke_room({})`, then share `roomLink` |
 | drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
 | add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
 | hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male', guideStyle: 'hum' })` |

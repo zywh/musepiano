@@ -91,6 +91,20 @@ export default {
       }
     }
 
+    // The one address of a room, to open and to share. A computer goes straight into karaoke there; a phone gets
+    // the page to join with, so that it does not take over the sound. Browsers keep the "#" part.
+    const roomPage = /^\/room\/([\w-]+)\/?$/.exec(path);
+    if (roomPage) {
+      const q = new URLSearchParams({ view: "karaoke" });
+      url.searchParams.forEach((v, k) => q.set(k, v));
+      q.set("room", normalizeRoom(roomPage[1]));
+      const phone = /Mobi|Android|iPhone/i.test(request.headers.get("User-Agent") ?? "");
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `${phone ? "/join" : "/"}?${q}`, "Cache-Control": "no-store", Vary: "User-Agent" },
+      });
+    }
+
     if (path.startsWith("/api/")) {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: CORS_HEADERS });

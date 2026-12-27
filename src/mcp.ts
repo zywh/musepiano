@@ -25,19 +25,20 @@ const SERVER_INSTRUCTIONS =
   "Controls the live MusePiano choir practice player at https://musepiano.ca. " +
   "Match the 4-character room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
   "Combine voice commands into a single `piano_control` call whenever possible. " +
+  "When someone asks for a new karaoke room (开一个卡拉OK房间), call `karaoke_create_room`, give them its `roomLink`, and pass the new room code with every later call. " +
   "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. " +
   "A private room needs its key in the URL (?key=), or the password or key in the `password` argument.";
 
 const ROOM_PROP = {
   type: "string",
   description:
-    "Optional room code matching the open musepiano.ca browser tab (shown in the header MCP pill and Setup → Connect AI). Overrides ?room= and X-Piano-Room.",
+    "Optional room code: the one from karaoke_create_room, or the one of the open musepiano.ca browser tab (shown in the header MCP pill and Setup → Connect AI). Overrides ?room= and X-Piano-Room.",
 };
 
 const PASSWORD_PROP = {
   type: "string",
   description:
-    "Room password or room key. Only for a private room whose MCP URL does not already carry its key.",
+    "Room password, room key, or the organiserKey from karaoke_create_room. Needed for a private room whose MCP URL does not already carry its key, and to change the settings of a room you created.",
 };
 
 const THEME_PROP = {
@@ -396,9 +397,27 @@ const TOOLS: McpTool[] = [
     },
   },
   {
+    name: "karaoke_create_room",
+    description:
+      "Create a new karaoke room (新建/打开一个卡拉OK房间、点歌房) and get its web address. No page has to be open first. Returns the room code and `roomLink`, one shareable link like a Zoom link: the person opens it on the computer connected to the speakers and sends it to friends, and everyone who opens it is in the same room as you. Afterwards pass the returned room code as `room` with every other tool call.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        code: {
+          type: "string",
+          description: "Room code to use, only if the person asked for a particular one: letters, digits, - and _, up to 24. Left out, a free code of 4 characters is chosen.",
+        },
+        newPassword: { type: "string", description: "Make the room private with this password (4 to 64 characters). Left out, anyone with the code can join." },
+        autoplay: { type: "boolean", description: "Start the next song automatically (default true)." },
+        songsPerPerson: { type: "integer", minimum: 0, maximum: 20, description: "Waiting songs allowed per person; 0 for no limit (default)." },
+      },
+    },
+  },
+  {
     name: "karaoke_room",
     description:
-      "The karaoke room itself. With no arguments: who is here, the link to invite others, the settings, and which page makes the sound. With arguments: move the sound to another page, or (organiser's agent only) change the settings.",
+      "The karaoke room itself. With no arguments: who is here, the link that opens the room, also for sharing (`roomLink`), the settings, and which page makes the sound. With arguments: move the sound to another page, or (organiser's agent only) change the settings.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -587,6 +606,26 @@ function toolResult(payload: unknown, isError = false) {
   };
 }
 
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+const randomRoom = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => ROOM_ALPHABET[b % ROOM_ALPHABET.length]).join("");
+
+async function createRoom(env: PianoEnv, caller: Caller, args: Record<string, unknown>) {
+  const { code, newPassword, ...settings } = args;
+  const wanted = typeof code === "string" ? code.trim() : "";
+  if (wanted && !/^[\w-]{1,24}$/.test(wanted)) {
+    return toolResult("A room code can have letters, digits, - and _, up to 24 characters.", true);
+  }
+  let res: RpcResult;
+  let tries = 0;
+  do {
+    const room = normalizeRoom(wanted || randomRoom());
+    res = await callRoomRpc(env, room, caller, undefined, "create", { ...settings, password: newPassword });
+  } while (!wanted && res.code === "room_taken" && ++tries < 5);
+  return res.ok ? toolResult(res.result) : toolResult(res.error ?? "The room could not be created.", true);
+}
+
 async function executeTool(
   env: PianoEnv,
   baseRoom: string,
@@ -594,6 +633,7 @@ async function executeTool(
   name: string,
   rawArgs: Record<string, unknown>
 ) {
+  if (name === "karaoke_create_room") return createRoom(env, caller, rawArgs);
   const { room: argRoom, password, ...rest } = rawArgs;
   const room =
     typeof argRoom === "string" && argRoom.trim()

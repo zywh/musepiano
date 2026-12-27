@@ -30,6 +30,8 @@ A karaoke room is one queue of songs that several people share.
 3. Ask your AI to add a song, or open the remote, enter your name and press **Add songs**. You can pick several files at once, or drop them on the page. To add a whole folder, press **From a link** and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. A Google Drive folder must be shared with **Anyone with the link**.
 4. Press nothing: songs play one after another. ▶ plays a song now, ↑ moves it to the front, ✕ removes it.
 
+**Let your AI open the room.** Connect Muse or another AI to `https://musepiano.ca/mcp` once. Then say *"Create a karaoke room"*, and add *"with the password 482913"* for a private one. The AI answers with an address such as `https://musepiano.ca/room/K7PM`. Open it on the computer connected to your sound system: it goes straight to karaoke, in the same room as your AI. Send the same address to your friends; on a phone it opens the page for joining. Songs you asked for before that are already waiting. The address also works typed by hand, with any room code you like. For a private room the AI also has a link for the organiser, which needs no password: keep that one to yourself.
+
 **One device makes the sound**: the main display. Phones are remote controls and never take over the sound by themselves. **Play on this device** moves the sound.
 
 **Who can join** (organiser only): a new room is **Public**, so anyone with the code can join. Choose **Private** to set a password, or keep the six digits it suggests. People and AI agents are then asked for it. When a room turns private or its password changes, everyone's AI has to connect again: scan the code once more.

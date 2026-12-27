@@ -30,6 +30,8 @@ The on-screen controls cover all three modes — and everything they do can also
 2. Everyone else **scans the QR code** on it. Their phone opens a page with a ready message for the Muse app, a prompt to paste into any other AI agent, and steps for Claude, ChatGPT, Codex and Gemini. Without an AI, the phone works as a remote control.
 3. Everyone adds songs to one shared queue and controls the music, by voice or text.
 
+Or start from your AI: *"Create a karaoke room"* returns an address such as `https://musepiano.ca/room/K7PM`. Open it on the main display and send it to your friends: everyone is in the same room as the AI.
+
 - **Shared queue** — add several files at once, play now, move to the front, remove, previous / next song. The next song starts by itself.
 - **One device plays, the rest are remote controls.** The main display sends its sound to speakers, or over MIDI to your own instruments and mixer.
 - **Private rooms** — the organiser can set a password and limit the waiting songs per person.

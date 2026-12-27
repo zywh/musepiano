@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.8.0 - 2026-12-27
+
+### Added
+
+- **Your AI can create a karaoke room.** The new MCP tool `karaoke_create_room` opens a room, with a password if you want one, and returns its address. No page has to be open first, and songs can be queued right away.
+- **An address for every room:** `https://musepiano.ca/room/XXXX` opens karaoke in that room. Like a meeting link, the same address works for you and your friends: a phone gets the page for joining.
+
+### Fixed
+
+- After you change rooms on a page that was opened with a room address, a reload stays in the new room.
+
 ## 1.7.1 - 2026-12-27
 
 ### Fixed
