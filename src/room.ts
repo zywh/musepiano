@@ -775,14 +775,19 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       throw new RoomError("room_taken", `Room "${this.roomCode}" is already in use. To use that room, pass it as \`room\` to the other tools. For a new one, choose another code or leave it out.`);
     }
     const password = typeof params.password === "string" ? params.password : "";
-    // First, because it refuses a password of the wrong length.
-    await this.changeSettings({
-      autoplay: params.autoplay,
-      limit: params.songsPerPerson,
-      ...(password ? { private: true, password } : {}),
-    });
+    // Taken before the slow password hash, so that a second request for the same code is refused.
     const hostKey = randomKey();
     this.setMeta("hostKey", hostKey);
+    try {
+      await this.changeSettings({
+        autoplay: params.autoplay,
+        limit: params.songsPerPerson,
+        ...(password ? { private: true, password } : {}),
+      });
+    } catch (err) {
+      this.setMeta("hostKey", "");
+      throw err;
+    }
     this.setMeta("awaitsDisplay", "1");
     await this.touch();
     this.sawAgent(name);
