@@ -33,10 +33,7 @@ function randomRoom() {
 }
 
 function readUrlRoom() {
-  const qs = new URLSearchParams(location.search);
-  const fromQuery = sanitizeRoom(qs.get('room'));
-  if (fromQuery) return fromQuery;
-
+  // The "#" part first: a link can change it on an open page, whose address already names its room.
   const hash = location.hash.slice(1);
   if (hash) {
     for (const part of hash.split('&')) {
@@ -48,7 +45,7 @@ function readUrlRoom() {
       }
     }
   }
-  return '';
+  return sanitizeRoom(new URLSearchParams(location.search).get('room'));
 }
 
 /** Keep the address in step with the room, so that a reload or a copied address does not lead to an earlier one. */
