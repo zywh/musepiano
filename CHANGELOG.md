@@ -2,6 +2,18 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.7.1 - 2026-12-27
+
+### Fixed
+
+- **Playing on phones.** Instrument sounds used far too much memory, up to 1.5 GB for a choir song with piano, enough for a phone to slow down or reload the page. Parts now share their sounds, and only the notes that the song uses are loaded: about a tenth of the memory, and songs are ready sooner.
+- The page does much less work on every frame while it plays, and the karaoke stage and long scores are lighter to draw. On phones the coloured lights behind the stage no longer drift.
+- Pressing play no longer shows sounds as loading when they are already there.
+
+### Changed
+
+- The app plays the web-loaded sounds itself, without the smplr library. They are the same recordings at the same loudness.
+
 ## 1.7.0 - 2026-12-26
 
 ### Added

@@ -103,7 +103,7 @@ export class ChoirPlayer {
 
     this.audio = new AudioEngine({
       onNote: (ev) => this.handleAudioNote(ev),
-      onStatus: (msg) => this.setStatus(msg),
+      notesOf: (id) => this.notesOf(id),
       onTrackLoadState: (idx, st) => {
         const owner = this.tracks[idx] || this.mixer.added.find((a) => a.id === idx);
         if (owner) {
@@ -316,6 +316,20 @@ export class ChoirPlayer {
       if (this.mixer.heard('guide')) this.audio.playHum(this.karaoke.guide, e.pitch, whenOf(e) * 1000, this.whenOf(e.tick + e.d) - whenOf(e), this.karaoke.guideVol, this.guideChannel);
     }
     this.mixer.schedule(ahead);
+  }
+
+  /** The notes that a part (by its index) or an added instrument (by its id) plays, as [pitch, velocity]. */
+  notesOf(id) {
+    const events = Number.isInteger(Number(id)) ? this.flatEvents.filter((e) => e.track === Number(id)) : this.mixer.added.find((a) => a.id === id)?.events || [];
+    const velocity = (e) => Math.max(1, Math.min(127, Math.round(e.vel)));
+    return [...new Map(events.map((e) => [e.pitch * 128 + velocity(e), [e.pitch, velocity(e)]])).values()];
+  }
+
+  /** Loads the recordings that the notes of now need and that are not here yet. */
+  loadSounds() {
+    if (!this.audio.ctx || !this.audio.usingSynth()) return;
+    this.audio.preloadAll(this.tracks).catch(() => {});
+    this.mixer.preload();
   }
 
   handleAudioNote(ev) {
@@ -948,6 +962,7 @@ export class ChoirPlayer {
     });
 
     this.buildExtras();
+    this.loadSounds();
     if (this.playing) this.resoundFromHere();
     this.dispatch('piano:transposed');
     this.dispatch('piano:statechange');
@@ -1364,7 +1379,7 @@ export class ChoirPlayer {
       output: this.audio.outputMode,
       outputMode: this.audio.outputMode,
       usingSynth: this.audio.usingSynth(),
-      smplrLoaded: this.audio.smplrLoaded,
+      smplrLoaded: this.audio.samplesLoaded,
       midiDevice: this.audio.midiDevice,
       device: this.audio.midiDevice,
       midiDevices: this.audio.midiDevices,

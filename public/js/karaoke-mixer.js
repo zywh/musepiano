@@ -242,7 +242,10 @@ export class KaraokeMixer {
       }
     } finally {
       this.save();
-      if (rebuild) player.buildExtras();
+      if (rebuild) {
+        player.buildExtras();
+        this.preload();
+      }
       player.dispatch('piano:statechange');
     }
     return this.state();
@@ -257,7 +260,6 @@ export class KaraokeMixer {
     checkPlays(wanted.plays);
     const a = this.newInstrument(wanted);
     this.added.push(a);
-    this.preload();
     return a;
   }
 

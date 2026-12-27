@@ -1,6 +1,6 @@
 import { DrumSynth, DRUM_KITS, DRUM_TIMBRES } from './drums.js';
 import { HumVoice } from './hum.js';
-import { RecordedInstrument, addLoop, isRecorded } from './sampler.js';
+import { SampledInstrument, SoundBank } from './sampler.js';
 import { NEUTRAL_STRIP } from './mixer.js';
 
 export const INSTRUMENTS = {
@@ -103,12 +103,15 @@ export function panFor(name, i) {
 
 const midiFreq = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+const TEST_NOTES = [60, 64, 67, 72].map((pitch) => [pitch, 90]);
+
 const SUNG_LEVEL = 1.6; // The voice model sings softer than the instruments play
 
 export class AudioEngine {
-  constructor({ onNote = null, onStatus = null, onTrackLoadState = null } = {}) {
+  /** `notesOf` gives the notes that a channel is going to play, as [pitch, velocity]. */
+  constructor({ onNote = null, onTrackLoadState = null, notesOf = () => [] } = {}) {
+    this.notesOf = notesOf;
     this.onNote = onNote;
-    this.onStatus = onStatus;
     this.onTrackLoadState = onTrackLoadState;
 
     this.midiAccess = null;
@@ -129,10 +132,8 @@ export class AudioEngine {
     this.strips = new Map(); // Mixer settings by channel, kept for channels that make no sound yet
     this.oscVoices = new Map();
 
-    this.smplrMod = null;
-    this.smplrLoading = null;
-    this.smplrStorage = null;
-    this.smplrInst = new Map();
+    this.banks = new Map(); // Timbre to its recordings, shared by all channels
+    this.instruments = new Map(); // `channel|timbre` to what plays it
 
     this.drums = null;
     this.drumKit = 'acoustic';
@@ -163,8 +164,8 @@ export class AudioEngine {
     this.sinkId = localStorage.getItem('piano.sinkId') || '';
   }
 
-  get smplrLoaded() {
-    return !!this.smplrMod;
+  get samplesLoaded() {
+    return [...this.banks.values()].some((b) => b.ready.size > 0);
   }
 
   get midiDevice() {
@@ -182,7 +183,7 @@ export class AudioEngine {
 
   getOutputStatus() {
     if (this.outputMode === 'audio') {
-      return `Built-in audio → speakers.${this.smplrMod ? ' Samples ready.' : ' Samples load on play.'}`;
+      return `Built-in audio → speakers.${this.samplesLoaded ? ' Samples ready.' : ' Samples load on play.'}`;
     }
     if (this.outputMode === 'midi') {
       return this.midiOut ? `MIDI: ${this.midiOut.name}` : 'MIDI only — select a MIDI device in Setup.';
@@ -332,10 +333,10 @@ export class AudioEngine {
   }
 
   dropChannel(id) {
-    this.smplrInst.forEach((rec, key) => {
+    this.instruments.forEach((rec, key) => {
       if (!key.startsWith(`${id}|`)) return;
-      this.smplrSend(rec, [0xb0, 123, 0], performance.now());
-      this.smplrInst.delete(key);
+      this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
+      this.instruments.delete(key);
     });
     const bus = this.trackBuses.get(id);
     if (bus) Object.values(bus).forEach((node) => node?.disconnect());
@@ -541,57 +542,26 @@ export class AudioEngine {
     return this.sinkId;
   }
 
-  async loadSmplr() {
-    if (this.smplrMod) return this.smplrMod;
-    if (!this.smplrLoading) {
-      this.smplrLoading = import('https://cdn.jsdelivr.net/npm/smplr@0.16.1/dist/index.mjs')
-        .then((m) => { this.smplrMod = m; return m; })
-        .catch((e) => { this.smplrLoading = null; throw e; });
+  bank(timbre) {
+    if (!this.banks.has(timbre)) {
+      this.banks.set(timbre, SoundBank.for(this.ctx, timbre, GM_PROGRAMS[timbre] || 'choir_aahs', SUSTAINED.has(timbre)));
     }
-    return this.smplrLoading;
+    return this.banks.get(timbre);
   }
 
-  async getInstrument(trackIdx, timbre, trackName = '', trackVol = 0.8) {
+  getInstrument(trackIdx, timbre, trackName = '', trackVol = 0.8) {
     const key = `${trackIdx == null ? 'test' : trackIdx}|${timbre}`;
-    if (this.smplrInst.has(key)) return this.smplrInst.get(key);
-    const m = await this.loadSmplr();
-    const ctx = this.ensureContext();
-    if (!ctx) throw new Error('no AudioContext');
-    if (!this.smplrStorage && m.CacheStorage) {
-      try { this.smplrStorage = new m.CacheStorage(); } catch {}
+    if (!this.instruments.has(key)) {
+      const level = this.ctx.createGain();
+      level.connect(this.getTrackBus(trackIdx, trackName, trackVol).input);
+      const inst = new SampledInstrument(this.ctx, this.bank(timbre), level);
+      this.instruments.set(key, { inst, stops: new Map(), timers: new Set(), level, gain: 1 });
     }
-    const dest = this.getTrackBus(trackIdx, trackName, trackVol).input;
-    const level = ctx.createGain();
-    level.connect(dest);
-    const base = { destination: level, volume: 105 };
-    if (this.smplrStorage) base.storage = this.smplrStorage;
-    const rec = { inst: null, stops: new Map(), timers: new Set(), timbre, level, gain: 1 };
-    if (timbre === 'grand-piano') rec.inst = new m.SplendidGrandPiano(ctx, base);
-    else if (isRecorded(timbre)) {
-      rec.inst = new RecordedInstrument(ctx, timbre, level);
-      // Without our own recordings, play the General MIDI version.
-      rec.inst.load = rec.inst.load.catch(() => {
-        rec.inst = this.soundfont(m, ctx, timbre, base);
-        return rec.inst.load;
-      });
-    } else rec.inst = this.soundfont(m, ctx, timbre, base);
-    this.smplrInst.set(key, rec);
-    return rec;
+    return this.instruments.get(key);
   }
 
-  soundfont(m, ctx, timbre, base) {
-    const inst = new m.Soundfont(ctx, { ...base, instrument: GM_PROGRAMS[timbre] || 'choir_aahs', kit: 'MusyngKite' });
-    if (SUSTAINED.has(timbre) || !GM_PROGRAMS[timbre]) {
-      // These recordings last 3 seconds. Loop them, or longer notes fall silent.
-      inst.load = inst.load.then(() => {
-        inst.group.regions.forEach((r) => {
-          const loop = addLoop(inst.player.buffers[r.sampleName]);
-          if (loop) r.sample = { ...r.sample, loop: true, ...loop };
-        });
-        return inst;
-      });
-    }
-    return inst;
+  neededNotes(trackIdx) {
+    return trackIdx == null ? TEST_NOTES : this.notesOf(trackIdx);
   }
 
   async preloadTrack(trackIdx, timbre, layer = '', trackName = '', trackVol = 0.8) {
@@ -599,15 +569,14 @@ export class AudioEngine {
       this.onTrackLoadState?.(trackIdx, 'ready');
       return true;
     }
-    this.onTrackLoadState?.(trackIdx, 'loading');
+    if (!this.ensureContext()) return false;
+    const notes = this.neededNotes(trackIdx);
+    const banks = [timbre, layer].filter(Boolean).map((t) => this.getInstrument(trackIdx, t, trackName, trackVol).inst.bank);
     try {
-      const want = [timbre, layer].filter(Boolean);
-      await Promise.all(
-        want.map(async (t) => {
-          const rec = await this.getInstrument(trackIdx, t, trackName, trackVol);
-          await rec.inst.load;
-        })
-      );
+      if (!banks.every((b) => b.has(notes))) {
+        this.onTrackLoadState?.(trackIdx, 'loading');
+        await Promise.all(banks.map((b) => b.load(notes)));
+      }
       this.onTrackLoadState?.(trackIdx, 'ready');
       return true;
     } catch {
@@ -616,27 +585,41 @@ export class AudioEngine {
     }
   }
 
+  /** Lets go of the recordings that neither these parts nor the added instruments use. */
+  freeUnused(tracks) {
+    const notes = new Map(); // Timbre to the notes it has to play
+    const want = (timbre, id) => {
+      if (!notes.has(timbre)) notes.set(timbre, []);
+      for (const n of this.neededNotes(id)) notes.get(timbre).push(n);
+    };
+    tracks.forEach((tr, i) => [tr.timbre, tr.layer].filter(Boolean).forEach((t) => want(t, i)));
+    this.instruments.forEach((rec, key) => {
+      const [id, timbre] = key.split('|');
+      const tr = tracks[id];
+      if (/^\d+$/.test(id) && timbre !== tr?.timbre && timbre !== tr?.layer) {
+        this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
+        this.instruments.delete(key);
+      } else if (!tr && id !== 'test') want(timbre, id);
+    });
+    this.banks.forEach((bank, timbre) => {
+      if (notes.has(timbre)) bank.keep(notes.get(timbre));
+      else this.banks.delete(timbre);
+    });
+    // The test notes load their piano again when somebody asks for them.
+    this.instruments.delete('test|grand-piano');
+  }
+
   async preloadAll(tracks = []) {
     if (!this.ensureContext()) return false;
     this.configureTracks(tracks);
-    try {
-      await this.loadSmplr();
-    } catch {
-      tracks.forEach((_, i) => this.onTrackLoadState?.(i, 'failed'));
-      return false;
-    }
-    await Promise.all(tracks.map((tr, i) => this.preloadTrack(i, tr.timbre, tr.layer, tr.name, tr.vol)));
-    try {
-      const rec = await this.getInstrument(null, 'grand-piano');
-      await rec.inst.load;
-    } catch {}
-    return !!this.smplrMod;
+    this.freeUnused(tracks);
+    const loaded = await Promise.all(tracks.map((tr, i) => this.preloadTrack(i, tr.timbre, tr.layer, tr.name, tr.vol)));
+    return loaded.every(Boolean);
   }
 
   async ensureOutput(tracks = []) {
     if (this.outputMode === 'audio') {
       this.ensureContext();
-      this.onStatus?.('Loading built-in audio samples…');
       await Promise.race([this.preloadAll(tracks).catch(() => false), new Promise((r) => setTimeout(() => r(false), 3500))]);
       return this.ctx;
     }
@@ -649,8 +632,8 @@ export class AudioEngine {
   }
 
   stopTimbre(trackIdx, timbre) {
-    const rec = this.smplrInst.get(`${trackIdx}|${timbre}`);
-    if (rec) this.smplrSend(rec, [0xb0, 123, 0], performance.now());
+    const rec = this.instruments.get(`${trackIdx}|${timbre}`);
+    if (rec) this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
   }
 
   setInstrumentGain(rec, gain) {
@@ -659,9 +642,10 @@ export class AudioEngine {
     rec.level.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01);
   }
 
-  smplrSend(rec, msg, whenMs) {
+  /** Passes a MIDI message to a sampled instrument. Returns whether it started a note. */
+  sendToInstrument(rec, msg, whenMs) {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx) return false;
     const cmd = msg[0] & 0xf0;
     const ch = msg[0] & 15;
     const note = msg[1];
@@ -673,10 +657,12 @@ export class AudioEngine {
       const old = rec.stops.get(nk);
       if (old) old.stop(Math.min(old.off, at));
       const stop = rec.inst.start({ note, velocity: vel, time: at });
-      if (stop) rec.stops.set(nk, { stop, off: Infinity });
+      if (!stop) return false;
+      rec.stops.set(nk, { stop, off: Infinity });
+      return true;
     } else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) {
       const v = rec.stops.get(nk);
-      if (!v) return;
+      if (!v) return false;
       v.off = at;
       const release = () => {
         if (rec.stops.get(nk) === v) rec.stops.delete(nk);
@@ -695,6 +681,7 @@ export class AudioEngine {
       rec.stops.clear();
       rec.inst.stop();
     }
+    return false;
   }
 
   releaseOscVoice(v, at) {
@@ -773,7 +760,7 @@ export class AudioEngine {
 
     if (this.usingSynth()) {
       if (cmd === 0xb0 && pitch === 123) {
-        this.smplrInst.forEach((rec) => this.smplrSend(rec, msg, ts));
+        this.instruments.forEach((rec) => this.sendToInstrument(rec, msg, ts));
         this.oscSend(msg, ts, null);
         this.drums?.stopAll();
         this.hum?.silence();
@@ -783,16 +770,16 @@ export class AudioEngine {
       if (DRUM_TIMBRES[timbre] || (ch === 9 && timbre !== 'click')) {
         if (cmd === 0x90 && velocity > 0) this.drumSend(pitch, velocity, ts, trackIdx, 0.8, DRUM_TIMBRES[timbre]);
       } else if (timbre !== 'click') {
-        const rec = this.smplrInst.get(`${trackIdx == null ? 'test' : trackIdx}|${timbre}`);
-        if (rec) {
-          this.setInstrumentGain(rec, meta?.gain ?? 1);
-          this.smplrSend(rec, msg, ts);
-        } else this.oscSend(msg, ts, trackIdx);
+        const rec = this.instruments.get(`${trackIdx == null ? 'test' : trackIdx}|${timbre}`);
+        if (rec) this.setInstrumentGain(rec, meta?.gain ?? 1);
+        // Until its recording is here, a note is played with a simple tone. Its end goes to both.
+        const played = !!rec && this.sendToInstrument(rec, msg, ts);
+        if (!played) this.oscSend(msg, ts, trackIdx);
         if (layer && layer !== timbre && trackIdx != null) {
-          const layRec = this.smplrInst.get(`${trackIdx}|${layer}`);
+          const layRec = this.instruments.get(`${trackIdx}|${layer}`);
           if (layRec) {
             this.setInstrumentGain(layRec, layerGain(timbre, layer));
-            this.smplrSend(layRec, msg, ts);
+            this.sendToInstrument(layRec, msg, ts);
           }
         }
       } else {
@@ -810,10 +797,11 @@ export class AudioEngine {
   }
 
   async playTestNotes() {
-    await this.ensureOutput([]);
+    if (this.outputMode !== 'audio') await this.initMidi();
+    if (this.usingSynth()) await Promise.race([this.preloadTrack(null, 'grand-piano'), new Promise((r) => setTimeout(r, 3500))]);
     const now = performance.now();
-    [60, 64, 67, 72].forEach((n, i) => {
-      this.emit([0x90, n, 90], now + i * 350, null, 'grand-piano');
+    TEST_NOTES.forEach(([n, velocity], i) => {
+      this.emit([0x90, n, velocity], now + i * 350, null, 'grand-piano');
       this.emit([0x80, n, 0], now + i * 350 + 300, null, 'grand-piano');
     });
   }
