@@ -66,6 +66,17 @@ test('shared words stay until the last part has sung them', async () => {
   assert.deepEqual(stage(player, 7), ['归于你']);
 });
 
+test('shared words are up as soon as the first part sings them', async () => {
+  const player = await open(['Soprano', '白 云 飞 扬 | 荣 耀 归 .'], ['Bass', '. . . 荣 | - 耀 归 .']);
+  const at = stage(player, 3);
+  assert.ok(at.some((l) => l.includes('荣')) && at.some((l) => l.includes('扬')), at.join(' / '));
+});
+
+test('measures keep a word that is only spelled like a piece of another', async () => {
+  const player = await open(['Soprano', 'the . . .'], ['Tenor', 'he . . .'], ['Bass', 'the . . .']);
+  assert.equal(player.getMeasures().measures[0].lyrics, 'the / he');
+});
+
 test('a word is never cut where parts stop singing the same', async () => {
   const words = (list) => ({ tick: 0, lines: [{ startTick: 0, endTick: list.length * 480, text: list.join(''), syllables: list.map((text, i) => ({ tick: i * 480, endTick: (i + 1) * 480, text, join: i < list.length - 1 })) }] });
   const merged = mergeVoices([{ track: 0, ...words(['in', 'ter', 'nal']) }, { track: 1, ...words(['in', 'ter', 'est']) }], 480);

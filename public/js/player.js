@@ -8,7 +8,7 @@ import { GUIDE_VOICES, buildGuideEvents } from './hum.js';
 import { planPhrases } from './sing-plan.js';
 import { Singer } from './singer.js';
 import { KaraokeMixer } from './karaoke-mixer.js';
-import { groupOf, linesAt, presentVoices, sungLines } from './sung-lines.js';
+import { distinctWords, groupOf, linesAt, presentVoices, sungLines } from './sung-lines.js';
 import { MAX_COPIES, MAX_NAME, NOT_CUSTOMIZED, partTitle, savedParts, saveParts, shownParts } from './parts.js';
 import { createTempoMap } from './tempo-map.js';
 import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
@@ -569,8 +569,7 @@ export class ChoirPlayer {
       const m = this.score.measures[i];
       const ks = keySignatureLabel(m.fifths, m.mode);
       // Parts that sing other words in this bar follow after a slash.
-      const texts = byBar.map((bars) => joinSyllables(bars.get(m.number) || [])).filter(Boolean);
-      const lyrics = texts.filter((x, k) => !texts.some((y, j) => (j < k ? y.includes(x) : j > k && y !== x && y.includes(x)))).join(' / ');
+      const lyrics = distinctWords(byBar.map((bars) => bars.get(m.number) || [])).map(joinSyllables).join(' / ');
       list.push({
         number: m.number,
         timeSig: `${m.num}/${m.den}`,

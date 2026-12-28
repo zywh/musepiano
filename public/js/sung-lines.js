@@ -69,17 +69,19 @@ function lateWith(own, words, used, tpb) {
  * Each line gets `voice`, the part it was taken from, and `parts`, everybody who sings it.
  */
 export function mergeVoices(voices, tpb) {
-  const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text), syllable: s, until: s.endTick }))));
+  const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text), syllable: s, from: s.tick, until: s.endTick }))));
   const out = [];
   voices.forEach((v, i) => {
     for (const line of v.lines) {
       const matches = words.slice(0, i).map((other) => sharedWith(line, other, tpb));
       const shared = line.syllables.map((_, k) => matches.some((found) => found[k] >= 0));
       let own = ownWords(line, shared);
-      // Words that are left to another part's line stay up until this part has sung them too.
+      // Words that are left to another part's line are up for as long as this part sings them too.
       const leave = (syllables, found, j) => syllables.forEach((s, k) => {
         const word = words[j][found[k]];
-        if (word && !own?.syllables.includes(s)) word.until = Math.max(word.until, s.endTick);
+        if (!word || own?.syllables.includes(s)) return;
+        word.from = Math.min(word.from, s.tick);
+        word.until = Math.max(word.until, s.endTick);
       });
       if (own && own !== line) {
         const late = matches.map((used, j) => lateWith(own, words[j], used, tpb));
@@ -101,14 +103,21 @@ export function mergeVoices(voices, tpb) {
     }
   });
   voices.forEach((_, i) => {
-    const until = new Map(words[i].map((w) => [w.syllable, w.until]));
+    const wordOf = new Map(words[i].map((w) => [w.syllable, w]));
     const mine = out.filter((l) => l.voice === i);
     mine.forEach((l, k) => {
-      const last = Math.max(...l.syllables.map((s) => until.get(s)));
-      l.endTick = Math.max(l.endTick, Math.min(last, mine[k + 1]?.startTick ?? Infinity));
+      const sung = l.syllables.map((s) => wordOf.get(s));
+      l.endTick = Math.max(l.endTick, Math.min(Math.max(...sung.map((w) => w.until)), mine[k + 1]?.startTick ?? Infinity));
+      l.startTick = Math.min(...sung.map((w) => w.from));
     });
   });
   return out.sort((a, b) => a.startTick - b.startTick || a.voice - b.voice).map((l, index) => ({ ...l, index }));
+}
+
+/** The words of several parts, without those that another part has too. Each part is a list of syllables. */
+export function distinctWords(parts) {
+  const keys = parts.map((p) => `|${p.map((s) => bare(s.text)).join('|')}|`);
+  return parts.filter((p, i) => p.length && !keys.some((k, j) => j !== i && k.includes(keys[i]) && (j < i || k !== keys[i])));
 }
 
 /** The lines of a song for the parts that are there now. */
@@ -126,9 +135,11 @@ export function linesAt(lines, tick, tpb) {
   for (const l of lines) {
     // A part that comes in as a line ends is the next line, not a second one.
     if (l.startTick >= main.endTick - tpb * 0.25) break;
-    if (l.endTick > now && !cur.some((c) => c.voice === l.voice)) cur.push(l);
+    // Two lines of one part are up together only if another part begins the second one well before the first ends.
+    const early = l.voice === main.voice && l !== main && l.startTick <= main.endTick - tpb * 0.5;
+    if (l.endTick > now && (early || !cur.some((c) => c.voice === l.voice))) cur.push(l);
   }
-  cur.sort((a, b) => a.voice - b.voice);
+  cur.sort((a, b) => a.voice - b.voice || a.index - b.index);
   const prev = lines.filter((l) => !cur.includes(l) && l.endTick <= now).pop() || null;
   const next = lines.find((l) => !cur.includes(l) && l.endTick > now) || null;
   return { prev, cur, next };
