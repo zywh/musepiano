@@ -233,13 +233,14 @@ export class KaraokeMixer {
     const list = this.channels().filter((c) => c.kind !== 'master' && (player.inKaraoke || c.index != null));
     if (ALL_NAMES.includes(q)) return list.filter((c) => c.index != null || (extras && c.kind !== 'mic'));
     const role = player.roleNamed(q);
+    const plays = (c) => instrumentNames(c.instrument).some((name) => plain(name) === q);
     const rules = [
       (c) => c.id === q || (DRUM_NAMES.includes(q) && /drums$/.test(c.kind)),
-      // "violin" is Violin 1 and Violin II too, also beside an added instrument that is called just that.
-      (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q),
+      // "violin" is Violin 1, Violin II and any other part that plays one. "bass" is the voice before the instrument.
+      (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q) || (!role && plays(c)),
       (c) => role && c.index != null && player.tracks[c.index].role === role,
       (c) => plain(c.name).includes(q),
-      (c) => instrumentNames(c.instrument).some((name) => plain(name) === q),
+      plays,
       (c) => c.index != null && String(c.index + 1) === q,
     ];
     for (const rule of q ? rules : []) {

@@ -69,3 +69,14 @@ test('an orchestra uses fewer recordings of each instrument', () => {
   assert.equal(spacingFor(Array(12).fill(scale)), 3);
   assert.equal(spacingFor(Array(60).fill(scale)), 6);
 });
+
+test('turning an instrument off finds it under any name', async () => {
+  const player = new ChoirPlayer();
+  player.setView('score');
+  const names = ['Violin 1', 'Solo', 'Bass', 'Low'];
+  await player.load(midi(...[40, 40, 52, 32].map((program, i) => [...named(names[i]), 0, 0xc0 | i, program, ...note(i)])), 'a.mid');
+  const heard = async (cmd) => (await player.applyCommand(cmd)).tracks.filter((t) => t.on).map((t) => t.name).join(', ');
+  assert.equal(await heard({ off: ['violin'] }), 'Bass, Low');
+  assert.equal(await heard({ on: ['Violin 1'] }), 'Violin 1, Bass, Low');
+  assert.equal(await heard({ off: ['bass'] }), 'Violin 1, Low');
+});
