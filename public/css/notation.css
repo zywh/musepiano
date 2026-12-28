@@ -167,6 +167,7 @@
 
 .staff-svg {
   display: block;
+  overflow: visible;
 }
 
 .staff-measure {

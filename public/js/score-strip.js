@@ -14,7 +14,7 @@ const MAX_WORDS_W = 900;
  */
 export function layoutStrip(bars, tpb, textWidth) {
   let x = 0;
-  const out = bars.map(({ startTick, endTick, lead, rows }) => {
+  const out = bars.map(({ startTick, endTick, lead: signs, rows }) => {
     const dur = Math.max(1, endTick - startTick);
     let room = Math.max(60, (dur / tpb) * BEAT_W);
     let count = 0;
@@ -32,6 +32,11 @@ export function layoutStrip(bars, tpb, textWidth) {
         room = Math.max(room, Math.min(Math.max(MAX_W, count * 16), (next ? NOTE_GAP : 8) / share), Math.min(MAX_WORDS_W, wordsNeed / share));
         last = Math.max(last, at);
       });
+    }
+    // A long word is centred under its note, so the first one may need more room on its left.
+    let lead = signs;
+    for (const evs of rows) {
+      for (const ev of evs) if (ev.lyric) lead = Math.max(lead, textWidth(ev.lyric) / 2 + 4 - PAD_L - (room * (ev.startTick - startTick)) / dur);
     }
     const bar = { startTick, endTick, x, lead, room, last, width: lead + PAD_L + room + PAD_R };
     x += bar.width;

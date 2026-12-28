@@ -34,6 +34,12 @@ test('a bar grows for short notes and long words, but not without end', () => {
   assert.ok(layoutStrip([bar(0, 4, [[note(0), note(0.01), note(0.02)]])], TPB, width).width < 600);
 });
 
+test('a long word stays inside its bar on both sides', () => {
+  const [b] = layoutStrip([bar(0, 4, [[note(0, 'strengthening'), note(3, 'unbelievable')]])], TPB, width).bars;
+  assert.ok(xInBar(b, 0) >= (13 * 13) / 2);
+  assert.ok(b.width - xInBar(b, 3 * TPB) >= (12 * 13) / 2);
+});
+
 test('a repeat takes the playhead back to the same bars on the page', () => {
   const measures = [1, 2, 3].map((number) => ({ number, startTick: (number - 1) * 1920, endTick: number * 1920 }));
   const played = [1, 2, 1, 2, 3].map((number, i) => ({ number, startTick: i * 1920, endTick: (i + 1) * 1920 }));
