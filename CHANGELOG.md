@@ -2,6 +2,16 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.18.0 - 2026-12-28
+
+### Added
+
+- **More music for a part on its own.** When only one part is chosen in Score, its music goes on in more lines below, as many as fit the screen, instead of one line above an empty page. The page stands still while the playhead crosses it. When the playhead comes to the last line, the page turns and that line moves to the top.
+
+### Changed
+
+- **A part on its own plays as a piano.** Choose one part in Score, such as tenor or bass, and its notes sound on the piano, which makes them easier to pick out. With other parts it has its own sound again. A sound that you choose for the part while it is alone stays. Karaoke is unchanged.
+
 ## 1.16.0 - 2026-12-28
 
 ### Added

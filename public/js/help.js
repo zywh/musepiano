@@ -10,7 +10,7 @@ const HELP = {
     changes: 'What changed',
     sections: [
       ['Start here', `<ol>
-        <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>.</li>
+        <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>. Choose one part at the bottom to see several lines of its music and hear it on the piano.</li>
         <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
       ['Karaoke room', `<ul>
         <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the invitation.</li>
@@ -60,7 +60,7 @@ const HELP = {
     changes: '更新内容',
     sections: [
       ['从这里开始', `<ol>
-        <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。</li>
+        <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。在底部只选一个声部，就会显示这个声部的多行五线谱，并用钢琴弹出它的音。</li>
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
       ['点歌房', `<ul>
         <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制邀请。</li>

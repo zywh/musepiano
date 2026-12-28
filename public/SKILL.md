@@ -59,7 +59,7 @@ Available MCP tools:
    - `transpose`: `-12–12` semitones from the original key (`0` = original)
    - `click`: `boolean`
    - `output`: `'auto' | 'midi' | 'audio'`
-   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`, or any other of the 128 General MIDI instruments: ids in `instruments` of `karaoke_mixer`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part
+   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`, or any other of the 128 General MIDI instruments: ids in `instruments` of `karaoke_mixer`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part. In the score view a part that is on alone plays as `grand-piano` by itself, and gets its own sound back with other parts; a `timbre` sent for it wins
    - `masterVol`: `0–100`
    - `view`: `'karaoke' | 'score'`
    - `lang`: `'zh' | 'en'` (switch UI language)

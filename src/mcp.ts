@@ -121,7 +121,7 @@ const TOOLS: McpTool[] = [
         timbre: {
           type: "string",
           description:
-            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, violin, trombone, …: all 128 General MIDI instruments, whose ids are in `instruments` of karaoke_mixer). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
+            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, violin, trombone, …: all 128 General MIDI instruments, whose ids are in `instruments` of karaoke_mixer). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part. In the score view a part that is on alone plays as grand-piano by itself, and gets its own sound back with other parts; a timbre sent for it wins.",
         },
         masterVol: {
           type: "integer",
