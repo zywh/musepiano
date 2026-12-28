@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutStrip, pageTick, playheadX, xInBar } from '../public/js/score-strip.js';
+import { layoutStrip, pageStart, pageTick, playheadX, xInBar } from '../public/js/score-strip.js';
 
 const TPB = 480;
 const width = (s) => s.length * 13;
@@ -47,4 +47,34 @@ test('a repeat takes the playhead back to the same bars on the page', () => {
   assert.equal(pageTick(score, 2 * 1920 + 100), 100);
   assert.equal(pageTick(score, 4 * 1920 + 7), 2 * 1920 + 7);
   assert.equal(pageTick({ measures, played: { straight: true } }, 555), 555);
+});
+
+/** Follows a performance and returns the places where the page turned. */
+function turns(strip, ticks, view) {
+  let scroll = 0;
+  const out = [];
+  for (const t of ticks) {
+    const x = playheadX(strip, t);
+    const to = pageStart(strip, t, x, scroll, view);
+    if (Math.abs(to - scroll) > 0.5) out.push(to);
+    scroll = to;
+    assert.ok(x >= scroll && x <= scroll + view * 0.9, `playhead in view at ${t}`);
+  }
+  return out;
+}
+const range = (from, to) => Array.from({ length: (to - from) / 10 }, (_, i) => from + i * 10);
+const long = layoutStrip(Array.from({ length: 40 }, (_, i) => bar(i * 4, 4, [[0, 1, 2, 3].map((b) => note(b))])), TPB, width);
+
+test('the music stands still, and turns to a page that begins with the bar being played', () => {
+  const w = long.bars[1].width;
+  const pages = turns(long, range(0, 160 * TPB), w * 6.5);
+  assert.ok(pages.length <= 8, `${pages.length} turns`);
+  pages.forEach((x) => assert.ok(long.bars.some((b) => b.x === x)));
+});
+
+test('the page turns back for a repeat, and inside a bar that is wider than the page', () => {
+  const w = long.bars[1].width;
+  assert.ok(turns(long, [...range(0, 40 * TPB), ...range(8 * TPB, 40 * TPB)], w * 6.5).includes(long.bars[2].x));
+  assert.ok(turns(long, range(0, 40 * TPB), w * 0.6).length <= 30);
+  assert.ok(turns(long, range(0, 40 * TPB), w * 2.2).length <= 10);
 });

@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.9.1 - 2026-12-28
+
+### Changed
+
+- **Score view turns pages instead of moving all the time.** The staff notation stands still while the playhead crosses it. Near the right edge it turns sideways to a page that begins with the measure being played.
+
+### Fixed
+
+- The playhead no longer trembles while the score plays.
+- The score no longer changes size slightly when the lyrics above it switch between Chinese and English.
+
 ## 1.9.0 - 2026-12-28
 
 ### Changed
