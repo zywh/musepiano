@@ -88,6 +88,13 @@
 .pitch-chip span { min-width: 7.5em; color: var(--dim); font-variant-numeric: tabular-nums; }
 .pitch-chip[data-match="good"] span { color: var(--green); }
 .pitch-chip[data-match="high"] span, .pitch-chip[data-match="low"] span { color: var(--amber); }
+/* On a short screen the guide gives way to the lyrics. */
+@media (max-height: 620px) {
+  .karaoke-top:has(+ .pitch-guide:not([hidden])) { display: none; }
+  .pitch-guide { margin-top: 0; padding: 4px 10px; }
+  .pitch-guide canvas { height: 40px; }
+  .pitch-chips { flex-wrap: nowrap; margin-top: 2px; overflow: hidden; }
+}
 
 @media (max-width: 900px) {
   /* A blurred bar would keep the full-screen mixer inside itself. */

@@ -1,6 +1,9 @@
 import { convertGuitarPro, convertWithVerovio, parseAbc, parseUltraStar, unwrapRmid } from './formats.js';
 import { playOrder, writeOutRepeats } from './repeats.js';
 import { createTempoMap, describeTempo, resolveTempos } from './tempo-map.js';
+import { isCJK, wordStarts } from './words.js';
+
+export { isCJK };
 
 const MAJOR_NAMES = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
 const MINOR_NAMES = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'];
@@ -9,7 +12,6 @@ const DURQ = {
   eighth: 0.5, '16th': 0.25, '32nd': 0.125, '64th': 0.0625, '128th': 0.03125, '256th': 0.015625,
 };
 const STEP_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-export const isCJK = (c) => /[\u2e80-\u9fff\u3000-\u303f\uac00-\ud7af\uf900-\ufaff\u3040-\u30ff\uff00-\uffef]/.test(c || '');
 const lyWidth = (s) => [...s].reduce((a, c) => a + (isCJK(c) ? 1 : 0.5), 0);
 
 export function joinSyllables(items) {
@@ -19,7 +21,7 @@ export function joinSyllables(items) {
     const txt = cur.text ?? cur.s ?? '';
     const next = items[i + 1];
     const nextTxt = next ? (next.text ?? next.s ?? '') : '';
-    const noSpace = !next || cur.join || (isCJK(txt) && isCJK(nextTxt)) || /^[,.;:!?，。！？；：、]/.test(nextTxt);
+    const noSpace = !next || (!cur.space && (cur.join || (isCJK(txt) && isCJK(nextTxt)))) || /^[,.;:!?，。！？；：、]/.test(nextTxt);
     out += txt + (noSpace ? '' : ' ');
   }
   return out.trim();
@@ -297,10 +299,9 @@ function midiLyrics(evs, div) {
     if (/^@/.test(s)) return;
     if (/^[\\/\r\n]/.test(s)) brk = true;
     const tail = /[\r\n]$/.test(s);
-    s = s.replace(/^[\\/]/, '').replace(/[\r\n]/g, '');
+    s = s.replace(/^[\\/]/, '').replace(/^[\r\n]+|[\r\n]+$/g, '').replace(/[\r\n]+/g, ' ');
+    if (/^\s/.test(s) && out.length) out[out.length - 1].join = false;
     if (s.trim()) {
-      const lead = /^\s/.test(s);
-      if (lead && out.length) out[out.length - 1].join = false;
       out.push({ t: e.t, d: 0, s: s.trim().replace(/-$/, ''), v: 0, join: !/\s$/.test(s), brk });
       brk = false;
     }
@@ -309,6 +310,10 @@ function midiLyrics(evs, div) {
   out.forEach((x, i) => {
     x.d = Math.min(2 * div, (out[i + 1] ? out[i + 1].t : x.t + div) - x.t) || 1;
   });
+  // A space between Chinese characters marks a phrase, unless the file puts one after every character.
+  const pairs = out.filter((x, i) => out[i + 1] && isCJK(x.s) && isCJK(out[i + 1].s));
+  const spaced = pairs.filter((x) => !x.join);
+  if (spaced.length <= pairs.length / 2) spaced.forEach((x) => { x.space = true; });
   return out;
 }
 
@@ -844,7 +849,7 @@ function buildLyricLines(src, notes, tpb, measureAt) {
     .filter((x) => (x.v || 0) === 0)
     .slice()
     .sort((a, b) => a.t - b.t)
-    .map((x) => ({ t: x.t, e: x.t + x.d, s: x.s, join: !!x.join, brk: !!x.brk }));
+    .map((x) => ({ t: x.t, e: x.t + x.d, s: x.s, join: !!x.join, brk: !!x.brk, space: !!x.space }));
   if (!w.length) return [];
   if (notes) {
     w.forEach((x, i) => {
@@ -860,20 +865,30 @@ function buildLyricLines(src, notes, tpb, measureAt) {
   });
   const len = (a) => a.reduce((n, x) => n + lyWidth(x.s) + (x.join || isCJK(x.s) ? 0 : 0.5), 0);
   const MAX = 16;
+  const MAX_MARKED = 24; // A line that the file marks stays whole for longer: it still fits in two rows.
   const marked = w.some((x) => x.brk);
-  let lines = [[w[0]]];
-  for (let i = 1; i < w.length; i++) {
-    const gap = w[i].t - w[i - 1].e;
-    if (marked ? w[i].brk : gap >= tpb * 0.5 || (/[.!?;,。！？；，、]$/.test(w[i - 1].s) && len(lines[lines.length - 1]) > 5)) {
-      lines.push([]);
+  const cut = (words, breakBefore) => {
+    const out = [[words[0]]];
+    for (let i = 1; i < words.length; i++) {
+      if (breakBefore(words, i, out[out.length - 1])) out.push([]);
+      out[out.length - 1].push(words[i]);
     }
-    lines[lines.length - 1].push(w[i]);
-  }
+    return out;
+  };
+  const byRest = (a, i, line) => a[i].t - a[i - 1].e >= tpb * 0.5
+    || ((a[i - 1].space || /[.!?;,。！？；，、]$/.test(a[i - 1].s)) && len(line) > 5);
+  // Marks come first. They can be few, such as one per verse, so rests divide what is still too long.
+  let lines = marked
+    ? cut(w, (a, i) => a[i].brk).flatMap((a) => (len(a) <= MAX_MARKED ? [a] : cut(a, byRest)))
+    : cut(w, byRest);
+  const max = marked ? MAX_MARKED : MAX;
   const split = (a) => {
-    if (len(a) <= MAX || a.length < 4) return [a];
+    if (len(a) <= max || a.length < 4) return [a];
+    // Where nothing marks a phrase, break at the longest note near the middle, and never inside a word.
+    const starts = wordStarts(a.map((x) => ({ text: x.s, join: x.join, space: x.space })));
     let best = -1, bs = -1;
     for (let i = 1; i < a.length; i++) {
-      if (a[i - 1].join) continue;
+      if (!starts[i]) continue;
       const f = len(a.slice(0, i)) / len(a);
       if (f < 0.25 || f > 0.75) continue;
       const sc = (a[i].t - a[i - 1].t) * (1 - Math.abs(f - 0.5));
@@ -898,7 +913,7 @@ function buildLyricLines(src, notes, tpb, measureAt) {
     syllables: a.map((x, si) => {
       const nx = a[si + 1];
       const tight = !!x.join || (isCJK(x.s) && (!nx || isCJK(nx.s)));
-      return { tick: x.t, endTick: x.e, text: x.s, join: tight };
+      return { tick: x.t, endTick: x.e, text: x.s, join: tight, space: x.space && !!nx };
     }),
   }));
 }
@@ -966,7 +981,7 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
     const lyrics = (tr.lyr || []).map((l) => {
       const m = measureAt(l.t);
       if ((l.v || 0) === 0 && !lyrByTick.has(l.t)) lyrByTick.set(l.t, l.s);
-      return { tick: l.t, endTick: l.t + l.d, text: l.s, measure: m.number, verse: l.v || 0, join: !!l.join, brk: !!l.brk };
+      return { tick: l.t, endTick: l.t + l.d, text: l.s, measure: m.number, verse: l.v || 0, join: !!l.join, brk: !!l.brk, space: !!l.space };
     });
     const usedLyrTicks = new Set();
     const notes = tr.notes.map((n, ni) => {
@@ -1017,7 +1032,7 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
     played.tracks.find((t) => t.lyrics.length);
   let lyricLines = [];
   if (primaryTrack) {
-    const src = primaryTrack.lyrics.map((l) => ({ t: l.tick, d: Math.max(1, l.endTick - l.tick), s: l.text, v: l.verse, join: l.join, brk: l.brk }));
+    const src = primaryTrack.lyrics.map((l) => ({ t: l.tick, d: Math.max(1, l.endTick - l.tick), s: l.text, v: l.verse, join: l.join, brk: l.brk, space: l.space }));
     lyricLines = buildLyricLines(src, primaryTrack.notes, tpb, playedMeasureAt);
   } else if (looseLyrics && looseLyrics.length) {
     lyricLines = buildLyricLines(looseLyrics, null, tpb, measureAt);

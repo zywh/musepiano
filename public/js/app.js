@@ -6,6 +6,7 @@ import { ScoreRenderer } from './notation.js';
 import { createMcpClient } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createKaraoke } from './karaoke.js';
+import { fitLyrics, followWord, writeLine, writeText } from './lyric-view.js';
 import { openHelp } from './help.js';
 import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
@@ -14,7 +15,6 @@ import { partColors } from './part-colors.js';
 import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName, playerErrorText } from './i18n.js';
 
 const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
-const isCJK = (s) => /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\u3040-\u30ff]/.test(s || '');
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $ = (id) => document.getElementById(id);
@@ -512,6 +512,8 @@ function updateKeyboardNotes(sounding) {
 }
 
 /* ===== Synced Karaoke & Score Lyrics ===== */
+const fitStage = () => fitLyrics($('karaoke-lyrics'), $('ly-cur'));
+
 function renderKaraokeLyrics(tick, st) {
   const lang = currentLang(st);
   const lines = (!api.isRemote() && currentScore && currentScore.lyricLines) || [];
@@ -525,9 +527,12 @@ function renderKaraokeLyrics(tick, st) {
   if (!lines.length) {
     lastLyricLineIdx = -1;
     lyricSpans = [];
-    setText(prevEl, '');
-    setText(curEl, st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : ''));
-    setText(nextEl, st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : ''));
+    const changed = [
+      writeText(prevEl, ''),
+      writeText(curEl, st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : '')),
+      writeText(nextEl, st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : '')),
+    ];
+    if (changed.includes(true)) fitStage();
     setText(cueEl, '');
     setText(scoreCur, st.currentLyric || '');
     setText(scoreNext, st.nextLyric || '');
@@ -544,25 +549,15 @@ function renderKaraokeLyrics(tick, st) {
 
   if (idx !== lastLyricLineIdx) {
     lastLyricLineIdx = idx;
-    lyricSpans = [];
-    prevEl.textContent = prevLine ? prevLine.text : '';
-    nextEl.textContent = nextLine ? nextLine.text : '';
+    for (const [el, l] of [[prevEl, prevLine], [curEl, line], [nextEl, nextLine]]) {
+      delete el.dataset.text;
+      const spans = writeLine(el, l ? l.syllables : [], el === curEl);
+      if (el === curEl) lyricSpans = spans;
+    }
+    curEl.scrollTop = 0;
     scoreCur.textContent = line.text || '';
     scoreNext.textContent = nextLine ? nextLine.text : '';
-
-    curEl.innerHTML = '';
-    const syls = line.syllables && line.syllables.length ? line.syllables : [{ tick: line.startTick, endTick: line.endTick, text: line.text }];
-    syls.forEach((syl, i) => {
-      const sp = document.createElement('span');
-      sp.className = 'ly-syl';
-      sp.textContent = syl.text;
-      curEl.appendChild(sp);
-      lyricSpans.push({ el: sp, start: syl.tick, end: Math.max(syl.tick + 1, syl.endTick || (syls[i + 1]?.tick || line.endTick)) });
-      const nextSyl = syls[i + 1];
-      if (nextSyl && !isCJK(syl.text) && !isCJK(nextSyl.text) && !syl.text.endsWith('-') && !syl.join) {
-        curEl.append(' ');
-      }
-    });
+    fitStage();
   }
 
   for (const s of lyricSpans) {
@@ -570,6 +565,7 @@ function renderKaraokeLyrics(tick, st) {
     if (s.pct === pct) continue;
     s.pct = pct;
     s.el.style.setProperty('--p', pct + '%');
+    if (pct > 0 && pct < 100) followWord(curEl, s.el);
   }
 
   const beatsLeft = (line.startTick - tick) / tpb;
@@ -1448,6 +1444,7 @@ function bindEvents() {
   const applyLyricSize = (sz) => {
     document.body.dataset.lyricSize = sz;
     localStorage.setItem('piano.lyricSize', sz);
+    fitStage();
     document.querySelectorAll('[data-lyric-size-btn]').forEach(b => {
       const active = b.dataset.lyricSizeBtn === sz;
       b.classList.toggle('is-active', active);
@@ -1592,6 +1589,7 @@ window.addEventListener('piano:mcp-log', renderMcpLog);
 if (window.ResizeObserver) {
   new ResizeObserver(() => buildKeyboard()).observe($('kb-dock'));
   new ResizeObserver(() => karaokeBg.resize()).observe($('karaoke-canvas'));
+  new ResizeObserver(fitStage).observe($('karaoke-lyrics'));
 }
 window.addEventListener('resize', () => karaokeBg.resize());
 

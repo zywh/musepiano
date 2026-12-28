@@ -966,6 +966,16 @@ body[data-playing="true"] .stage-beam {
   justify-content: center;
   gap: 18px;
   min-height: 0;
+  overflow: hidden;
+}
+
+.karaoke-lyrics:not([data-room="full"]) {
+  gap: 6px;
+}
+
+/* A line never gives up height to its neighbours: js/lyric-view.js sets --ly-fit so that they all fit. */
+.karaoke-lyrics > * {
+  flex: none;
 }
 
 .ly-cue {
@@ -978,7 +988,15 @@ body[data-playing="true"] .stage-beam {
 
 .ly-line {
   max-width: 100%;
+  text-wrap: balance;
   transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+/* Rows break between words, never inside one, unless a single word is wider than the stage. */
+.ly-word {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ly-prev {
@@ -991,7 +1009,8 @@ body[data-playing="true"] .stage-beam {
 }
 
 .ly-cur {
-  font-size: clamp(30px, 4.8vw, 56px);
+  --ly-size: clamp(30px, 4.8vw, 56px);
+  font-size: max(16px, calc(var(--ly-size) * var(--ly-fit, 1)));
   font-weight: 700;
   line-height: 1.32;
   letter-spacing: -0.01em;
@@ -1001,7 +1020,9 @@ body[data-playing="true"] .stage-beam {
 }
 
 .ly-next {
-  font-size: clamp(19px, 2.4vw, 27px);
+  --ly-size: clamp(19px, 2.4vw, 27px);
+  font-size: max(14px, calc(var(--ly-size) * var(--ly-fit, 1)));
+  line-height: 1.35;
   font-weight: 500;
   color: var(--lyric-next);
   opacity: 0.86;
@@ -1010,15 +1031,15 @@ body[data-playing="true"] .stage-beam {
 }
 
 body[data-lyric-size="s"] .ly-cur {
-  font-size: clamp(24px, 3.6vw, 42px);
+  --ly-size: clamp(24px, 3.6vw, 42px);
 }
 
 body[data-lyric-size="l"] .ly-cur {
-  font-size: clamp(38px, 6.4vw, 76px);
+  --ly-size: clamp(38px, 6.4vw, 76px);
 }
 
 body[data-lyric-size="l"] .ly-next {
-  font-size: clamp(22px, 3.2vw, 34px);
+  --ly-size: clamp(22px, 3.2vw, 34px);
 }
 
 .ly-syl {
@@ -1027,6 +1048,31 @@ body[data-lyric-size="l"] .ly-next {
   background: linear-gradient(90deg, var(--lyric-sung) var(--p, 0%), var(--lyric-rest) var(--p, 0%));
   -webkit-background-clip: text;
   background-clip: text;
+  /* The text is its background here, and a shadow would be painted over it. */
+  text-shadow: none;
+}
+
+/* Short stages: the line that was sung goes first, then a very long line scrolls by itself. */
+.karaoke-lyrics:not([data-room="full"]) .ly-prev,
+.karaoke-lyrics:not([data-room="full"]) .ly-cue:empty {
+  display: none;
+}
+
+.karaoke-lyrics[data-room="scroll"] .ly-cur {
+  flex: 0 1 auto;
+  min-height: 1.35em;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.karaoke-lyrics[data-room="scroll"] .ly-next {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karaoke-lyrics[data-room="scroll"] .ly-next .ly-word {
+  display: inline;
 }
 
 .karaoke-viz {
