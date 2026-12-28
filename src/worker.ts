@@ -2,7 +2,7 @@ import pkg from "../package.json";
 import { CORS_HEADERS, handleMcpRequest } from "./mcp";
 import { RoomError } from "./errors";
 import { allowRequest, busy, SiteGuard } from "./guard";
-import { fetchLink, listLink, MAX_SONG_BYTES } from "./links";
+import { fetchLink, listLink, MAX_FORM_BYTES, MAX_SONG_BYTES, readJson } from "./links";
 import { normalizeRoom, PianoRoom, type PianoEnv } from "./room";
 
 export { PianoRoom, SiteGuard };
@@ -80,7 +80,7 @@ export default {
         return Response.json({ ok: false, error: "Missing X-Room-Key header" }, { status: 400 });
       }
       try {
-        const { url: link } = (await request.json()) as { url?: unknown };
+        const { url: link } = (await readJson(request.body, MAX_FORM_BYTES)) as { url?: unknown };
         const key = env.GOOGLE_API_KEY ?? "";
         if (path === "/api/links") return Response.json({ ok: true, ...(await listLink(String(link ?? ""), key)) });
         const file = await fetchLink(String(link ?? ""), key);

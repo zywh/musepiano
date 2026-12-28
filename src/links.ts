@@ -7,6 +7,8 @@ import { RoomError } from "./errors";
  */
 
 export const MAX_SONG_BYTES = 5 * 1024 * 1024;
+/** A small request, such as a password or a link. */
+export const MAX_FORM_BYTES = 64 * 1024;
 export const MAX_ARCHIVE_BYTES = 40 * 1024 * 1024;
 /** A Worker has 128 MB of memory for everything. */
 const MAX_UNZIPPED_BYTES = 40 * 1024 * 1024;
@@ -70,16 +72,24 @@ async function get(url: string | URL, headers: Record<string, string> = {}): Pro
   }
 }
 
-async function readBody(res: Response, max: number): Promise<ArrayBuffer> {
-  if (!res.ok || !res.body) throw bad(`That link answered with HTTP ${res.status}.`);
+/** Everything in a stream, unless it is larger than `max` bytes. A sender need not say beforehand how much it sends. */
+export async function readUpTo(body: ReadableStream | null, max: number): Promise<ArrayBuffer> {
   const parts: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+  for await (const chunk of (body ?? []) as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
-    if (size > max) throw new RoomError("too_big", `That file is larger than ${Math.round(max / 1024 / 1024)} MB.`);
+    if (size > max) throw new RoomError("too_big", `That is larger than ${Math.ceil(max / 1024 / 1024)} MB.`);
     parts.push(chunk);
   }
   return new Blob(parts).arrayBuffer();
+}
+
+export const readJson = async (body: ReadableStream | null, max: number): Promise<unknown> =>
+  JSON.parse(new TextDecoder().decode(await readUpTo(body, max)));
+
+async function readBody(res: Response, max: number): Promise<ArrayBuffer> {
+  if (!res.ok || !res.body) throw bad(`That link answered with HTTP ${res.status}.`);
+  return readUpTo(res.body, max);
 }
 
 const isHtml = (res: Response): boolean => (res.headers.get("Content-Type") ?? "").includes("text/html");

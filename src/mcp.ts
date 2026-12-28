@@ -1,4 +1,6 @@
 import pkg from "../package.json";
+import { RoomError } from "./errors";
+import { readJson } from "./links";
 import { normalizeRoom, type PianoEnv, type RpcResult } from "./room";
 
 export const CORS_HEADERS: Record<string, string> = {
@@ -835,14 +837,13 @@ export async function handleMcpRequest(
     );
   }
 
-  if (Number(request.headers.get("Content-Length")) > MAX_BODY_BYTES) {
-    return jsonResponse(rpcError(null, -32600, "Invalid Request: too large"), 413, sessionHeader);
-  }
-
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readJson(request.body, MAX_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof RoomError) {
+      return jsonResponse(rpcError(null, -32600, "Invalid Request: too large"), 413, sessionHeader);
+    }
     return jsonResponse(rpcError(null, -32700, "Parse error: invalid JSON"), 400, sessionHeader);
   }
 

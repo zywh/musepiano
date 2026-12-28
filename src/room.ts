@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { RoomError } from "./errors";
 import { allowNewRoom, allowUpload, busy, type GuardEnv } from "./guard";
-import { fetchLink, isScoreName, listLink, MAX_SONG_BYTES, unzipScores, type LinkFile } from "./links";
+import { fetchLink, isScoreName, listLink, MAX_FORM_BYTES, MAX_SONG_BYTES, readJson, readUpTo, unzipScores, type LinkFile } from "./links";
 
 export interface PianoEnv extends GuardEnv {
   ASSETS: Fetcher;
@@ -130,6 +130,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private pending = new Map<string, PendingRpc>();
   private schemaReady = false;
   private lastUse = 0;
+  /** Settles when the request that is opening this room has been let in or refused. */
+  private opening: Promise<unknown> | null = null;
   private traffic = new WeakMap<WebSocket, { since: number; messages: number; changes: number }>();
 
   constructor(ctx: DurableObjectState, env: PianoEnv) {
@@ -264,7 +266,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (url.pathname.startsWith("/songs/")) {
       return Response.json({ ok: false, room, code: "not_found", error: "That song is no longer in the room." }, { status: 404 });
     }
-    if (await allowNewRoom(this.env, request.headers.get("CF-Connecting-IP") ?? "unknown")) return null;
+    if (await allowNewRoom(this.env, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
+      await this.ready();
+      return null;
+    }
     const { code, message } = busy();
     return Response.json({ ok: false, room, code, error: message }, { status: 429 });
   }
@@ -273,9 +278,20 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const queryRoom = url.searchParams.get("room");
-    if (!this.exists()) {
-      const refusal = await this.openFresh(request, url, normalizeRoom(queryRoom));
-      if (refusal) return refusal;
+    // One at a time, so that people who open a shared link together count as one new room.
+    while (!this.exists()) {
+      if (this.opening) {
+        await this.opening;
+        continue;
+      }
+      const attempt = this.openFresh(request, url, normalizeRoom(queryRoom));
+      this.opening = attempt.catch(() => {});
+      try {
+        const refusal = await attempt;
+        if (refusal) return refusal;
+      } finally {
+        this.opening = null;
+      }
     }
     await this.ready();
     if (queryRoom) this.setRoomCode(queryRoom);
@@ -325,7 +341,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
       // The phone join page: checks the password and hands over the room key.
       if (url.pathname === "/join" && request.method === "POST") {
-        const body = (await request.json()) as RpcRequestBody;
+        const body = (await readJson(request.body, MAX_FORM_BYTES)) as RpcRequestBody;
         const host = !!body.hostKey && body.hostKey === this.meta("hostKey");
         const open = !this.isPrivate || host || this.hasKey(body.key);
         if (!open && body.password && !(await this.checkPassword(String(body.password), ip))) {
@@ -346,7 +362,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
       if (url.pathname === "/songs" && request.method === "POST") {
         await this.assertAccess(request.headers.get("X-Room-Key"), null, ip);
-        const data = await request.arrayBuffer();
+        const data = await readUpTo(request.body, MAX_SONG_BYTES);
         const song = await this.addSong({
           data,
           filename: cleanText(url.searchParams.get("name"), 160) || "song",
