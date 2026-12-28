@@ -2,7 +2,7 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
-## 1.20.0 - 2026-12-28
+## 1.21.0 - 2026-12-28
 
 ### Fixed
 
@@ -11,6 +11,33 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
   - A removed part takes its words along, a copied part does not double them, and a renamed part is called by its new name.
 - The lyrics above the score, on phones that are remote controls, and in the MCP tools `piano_get_state` and `piano_get_measures` follow all parts too.
 - The automatic drums start their full pattern when the first voice comes in, whichever part it is.
+
+## 1.20.0 - 2026-12-28
+
+### Added
+
+- **Switch between songs in Score.** When there is more than one song, the title at the top is a menu with all of them: the files opened on this page and the songs of the room. Switching changes only this page, not the queue. The practice link has the same menu, now at the top instead of above the score.
+- An AI can switch songs too: `piano_get_state` lists them as `songs`, and `piano_load_song` opens one by its title.
+
+### Changed
+
+- **Several files opened at once in Score stay in Score**, and the menu switches between them. Before, they joined the queue and the page went to Karaoke. In Karaoke, files still join the queue.
+- In Score, **From a link** can open several songs at once.
+
+### Fixed
+
+- Setting a device to 1% volume with `karaoke_devices` no longer sets full volume.
+
+## 1.19.0 - 2026-12-28
+
+### Added
+
+- **Several devices play one song together.** Open the room on another phone or computer and press **Play along here** in the queue panel. Each device chooses its own parts: a phone can play only the drums, and a laptop only the piano over MIDI, while the main device plays the rest.
+- Play, pause, position, loop, tempo, key and the mix are shared: a change on any device applies to all of them. Each device keeps its own parts, output, volume and timing.
+- **Timing** on each device makes up for speakers that sound late, such as Bluetooth ones.
+- New MCP tool `karaoke_devices`: lists the devices, lets one play along or fall silent, and sets its parts, output, volume and timing.
+
+Rooms work as before until somebody turns this on, and practice links are not affected.
 
 ## 1.18.0 - 2026-12-28
 

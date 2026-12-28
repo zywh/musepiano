@@ -1417,15 +1417,16 @@ function bindEvents() {
   $('empty-file-btn').onclick = triggerFile;
   $('drawer-file-btn').onclick = triggerFile;
   $('f').accept = SCORE_ACCEPT;
-  // In karaoke, songs join the room's queue; in practice, a score opens right here. Several
-  // files at once only make sense as a queue, so they take the page to karaoke.
+  // In karaoke, songs join the room's queue; in the score view, they open right here.
   const openFiles = async (files) => {
     if (!files.length) return;
     closeDrawer();
-    const forQueue = !mcp.isPractice && files.length > 1 || api.state().view === 'karaoke';
-    if (forQueue && !mcp.roomState) showToast(t('roomOffline', currentLang()));
-    if (forQueue && await mcp.whenInRoom(ROOM_WAIT_MS)) {
-      if (api.state().view !== 'karaoke') await api.applyCommand({ action: 'status', view: 'karaoke' }, 'ui');
+    if (api.state().view !== 'karaoke' && !mcp.along.active) { // Playing along, only the room's songs count
+      await karaoke.openScores(files.map((file) => ({ name: file.name, load: async () => file })));
+      return;
+    }
+    if (!mcp.roomState) showToast(t('roomOffline', currentLang()));
+    if (await mcp.whenInRoom(ROOM_WAIT_MS)) {
       await karaoke.addFiles(files);
       return;
     }
@@ -1478,47 +1479,41 @@ function bindEvents() {
   const chosen = () => linked.items.filter((_, i) => $('link-list').querySelector(`[data-item="${i}"]`)?.checked);
   const renderChosen = () => {
     const n = chosen().length;
-    $('link-add').textContent = t('linkAdd', currentLang(), { n });
+    $('link-add').textContent = t(karaoke.canQueue() ? 'linkAdd' : 'linkOpen', currentLang(), { n });
     $('link-add').disabled = !n;
     $('link-all').checked = n === linked.items.length;
     $('link-all').indeterminate = n > 0 && n < linked.items.length;
   };
-  // Karaoke picks any number of songs for the queue; practice opens one.
   const renderLinkList = () => {
     const { items, other } = linked;
-    const many = karaoke.canQueue();
-    $('link-all-row').hidden = $('link-add').hidden = !many || !items.length;
+    $('link-all-row').hidden = $('link-add').hidden = !items.length;
     $('link-status').textContent = [
-      items.length ? t(many ? 'linkFound' : 'linkPick', currentLang(), { n: items.length }) : '',
+      items.length ? t('linkFound', currentLang(), { n: items.length }) : '',
       other ? t('linkOther', currentLang(), { n: other }) : '',
     ].filter(Boolean).join(' ');
     $('link-list').replaceChildren(...items.map((item, i) => {
       const li = document.createElement('li');
-      if (many) {
-        const row = document.createElement('label');
-        row.className = 'link-row';
-        const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
-        box.dataset.item = i;
-        box.onchange = renderChosen;
-        row.append(box, Object.assign(document.createElement('span'), { textContent: item.name }));
-        li.append(row);
-      } else {
-        const open = Object.assign(document.createElement('button'), { type: 'button', className: 'link-row', textContent: item.name });
-        open.onclick = () => openLinked(item);
-        li.append(open);
-      }
+      const row = document.createElement('label');
+      row.className = 'link-row';
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+      box.dataset.item = i;
+      box.onchange = renderChosen;
+      row.append(box, Object.assign(document.createElement('span'), { textContent: item.name }));
+      li.append(row);
       return li;
     }));
-    if (many) renderChosen();
+    renderChosen();
   };
-  const openLinked = async (item) => {
-    $('link-status').textContent = t('linkBusy', currentLang());
-    try {
-      await openFiles([await item.load()]);
+  const openLinked = async (items) => {
+    if (karaoke.canQueue()) {
       $('link-dialog').close();
-    } catch (err) {
-      $('link-status').textContent = err.message;
+      karaoke.addItems(items);
+      return;
     }
+    $('link-status').textContent = t('linkBusy', currentLang());
+    $('link-add').disabled = true;
+    await karaoke.openScores(items);
+    $('link-dialog').close();
   };
   $('link-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -1532,7 +1527,7 @@ function bindEvents() {
       linked = await openLinks($('link-input').value);
       renderLinkList();
       if (!linked.items.length) $('link-status').textContent = [t('linkNone', currentLang()), $('link-status').textContent].join(' ').trim();
-      else if (linked.items.length === 1 && !karaoke.canQueue()) await openLinked(linked.items[0]);
+      else if (linked.items.length === 1 && !karaoke.canQueue()) await openLinked(linked.items);
     } catch (err) {
       $('link-status').textContent = err.message;
     } finally {
@@ -1543,11 +1538,7 @@ function bindEvents() {
     $('link-list').querySelectorAll('input').forEach((box) => { box.checked = e.target.checked; });
     renderChosen();
   };
-  $('link-add').onclick = () => {
-    const items = chosen();
-    $('link-dialog').close();
-    karaoke.addItems(items);
-  };
+  $('link-add').onclick = () => openLinked(chosen());
 
   // Drag & Drop anywhere on page
   window.addEventListener('dragover', (e) => {
@@ -1764,7 +1755,7 @@ window.addEventListener('piano:transposed', () => {
 
 window.addEventListener('piano:statechange', () => renderState(api.state()));
 window.addEventListener('piano:playing', () => renderState(api.state()));
-window.addEventListener('piano:remote-state', () => { if (api.isRemote()) renderState(api.state()); });
+window.addEventListener('piano:remote-state', () => { if (api.isRemote() || api.isFollowing()) renderState(api.state()); });
 window.addEventListener('piano:room', () => renderState(api.state()));
 
 window.addEventListener('piano:stopped', () => {
@@ -1832,7 +1823,7 @@ window.addEventListener('resize', () => karaokeBg.resize());
 
 /* ===== Boot ===== */
 initScoreRenderer();
-karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, closeDrawer });
+karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, openDrawer, closeDrawer });
 bindEvents();
 renderMcpUi();
 renderMcpLog();

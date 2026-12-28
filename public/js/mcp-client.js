@@ -123,6 +123,9 @@ export class McpClient {
     // A phone that joined through the QR code controls the room, and leaves the sound to the main display.
     this.isPhone = new URLSearchParams(location.search).get('remote') === '1';
     this.requests = new Map();
+    this.songTitles = () => []; // The songs that this page can switch to, once it has set them up
+    this.along = null; // Playing together with other devices, once the page has set it up
+    this.loadedSong = () => ''; // The room song that is open on this page
 
     this._onStatePush = () => this.sendState();
     this._onHashChange = () => {
@@ -214,7 +217,10 @@ export class McpClient {
   setRoom(code) {
     const clean = sanitizeRoom(code);
     if (!clean) return this.room;
-    if (clean !== this.room) this._setRoomState(null);
+    if (clean !== this.room) {
+      this.along?.leave();
+      this._setRoomState(null);
+    }
     this.room = clean;
     this.locked = false;
     localStorage.setItem(ROOM_STORAGE_KEY, clean);
@@ -256,6 +262,7 @@ export class McpClient {
   _setRoomState(next) {
     this.roomState = next;
     if (!next || next.isStage) this.remoteState = null;
+    this.along?.roomChanged(next);
     window.dispatchEvent(new CustomEvent('piano:room', { detail: next }));
   }
 
@@ -339,15 +346,20 @@ export class McpClient {
 
   _handleRoomMessage(msg) {
     switch (msg.type) {
+      case 'time':
+        this.along?.tick(msg.t, msg.now);
+        return true;
       case 'welcome':
         this.locked = false;
         this.isHost = !!msg.isHost;
         this.remoteState = msg.state || null;
+        this.along?.connected();
         this._saveSecrets(msg.hostKey ? { key: msg.key, hostKey: msg.hostKey } : { key: msg.key });
         window.dispatchEvent(new CustomEvent('piano:room-locked', { detail: { locked: false } }));
         return true;
       case 'locked':
         this.locked = true;
+        this.along?.leave();
         this._setRoomState(null);
         window.dispatchEvent(new CustomEvent('piano:room-locked', { detail: { locked: true, room: msg.room } }));
         return true;
@@ -362,6 +374,7 @@ export class McpClient {
       }
       case 'now':
         this.remoteState = msg.state;
+        this.along?.news();
         window.dispatchEvent(new CustomEvent('piano:remote-state'));
         return true;
       case 'closed':
@@ -410,7 +423,7 @@ export class McpClient {
       this.retryMs = 1000;
       this._setStatus('connected');
       const { key, hostKey } = this._secrets();
-      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, practice: this.isPractice, state: this._getState() });
+      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, practice: this.isPractice, along: this.along?.report(), state: this._sharedState() });
     };
 
     ws.onmessage = async (event) => {
@@ -455,8 +468,14 @@ export class McpClient {
 
   sendState() {
     if (!this.roomState?.isStage) return;
+    this._send({ type: 'state', state: this._sharedState() });
+  }
+
+  /** The player's state for the rest of the room, with what other devices need to play along. */
+  _sharedState() {
     const { timbres, ...state } = this._getState();
-    this._send({ type: 'state', state });
+    const sync = this.along?.lead(this.loadedSong());
+    return sync ? { ...state, sync } : state;
   }
 
   async _dispatchRpcMethod(method, params) {
@@ -483,8 +502,17 @@ export class McpClient {
       return { result, summary };
     }
 
+    if (method === 'device') {
+      const { by, ...change } = params || {};
+      const result = await this.along.change(change);
+      const { lang } = api.state();
+      const summary = t(result.plays ? result.blocked ? 'alongBlocked' : 'alongOn' : this.along.isMain ? 'alongChanged' : 'alongOff', lang);
+      window.dispatchEvent(new CustomEvent('piano:command', { detail: { cmd: change, summary, source: by ? `member:${by}` : 'mcp' } }));
+      return { result, summary };
+    }
+
     if (method === 'getState') {
-      const result = api.state();
+      const result = { ...api.state(), songs: this.songTitles() };
       return { result, summary: formatCommandSummary(method, params, result) };
     }
 
@@ -646,7 +674,7 @@ export class McpClient {
       },
       {
         name: 'piano_load_song',
-        description: 'Load the built-in choir demo song (demo: true, optional lang: "zh"|"en") a MIDI/MuseScore/MusicXML URL, or a song that the room already has (song: its title).',
+        description: 'Load the built-in choir demo song (demo: true, optional lang: "zh"|"en") a MIDI/MuseScore/MusicXML URL, or a song that is already open on this page or in the room (song: its title).',
         inputSchema: {
           type: 'object',
           properties: {
