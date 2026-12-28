@@ -120,33 +120,53 @@
   box-shadow: 0 0 6px color-mix(in srgb, var(--part-color, #e2bc63) 65%, transparent);
 }
 
-/* ── System Container ─────────────────────────────────────────────────────── */
+/* ── The strip: one line of music from left to right ─────────────────────── */
 
-.score-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.score-system {
+.score-strip {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-behavior: auto;
   background: var(--score-surface);
   border: 1px solid var(--score-line);
   border-radius: 12px;
-  padding: 12px 14px 14px;
-  transition: border-color 0.2s ease;
 }
 
-/* ── Staff SVG ───────────────────────────────────────────────────── */
+.score-strip-inner {
+  position: relative;
+}
 
-.staff-system {
-  width: 100%;
-  overflow-x: auto;
+.score-strip-inner > .staff-svg {
+  position: absolute;
+  top: 0;
+}
+
+/* Part names, clefs and the key stay in view; the music passes behind them. */
+.score-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  height: 100%;
+  background: var(--score-surface);
+  box-shadow: 6px 0 8px -6px var(--shadow);
+}
+
+.score-playhead {
+  position: absolute;
+  z-index: 1;
+  top: 24px;
+  bottom: 6px;
+  left: -1px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--score-gold);
+  opacity: 0.8;
+  pointer-events: none;
 }
 
 .staff-svg {
   display: block;
-  width: 100%;
-  height: auto;
   overflow: visible;
 }
 
@@ -358,9 +378,6 @@
   .score-header {
     padding: 10px 12px;
   }
-  .score-system {
-    padding: 10px 8px 12px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -370,8 +387,11 @@
   }
 }
 
-/* A long score is one tall page. Systems off the screen are not drawn until they come near it. */
-.score-system {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 480px;
+/* A phone on its side: the lyrics are under the notes too, so the bars above the score can go. */
+@media (max-height: 480px) {
+  .score-toolbar:has(#loop-badge[hidden]),
+  .score-root .score-header { display: none; }
+  .score-container { padding-block: 6px; }
+  body[data-view="score"] .part-pills { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  body[data-view="score"] .part-pill { flex: none; }
 }

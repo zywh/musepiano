@@ -152,6 +152,11 @@
   .help-btn { width: 44px; height: 44px; flex: none; }
   body[data-view="karaoke"] .kb-dock { display: none; }
 }
+/* A phone on its side: the lyrics need the height. The transport bar also shows the bar number. */
+@media (max-height: 480px) {
+  body[data-view="karaoke"] .kb-dock, .karaoke-top { display: none; }
+  section.view-karaoke { padding-block: 8px; }
+}
 
 /* ===== Scan to join ===== */
 .qr-box { display: block; flex: none; border-radius: 10px; overflow: hidden; background: #fff; line-height: 0; }
