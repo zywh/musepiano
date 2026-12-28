@@ -74,6 +74,12 @@ export class SiteGuard extends DurableObject<GuardEnv> {
     return true;
   }
 
+  /** Take back uploaded bytes that were counted but not stored. */
+  async refund(who: string, bytes: number): Promise<void> {
+    this.table();
+    this.ctx.storage.sql.exec("UPDATE used SET bytes = MAX(0, bytes - ?) WHERE who IN (?, ?)", bytes, SITE, who);
+  }
+
   /**
    * Give a karaoke room one of the site's places, or note that it is still in use.
    * False when all are taken; a room that is in use already (`keep`) always stays.
@@ -119,6 +125,8 @@ export async function allowNewRoom(env: GuardEnv, ip: string): Promise<boolean> 
 export async function allowUpload(env: GuardEnv, ip: string, bytes: number): Promise<boolean> {
   return guard(env).take(visitor(ip), 0, bytes);
 }
+
+export const refundUpload = (env: GuardEnv, ip: string, bytes: number): Promise<void> => guard(env).refund(visitor(ip), bytes);
 
 export const takePlace = (env: GuardEnv, room: string): Promise<boolean> => guard(env).place(room, false);
 

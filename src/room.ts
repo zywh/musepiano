@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { RoomError } from "./errors";
-import { allowNewRoom, allowUpload, busy, keepPlace, leavePlace, siteFull, takePlace, type GuardEnv } from "./guard";
+import { allowNewRoom, allowUpload, busy, keepPlace, leavePlace, refundUpload, siteFull, takePlace, type GuardEnv } from "./guard";
 import { fetchLink, isScoreName, listLink, MAX_FORM_BYTES, MAX_SONG_BYTES, readJson, readUpTo, unzipScores, type LinkFile } from "./links";
 
 export interface PianoEnv extends GuardEnv {
@@ -748,9 +748,15 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     queueWithSpace();
     // The upload is counted first: a refused one must not leave an empty room holding a place.
     if (size && !(await allowUpload(this.env, input.ip ?? "unknown", size))) throw busy();
-    await this.takePlace();
-    // Looked at again, because other songs may have arrived during the wait.
-    const songs = queueWithSpace();
+    let songs: SongRow[];
+    try {
+      await this.takePlace();
+      // Looked at again, because other songs may have arrived during the wait.
+      songs = queueWithSpace();
+    } catch (err) {
+      if (size) await refundUpload(this.env, input.ip ?? "unknown", size);
+      throw err;
+    }
 
     const song: SongRow = {
       id: crypto.randomUUID(),
