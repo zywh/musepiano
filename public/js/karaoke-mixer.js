@@ -17,6 +17,9 @@ export const noteName = (midi) => `${NOTE_NAMES[((Math.round(midi) % 12) + 12) %
 
 export const melodicInstruments = () => Object.keys(TIMBRES).filter((id) => !DRUM_TIMBRES[id]);
 const isMelodic = (id) => !!TIMBRES[id] && !DRUM_TIMBRES[id];
+const plain = (name) => String(name ?? '').toLowerCase().replace(/[\s　·_-]/g, '');
+const ALL_NAMES = ['all', '全部', '所有'];
+const DRUM_NAMES = ['drum', 'drums', '鼓'];
 const percent = (v) => clamp(Math.round(Number(v)), 0, 100);
 const given = (v) => v != null && Number.isFinite(Number(v));
 
@@ -217,6 +220,47 @@ export class KaraokeMixer {
     const part = q ? this.player.findTrack(q) : -1;
     if (part >= 0) return list[part];
     throw new Error(`No mixer channel "${ref}". Channels: ${list.map((c) => `${c.id} (${c.name})`).join(', ')}.`);
+  }
+
+  /**
+   * Every channel that a name means, so that "violin" is all the violins: by id, name, voice part, a piece of the
+   * name, sound, or the part's number from 1. "all" is all parts of the song, and also all added sounds with `extras`.
+   */
+  named(ref, extras = false) {
+    const { player } = this;
+    const q = plain(ref);
+    // Outside karaoke only the song's own parts sound.
+    const list = this.channels().filter((c) => c.kind !== 'master' && (player.inKaraoke || c.index != null));
+    if (ALL_NAMES.includes(q)) return list.filter((c) => c.index != null || (extras && c.kind !== 'mic'));
+    const role = player.roleNamed(q);
+    const rules = [
+      (c) => c.id === q || (DRUM_NAMES.includes(q) && /drums$/.test(c.kind)),
+      // "violin" is Violin 1 and Violin II too, also beside an added instrument that is called just that.
+      (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q),
+      (c) => role && c.index != null && player.tracks[c.index].role === role,
+      (c) => plain(c.name).includes(q),
+      (c) => c.instrument === String(ref).trim().toLowerCase(),
+      (c) => c.index != null && String(c.index + 1) === q,
+    ];
+    for (const rule of q ? rules : []) {
+      const found = list.filter(rule);
+      if (found.length) return found;
+    }
+    throw new Error(`Nothing here is called "${ref}". There is: ${list.map((c) => `${c.id} (${c.name})`).join(', ') || 'no song yet'}.`);
+  }
+
+  /** Silence some channels, then let others be heard; the rest stay as they are. Changes nothing if a name is unknown. */
+  async turn({ off, on }) {
+    const names = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
+    const silence = names(off).flatMap((ref) => this.named(ref, true));
+    const sound = names(on).flatMap((ref) => this.named(ref));
+    await this.change({
+      channels: [
+        ...silence.map((c) => ({ channel: c.id, mute: true })),
+        // While other channels have solo, one without it would stay silent.
+        ...sound.map((c) => ({ channel: c.id, mute: false, ...(this.solos.size && { solo: true }) })),
+      ],
+    });
   }
 
   /**

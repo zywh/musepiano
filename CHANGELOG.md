@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.10.0 - 2026-12-28
+
+### Added
+
+- **An AI can turn single instruments on and off by name.** Say *"turn off the violins"* or *"only the cello"*. `piano_control` has `on` and `off`, which leave all other parts as they are, and `piano_list_tracks` says which parts are heard now. In Karaoke it also works for the drums, the guide voice and added instruments.
+
+### Fixed
+
+- Changing a track that does not exist over MCP now gives an error instead of appearing to work.
+- MuseScore files: two parts for the same instrument, such as Violin 1 and Violin 2, no longer have the same name.
+
 ## 1.9.1 - 2026-12-28
 
 ### Changed

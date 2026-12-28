@@ -781,6 +781,11 @@ export class ChoirPlayer {
     return !Number.isNaN(num) && String(num) === s.trim() && num >= 1 && num <= this.tracks.length ? num - 1 : -1;
   }
 
+  /** The voice part that a name such as "tenor" or "男高" stands for, or undefined. */
+  roleNamed(q) {
+    return Object.keys(PART_KEYS).find((role) => PART_KEYS[role].some((a) => norm(a) === norm(q)));
+  }
+
   solo(q) {
     const i = this.findTrack(q);
     if (i < 0) { this.setStatus(`Part not found: ${q}`); return false; }
@@ -1218,6 +1223,7 @@ export class ChoirPlayer {
       parts.push(zh ? `循环 ${this.loopStart}-${this.loopEnd}` : `Loop ${this.loopStart}-${this.loopEnd}`);
     }
     for (const tr of Array.isArray(cmd.tracks) ? cmd.tracks : []) {
+      if (!this.tracks[tr.index]) throw new Error(`There is no track ${tr.index}. The song has ${this.tracks.length}, counted from 0.`);
       if (tr.mute != null) this.setMute(tr.index, !!tr.mute);
       if (tr.vol != null) this.setVolume(tr.index, tr.vol);
       if (tr.timbre) this.setTimbre(tr.index, tr.timbre);
@@ -1237,6 +1243,13 @@ export class ChoirPlayer {
         const idx = this.findTrack(rawP);
         const tr = idx >= 0 ? this.tracks[idx] : null;
         parts.push(tr ? (zh && ROLE_ZH[tr.role] ? ROLE_ZH[tr.role] : tr.name) : rawP);
+      }
+    }
+
+    if (cmd.off != null || cmd.on != null) {
+      await this.mixer.turn(cmd);
+      for (const [names, word] of [[cmd.off, zh ? '关' : 'Off'], [cmd.on, zh ? '开' : 'On']]) {
+        if (names?.length) parts.push(`${word}: ${[names].flat().join(', ')}`);
       }
     }
 
@@ -1393,6 +1406,7 @@ export class ChoirPlayer {
         guessed: t.guessed,
         role: t.role,
         mute: t.mute,
+        on: this.partSounds(t.index),
         solo: t.index === soloIdx,
         vol: t.vol,
         timbre: t.timbre,
@@ -1526,7 +1540,7 @@ export class ChoirPlayer {
       help: () => ({
         version: 4,
         methods: Object.keys(api).filter((k) => typeof api[k] === 'function'),
-        voice: 'PlayerAPI.applyCommand({action:"play|stop|pause|next|prev|status", part, measure, tempoPct, transpose, click, output, timbre, view:"score|karaoke", lang:"zh|en", profile, loopStart, loopEnd, clearLoop, loadDemo, fileUrl})',
+        voice: 'PlayerAPI.applyCommand({action:"play|stop|pause|next|prev|status", part, measure, tempoPct, transpose, click, output, timbre, view:"score|karaoke", lang:"zh|en", profile, loopStart, loopEnd, clearLoop, on:[names], off:[names], loadDemo, fileUrl})',
         timbres: Object.keys(TIMBRES),
         events: ['piano:loaded', 'piano:playing', 'piano:stopped', 'piano:statechange', 'piano:transposed', 'piano:tick', 'piano:command'],
       }),

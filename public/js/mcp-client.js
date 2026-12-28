@@ -92,6 +92,8 @@ function formatCommandSummary(method, params, state) {
   if (p.lang) bits.push(p.lang === 'zh' ? '中文' : 'English');
   if (p.profile) bits.push(`${lang === 'zh' ? '配置档' : 'Profile'}: ${p.profile}`);
   if (p.drum != null) bits.push(`${lang === 'zh' ? '鼓' : 'Drums'} ${p.drum ? (lang === 'zh' ? '开' : 'on') : (lang === 'zh' ? '关' : 'off')}`);
+  if (p.off?.length) bits.push(`${lang === 'zh' ? '关' : 'Off'}: ${[p.off].flat().join(', ')}`);
+  if (p.on?.length) bits.push(`${lang === 'zh' ? '开' : 'On'}: ${[p.on].flat().join(', ')}`);
   if (p.mixer) bits.push(t('mixer', lang));
   if (p.output) bits.push(`${lang === 'zh' ? '输出' : 'Output'}: ${p.output}`);
   if (p.click != null) bits.push(p.click ? (lang === 'zh' ? '开节拍器' : 'Click On') : (lang === 'zh' ? '关节拍器' : 'Click Off'));
@@ -546,6 +548,8 @@ export class McpClient {
             loopStart: { type: 'number' },
             loopEnd: { type: 'number' },
             clearLoop: { type: 'boolean' },
+            off: { type: 'array', items: { type: 'string' }, description: "Instruments or voices to turn off, by name; 'all' for everything." },
+            on: { type: 'array', items: { type: 'string' }, description: 'Instruments or voices to turn on, by name. Applied after off.' },
             drum: { type: 'boolean', description: 'Karaoke drum track on or off.' },
             drumKit: { type: 'string', enum: ['acoustic', 'electronic'] },
             drumStyle: { type: 'string', enum: ['auto', 'ballad', 'pop', 'rock', 'disco', 'bossa', 'swing'] },
@@ -595,7 +599,7 @@ export class McpClient {
       },
       {
         name: 'piano_list_tracks',
-        description: 'List all tracks/voice parts with mute, solo, volume, and timbre.',
+        description: 'List all tracks/voice parts with on (heard now), mute, solo, volume, and timbre.',
         inputSchema: { type: 'object', properties: {} },
         execute: async () => (await this._dispatchRpcMethod('listTracks', {})).result
       },

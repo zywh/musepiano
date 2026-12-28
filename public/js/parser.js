@@ -518,8 +518,12 @@ function parseMuseScoreXml(doc, filename) {
     const inst = kid(p, 'Instrument');
     const percussion = kidText(inst, 'useDrumset') === '1';
     const name = (kidText(inst, 'trackName') || kidText(p, 'trackName') || kidText(inst, 'longName') || kidText(p, 'longName') || `Part ${parts.length + 1}`).trim();
-    parts.push({ name, staffs, percussion });
+    const fullName = (kidText(inst, 'longName') || kidText(p, 'trackName') || '').trim();
+    parts.push({ name, fullName, staffs, percussion });
   });
+  // "Violin 1" and "Violin 2" can both be plain "Violin" here; the name printed on the page tells them apart.
+  const shared = new Set(parts.map((p) => p.name).filter((n, i, all) => all.indexOf(n) !== i));
+  parts.forEach((p) => { if (shared.has(p.name) && p.fullName) p.name = p.fullName; });
   if (!parts.length) parts.push({ name: 'Part 1', staffs: topStaffs });
 
   const tempos = [];
