@@ -17,7 +17,7 @@ MusePiano is a static web app plus a small Cloudflare Worker:
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
 - **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_mixer`).
 
-There is no account system. A room's queue, songs (at most 1,000, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 24 hours after the room was last used.
+There is no account system. A room's queue, songs (at most 30 playing or waiting, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 24 hours after the room was last used.
 
 ### How a karaoke room plays
 

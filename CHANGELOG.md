@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.8.2 - 2026-12-28
+
+### Changed
+
+- A room holds up to 30 songs (was 1,000), counting the one playing and the ones waiting. Songs that were already sung do not count. A longer queue that already exists stays, but takes no new songs until it is shorter.
+
 ## 1.8.1 - 2026-12-28
 
 ### Security
