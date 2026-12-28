@@ -160,6 +160,7 @@ export const STRINGS = {
     err_not_found: 'That song is no longer in the queue.',
     err_host_only: 'Only the organiser can do this.',
     err_room_closed: 'The organiser has closed this room.',
+    err_left_room: 'Not added: you left that room.',
     err_no_player: 'No device is playing the music. Press “Play on this device”.',
     err_locked: 'Enter the room password first.',
 
@@ -545,6 +546,7 @@ export const STRINGS = {
     err_not_found: '这首歌已经不在队列里了。',
     err_host_only: '只有组织者可以这样做。',
     err_room_closed: '组织者已经关闭了这个房间。',
+    err_left_room: '没有加入：你已经离开那个房间。',
     err_no_player: '目前没有设备在播放，请按「改为本机播放」。',
     err_locked: '请先输入房间密码。',
 

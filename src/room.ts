@@ -326,6 +326,11 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (url.pathname.startsWith("/songs/")) {
       return Response.json({ ok: false, room, code: "not_found", error: "That song is no longer in the room." }, { status: 404 });
     }
+    // A page adds songs only to a room it is in, so this one has just been closed.
+    if (url.pathname === "/songs") {
+      const { code, message } = roomClosed();
+      return Response.json({ ok: false, room, code, error: message }, { status: 404 });
+    }
     if (await allowNewRoom(this.env, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
       await this.ready();
       return null;

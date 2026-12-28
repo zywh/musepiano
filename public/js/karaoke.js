@@ -59,6 +59,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
 
   /** Add songs to the room's queue, one after another so that they keep their order. */
   async function addItems(items) {
+    const room = mcp.getRoom();
     const batch = items.map(({ name, load }) => ({ load, name: name.split('/').pop(), error: '' }));
     uploads = [...uploads.filter((u) => u.error), ...batch];
     openPanel();
@@ -74,11 +75,12 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
         } catch (err) {
           throw new Error(tr('fileUnreadable', { reason: err.message }));
         }
+        if (mcp.getRoom() !== room) throw Object.assign(new Error('left the room'), { code: 'left_room' });
         await mcp.uploadSong(data, { filename: u.name, title: score.title, duration: score.durationSec });
         uploads = uploads.filter((x) => x !== u);
       } catch (err) {
         u.error = errorText(err);
-        if (['over_limit', 'room_full', 'site_full', 'busy', 'offline', 'locked'].includes(err.code)) {
+        if (['over_limit', 'room_full', 'site_full', 'busy', 'offline', 'locked', 'left_room', 'room_closed'].includes(err.code)) {
           // The rest would fail for the same reason, so say it once.
           const rest = batch.slice(batch.indexOf(u) + 1);
           uploads = uploads.filter((x) => !rest.includes(x));
