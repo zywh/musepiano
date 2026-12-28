@@ -2,6 +2,14 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.13.0 - 2026-12-28
+
+### Changed
+
+- **Setup is sorted by what you want to do.** *Song* opens songs and has the metronome and repeated bars; *Tracks* has the parts; *Sound* the speakers, MIDI and volume; *Connect AI* the QR code; *General* the language, theme, lyric size and profiles. It opens on Tracks when a song is open, and on Song when none is.
+- Settings are compact rows, and only those that matter are shown: no MIDI device while playing through the speakers, no speaker while playing over MIDI.
+- Recent AI commands and keyboard shortcuts are folded away until you open them.
+
 ## 1.12.0 - 2026-12-28
 
 ### Changed
