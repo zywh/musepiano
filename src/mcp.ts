@@ -290,7 +290,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_get_state",
     description:
-      "Read live player state from the connected musepiano.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric, and nextLyric.",
+      "Read live player state from the connected musepiano.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric, nextLyric, and songs (titles of the songs that this page can switch to with piano_load_song `song`).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -364,7 +364,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_load_song",
     description:
-      "Load the built-in 4-part SATB choir demo piece (demo: true; lang: 'zh' for the Chinese demo or 'en' for Amazing Grace) or load a score from a URL (url), straight into the player. Or open a song that the room already has (song) in the score view for practice, which leaves the queue as it is. In a karaoke room use karaoke_queue `add` instead, so that nobody's song is interrupted.",
+      "Load the built-in 4-part SATB choir demo piece (demo: true; lang: 'zh' for the Chinese demo or 'en' for Amazing Grace) or load a score from a URL (url), straight into the player. Or switch to a song that is already open on the page or in the room (song; piano_get_state lists them as songs) in the score view for practice (切换歌曲), which leaves the queue as it is. In a karaoke room use karaoke_queue `add` instead, so that nobody's song is interrupted.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -386,7 +386,7 @@ const TOOLS: McpTool[] = [
         },
         song: {
           type: "string",
-          description: "Title, or part of the title, of a song in the room's queue to open for practice.",
+          description: "Title, or part of the title, of a song that is open on the page or in the room's queue, to open for practice.",
         },
         room: ROOM_PROP,
         password: PASSWORD_PROP,
@@ -787,7 +787,7 @@ async function executeTool(
         rpcParams = { song: rest.song.trim() };
       } else {
         return toolResult(
-          "Provide `demo: true` to load the built-in choir demo, `url` pointing to a MIDI/MuseScore/MusicXML file, or `song` naming a song that the room already has.",
+          "Provide `demo: true` to load the built-in choir demo, `url` pointing to a MIDI/MuseScore/MusicXML file, or `song` naming a song that is already open on the page or in the room.",
           true
         );
       }

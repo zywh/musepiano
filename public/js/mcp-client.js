@@ -123,6 +123,7 @@ export class McpClient {
     // A phone that joined through the QR code controls the room, and leaves the sound to the main display.
     this.isPhone = new URLSearchParams(location.search).get('remote') === '1';
     this.requests = new Map();
+    this.songTitles = () => []; // The songs that this page can switch to, once it has set them up
     this.along = null; // Playing together with other devices, once the page has set it up
     this.loadedSong = () => ''; // The room song that is open on this page
 
@@ -511,7 +512,7 @@ export class McpClient {
     }
 
     if (method === 'getState') {
-      const result = api.state();
+      const result = { ...api.state(), songs: this.songTitles() };
       return { result, summary: formatCommandSummary(method, params, result) };
     }
 
@@ -673,7 +674,7 @@ export class McpClient {
       },
       {
         name: 'piano_load_song',
-        description: 'Load the built-in choir demo song (demo: true, optional lang: "zh"|"en") a MIDI/MuseScore/MusicXML URL, or a song that the room already has (song: its title).',
+        description: 'Load the built-in choir demo song (demo: true, optional lang: "zh"|"en") a MIDI/MuseScore/MusicXML URL, or a song that is already open on this page or in the room (song: its title).',
         inputSchema: {
           type: 'object',
           properties: {

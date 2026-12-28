@@ -11,13 +11,14 @@ const HELP = {
     sections: [
       ['Start here', `<ol>
         <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>. Choose one part at the bottom to see several lines of its music and hear it on the piano.</li>
+        <li><b>Practise several songs:</b> open several files at once in <b>Score</b>, then switch between them in the menu at the top. The room's songs are in it too.</li>
         <li><b>Choose your parts:</b> press a part's name in <b>Setup → Tracks</b> to rename it, change its colour or place, or remove it. <b>+ Add a part</b> brings a removed part back, or copies a part so that another instrument plays the same notes. Your file does not change, and this browser remembers the changes for the song.</li>
         <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
       ['Karaoke room', `<ul>
         <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the invitation.</li>
         <li><b>Public or private.</b> A new room is public: anyone with the code can join. Choose <b>Private</b> under <b>Who can join</b> to set a password. People and AI agents are then asked for it.</li>
         <li><b>Practise at home.</b> Press <b>Invite</b>, then <b>Copy practice link</b>, and send it to your choir. Everyone gets the score and the parts of the room's songs on their own phone or computer. It does not change the queue or the room's music.</li>
-        <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page. Loading several files in Score also adds them to the queue and switches to Karaoke.</li>
+        <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page.</li>
         <li><b>From a link.</b> Press <b>From a link</b> and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. Tick the songs you want and add them all at once. In Google Drive, share the folder with <b>Anyone with the link</b> first. In practice, the same button is under <b>Setup</b>.</li>
         <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
         <li><b>Play together on several devices.</b> Open the room on another phone or computer and press <b>Play along here</b> in the queue panel. It plays in time with the main device. Tap the parts it should play, for example only the drums on a phone, and only the piano on a laptop with a MIDI keyboard. The main device leaves those parts to it. Play, pause, tempo, key and the mix work from any device and apply to all of them. If one device sounds late, as Bluetooth speakers do, change its <b>Timing</b>.</li>
@@ -63,12 +64,13 @@ const HELP = {
     sections: [
       ['从这里开始', `<ol>
         <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。在底部只选一个声部，就会显示这个声部的多行五线谱，并用钢琴弹出它的音。</li>
+        <li><b>练多首歌：</b>在「乐谱」里可以一次打开多个文件，再用顶部的菜单切换。房间里的歌也在这个菜单里。</li>
         <li><b>调整声部：</b>在「设置 → 声部」里点声部的名称，可以改名、换颜色、调整顺序或移除。「+ 添加声部」可以恢复移除的声部，或复制一个声部，让另一种乐器演奏同样的音符。乐谱文件不会改变，这个浏览器会记住每首歌的更改。</li>
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
       ['点歌房', `<ul>
         <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制邀请。</li>
         <li><b>在家练唱：</b>按「邀请」，再按「复制练唱链接」，发给合唱团的成员。每个人在自己的手机或电脑上看这个房间的乐谱、练自己的声部，不会改动队列，也不会影响房间里的音乐。</li>
-        <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。在「乐谱」里一次打开多个文件，也会加入队列并切换到「卡拉OK」。</li>
+        <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。</li>
         <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
         <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>
         <li><b>多台设备一起播放：</b>在另一部手机或电脑上打开同一个房间，在队列面板里按「本机一起播放」，它就会和主设备同步。再点选这台设备要演奏的声部，比如手机只打鼓，连着 MIDI 键盘的电脑只弹钢琴，主设备会自动让出这些声部。播放、暂停、速度、调和混音在任何一台上都能操作，所有设备一起变。如果某台设备听起来慢了（蓝牙音箱常会这样），调整它的「时间微调」。</li>
