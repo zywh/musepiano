@@ -2,11 +2,12 @@
 // reads other sites for the page, because browsers do not let a page do that itself.
 import { SCORE_EXTENSIONS } from './formats.js';
 import { unzipEntries } from './parser.js';
+import { patientFetch } from './patient-fetch.js';
 
 const archives = new Map(); // Zip files already downloaded, by address
 
 async function ask(path, url) {
-  const res = await fetch(path, {
+  const res = await patientFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Room-Key': '' },
     body: JSON.stringify({ url }),

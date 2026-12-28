@@ -2,6 +2,21 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.8.1 - 2026-12-28
+
+### Security
+
+- **Limits against flooding the site.** One network address can make 300 requests and open 10 new rooms a minute, and open 100 rooms and upload 200 MB of songs a day. The whole site has a daily limit for new rooms and uploads. When it is reached, rooms that already exist keep working.
+- At most 10 karaoke rooms can be in use at once. A room counts from its first song, or when an AI creates it. Opening the page or practising a part does not count.
+- Looking up a room that does not exist no longer creates it.
+- A page that sends far too many messages is disconnected. A room takes up to 100 open pages.
+
+### Changed
+
+- A room is deleted 24 hours after its last use, also if a page was left open in it.
+- A room holds up to 1,000 songs (was 60). Long queues are shown in steps.
+- Rooms write much less to storage while they are in use.
+
 ## 1.8.0 - 2026-12-27
 
 ### Added

@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const INTRO_MS = 3500;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const ROWS_AT_ONCE = 100;
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -42,6 +43,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   let settingsOpen = false;
   let panelOpen = localStorage.getItem('piano.queueOpen') !== '0';
   let sheetOpen = false;
+  let rowsShown = ROWS_AT_ONCE; // Waiting songs in the panel; a long queue is shown in steps
 
   function errorText(err) {
     const known = tr('err_' + err.code);
@@ -76,7 +78,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
         uploads = uploads.filter((x) => x !== u);
       } catch (err) {
         u.error = errorText(err);
-        if (['over_limit', 'room_full', 'offline', 'locked'].includes(err.code)) {
+        if (['over_limit', 'room_full', 'site_full', 'busy', 'offline', 'locked'].includes(err.code)) {
           // The rest would fail for the same reason, so say it once.
           const rest = batch.slice(batch.indexOf(u) + 1);
           uploads = uploads.filter((x) => !rest.includes(x));
@@ -301,8 +303,15 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       list.append(ul);
     };
     if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
-    section(tr('qNext', { n: next.length }), next.map((s, i) => songRow(s, { number: i + 1 })));
-    section(tr('qUploading'), uploads.map((u) => {
+    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1 })));
+    if (next.length > rowsShown) {
+      const more = el('button', 'btn btn-outline btn-sm', tr('qMore', { n: next.length - rowsShown }));
+      more.type = 'button';
+      more.dataset.testid = 'queue-more';
+      more.onclick = () => { rowsShown += 2 * ROWS_AT_ONCE; render(); };
+      list.append(more);
+    }
+    section(tr('qUploading'), uploads.slice(0, ROWS_AT_ONCE).map((u) => {
       const row = el('li', 'q-row' + (u.error ? ' is-error' : ' is-loading'));
       row.append(el('span', 'q-num', u.error ? '!' : '…'));
       const main = el('div', 'q-main');

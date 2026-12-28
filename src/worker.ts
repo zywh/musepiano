@@ -1,15 +1,22 @@
 import pkg from "../package.json";
 import { CORS_HEADERS, handleMcpRequest } from "./mcp";
 import { RoomError } from "./errors";
-import { fetchLink, listLink, MAX_SONG_BYTES } from "./links";
+import { allowRequest, busy, SiteGuard } from "./guard";
+import { fetchLink, listLink, MAX_FORM_BYTES, MAX_SONG_BYTES, readJson } from "./links";
 import { normalizeRoom, PianoRoom, type PianoEnv } from "./room";
 
-export { PianoRoom };
+export { PianoRoom, SiteGuard };
 
 export default {
   async fetch(request: Request, env: PianoEnv): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // Everything below that does work on the server, before any of it is done.
+    if (/^\/(mcp|ws|api)(\/|$)/.test(path) && request.method !== "OPTIONS" && !(await allowRequest(env, request))) {
+      const { code, message } = busy();
+      return Response.json({ ok: false, code, error: message }, { status: 429, headers: { ...CORS_HEADERS, "Retry-After": "15" } });
+    }
 
     if (path === "/mcp" || path === "/mcp/") {
       return handleMcpRequest(request, env);
@@ -73,7 +80,7 @@ export default {
         return Response.json({ ok: false, error: "Missing X-Room-Key header" }, { status: 400 });
       }
       try {
-        const { url: link } = (await request.json()) as { url?: unknown };
+        const { url: link } = (await readJson(request.body, MAX_FORM_BYTES)) as { url?: unknown };
         const key = env.GOOGLE_API_KEY ?? "";
         if (path === "/api/links") return Response.json({ ok: true, ...(await listLink(String(link ?? ""), key)) });
         const file = await fetchLink(String(link ?? ""), key);

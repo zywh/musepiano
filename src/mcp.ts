@@ -1,4 +1,6 @@
 import pkg from "../package.json";
+import { RoomError } from "./errors";
+import { readJson } from "./links";
 import { normalizeRoom, type PianoEnv, type RpcResult } from "./room";
 
 export const CORS_HEADERS: Record<string, string> = {
@@ -14,6 +16,9 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2025-03-26",
   "2025-06-18",
 ]);
+/** A 5 MB song as base64, with some room around it. */
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_BATCH = 20;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INFO = {
@@ -834,12 +839,18 @@ export async function handleMcpRequest(
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readJson(request.body, MAX_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof RoomError) {
+      return jsonResponse(rpcError(null, -32600, "Invalid Request: too large"), 413, sessionHeader);
+    }
     return jsonResponse(rpcError(null, -32700, "Parse error: invalid JSON"), 400, sessionHeader);
   }
 
   if (Array.isArray(body)) {
+    if (body.length > MAX_BATCH) {
+      return jsonResponse(rpcError(null, -32600, `Invalid Request: at most ${MAX_BATCH} calls at once`), 400, sessionHeader);
+    }
     const responses = (
       await Promise.all(
         body.map((item) =>

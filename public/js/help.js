@@ -20,7 +20,7 @@ const HELP = {
         <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
         <li><b>Change the order.</b> ▶ plays a song now, ↑ moves it to the front, ✕ removes it.</li>
         <li><b>Organiser.</b> The first person in can change who may join. <b>Room settings</b> has the limit of waiting songs per person.</li>
-        <li>A room and its songs are deleted 24 hours after the last person leaves.</li></ul>`],
+        <li>A room holds up to 1,000 songs. It is deleted with its songs 24 hours after it was last used. At most 10 karaoke rooms can be in use at once.</li></ul>`],
       ['Control it with Muse or another AI', `<ol>
         <li>Open this page in Karaoke on the computer connected to your sound system. It is the main display: it shows the lyrics and makes the sound.</li>
         <li>Everyone else scans the QR code in the queue panel with their phone.</li>
@@ -68,7 +68,7 @@ const HELP = {
         <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>
         <li><b>调整顺序：</b>▶ 马上唱，↑ 置顶，✕ 删除。</li>
         <li><b>私密房间：</b>组织者（第一个进房间的人）在「谁可以加入」里选「私密」，再设一个密码，其他人和 AI 加入时就要输入密码。新房间默认公开。每人最多排几首在「房间设置」里。</li>
-        <li>最后一个人离开 24 小时后，房间和歌曲会自动删除。</li></ul>`],
+        <li>每个房间最多 1000 首歌。24 小时没有人用，房间和歌曲会自动删除。全站最多同时开 10 个点歌房。</li></ul>`],
       ['用 Muse 或其他 AI 控制', `<ol>
         <li>在连接音响的电脑上打开这个页面，选「卡拉OK」。这台电脑就是主屏幕，负责显示歌词和出声。</li>
         <li>其他人用手机扫点歌面板里的二维码。</li>
