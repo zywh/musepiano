@@ -389,7 +389,7 @@ export class ChoirPlayer {
     const karaoke = st.view === 'karaoke';
     if (!this.follow) this.follow = { karaoke: null };
     const viewChanged = this.follow.karaoke !== karaoke;
-    this.follow.karaoke = karaoke;
+    Object.assign(this.follow, { karaoke, state: st });
     st.tracks.forEach((from, i) => {
       const tr = this.tracks[i];
       if (tr.mute !== from.mute) this.setMute(i, from.mute);
@@ -410,6 +410,21 @@ export class ChoirPlayer {
     if (this.transpose !== st.transpose) this.setTranspose(st.transpose);
     const { enabled, start, end } = st.loop;
     if (this.loopEnabled !== enabled || this.loopStart !== start || this.loopEnd !== end) this.setLoop(start, end, enabled);
+  }
+
+  /** Become the main device: the music goes on here with the mix that the room had. */
+  takeLead() {
+    const { karaoke, state } = this.follow;
+    if (karaoke && this.view !== 'karaoke') this.setView('karaoke'); // Only this view has the karaoke extras
+    // The guide comes along too, in this device's own style: a real voice is a large download.
+    for (const k of ['guide', 'guideVol', 'instrument']) this.karaoke[k] = state.karaoke[k];
+    if (this.karaoke.guide !== 'off') this.mixer.lastGuide = this.karaoke.guide;
+    this.clickOn = !!state.clickOn;
+    this.follow = null;
+    this.buildExtras();
+    this.mixer.preload();
+    this.mixer.apply();
+    this.dispatch('piano:statechange');
   }
 
   /** Stop playing along, and go back to this device's own karaoke settings. */

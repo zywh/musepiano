@@ -164,7 +164,9 @@ export class PlayAlong {
     const together = room.members.some((m) => m.plays && !m.stage);
     this.player.leadSec = room.isStage && together ? LEAD_SEC : 0.12;
     if (this.active && room.isStage) { // The lead has moved here, and the music goes on
-      this.carriedOn = this.player.playing ? this.song : '';
+      const { player } = this;
+      this.carriedOn = player.follow && (player.playing || !player.follow.state.playing) ? this.song : '';
+      if (player.follow) player.takeLead();
       this.leave();
     }
     if (together || this.active) this.clock.start();
