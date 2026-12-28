@@ -33,7 +33,7 @@ const HELP = {
         <li><b>Previous / Next song</b> move through the queue.</li>
         <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
         <li><b>Guide</b> hums the tune in a woman's or a man's voice. For a real voice that sings the words in Chinese or English, choose <b>Mixer → Guide sound → Real singing voice</b>. The first time, it downloads about 450 MB. It works best on a recent computer.</li>
-        <li><b>Mixer</b> has the main and second instrument, the two drum kits, the rhythm, and a strip for every channel. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
+        <li><b>Mixer</b> has the main instrument, the two drum kits, the rhythm, and a strip for every channel. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
         <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
       ['Mixer and microphones', `<ul>
         <li><b>+ Instrument</b> adds an instrument that plays along with any song. Choose what it plays: chords, a bass line, the melody or a second voice. You can add up to eight.</li>
@@ -81,7 +81,7 @@ const HELP = {
         <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
         <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
         <li><b>导唱：</b>用女声或男声哼出主旋律。想听真人声唱出中文或英文歌词，选「调音台 → 导唱方式 → 真人声」。第一次使用要下载约 450 MB，较新的电脑效果最好。</li>
-        <li><b>调音台：</b>主乐器和第二乐器、两种鼓组、节奏型，以及每一轨的控制条。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
+        <li><b>调音台：</b>主乐器、两种鼓组、节奏型，以及每一轨的控制条。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
         <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
       ['调音台和麦克风', `<ul>
         <li><b>+ 乐器：</b>加一种乐器，为任何歌曲伴奏。可以选它演奏什么：和弦、低音、主旋律或第二声部。最多加八种。</li>

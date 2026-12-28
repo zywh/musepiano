@@ -168,8 +168,6 @@ export const STRINGS = {
     mixer: 'Mixer',
     partInstrument: 'Instrument',
     instrument1: 'Main instrument',
-    instrument2: 'Second instrument',
-    noSecondInstrument: 'None',
     drumKit: 'Drum kit',
     kitAcoustic: 'Acoustic',
     kitElectronic: 'Electronic',
@@ -202,7 +200,6 @@ export const STRINGS = {
     mixPitchHelp: 'Shows the tune and the pitch of each microphone on the screen',
     mixNoChannel: 'Silent: no free MIDI channel',
     mixRemove: 'Remove',
-    mixNoSecond: 'No second',
     mixPlays: 'Plays',
     plays_chords: 'Held chords',
     plays_rhythm: 'Strummed chords',
@@ -290,9 +287,7 @@ export const STRINGS = {
     tracksEmpty: 'Load a song to adjust per-track volume, mute, solo, and timbres.',
     mute: 'Mute',
     solo: 'Solo',
-    addLayer: '+ Layer',
     loadLoading: 'loading…',
-    loadReady: 'ready',
     loadSynth: 'synth',
 
     // Audio & MIDI tab
@@ -553,8 +548,6 @@ export const STRINGS = {
     mixer: '调音台',
     partInstrument: '乐器',
     instrument1: '主乐器',
-    instrument2: '第二乐器',
-    noSecondInstrument: '无',
     drumKit: '鼓组',
     kitAcoustic: '原声鼓',
     kitElectronic: '电子鼓',
@@ -587,7 +580,6 @@ export const STRINGS = {
     mixPitchHelp: '在屏幕上显示主旋律和每支麦克风的音高',
     mixNoChannel: '无声：MIDI 通道已用完',
     mixRemove: '移除',
-    mixNoSecond: '无第二乐器',
     mixPlays: '演奏内容',
     plays_chords: '长音和弦',
     plays_rhythm: '节奏和弦',
@@ -675,9 +667,7 @@ export const STRINGS = {
     tracksEmpty: '加载乐谱后，可分别调节各声部音量、静音、独奏与音色。',
     mute: '静音',
     solo: '独奏',
-    addLayer: '+ 叠加音色',
     loadLoading: '加载中…',
-    loadReady: '就绪',
     loadSynth: '合成音',
 
     // Audio & MIDI tab

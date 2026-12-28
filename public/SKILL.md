@@ -65,9 +65,9 @@ Available MCP tools:
    - `lang`: `'zh' | 'en'` (switch UI language)
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
-   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (guide voice: `'off' | 'female' | 'male'`), `guideStyle` (`'hum'`, or `'sing'` for a realistic voice that sings the lyrics; its first use downloads about 450 MB to the computer that makes the sound, so say so before you turn it on; `karaoke.singing` in the state shows the progress), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
+   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (guide voice: `'off' | 'female' | 'male'`), `guideStyle` (`'hum'`, or `'sing'` for a realistic voice that sings the lyrics; its first use downloads about 450 MB to the computer that makes the sound, so say so before you turn it on; `karaoke.singing` in the state shows the progress), `guideVol` (`0–100`), `instrument` (timbre)
    - `off`, `on`: turn single instruments or voices off and on, by the names in `piano_list_tracks`: `off: ['violin']` (all violins), `off: ['all'], on: ['cello']` (only the cello). The rest stay as they are. The instrument that a part plays works too, in English or Chinese. In Karaoke also `'drums'` and `'guide'`.
-   - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
+   - `tracks`: `[{ index, mute, vol, timbre }]` changes single tracks (each part plays one sound); `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
    - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
 3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), `theme` (`dark` | `light`), or `profile` without restarting playback.
@@ -138,7 +138,7 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | who's here / 房间里有谁 | `karaoke_room({})` |
 | how do others join / 怎么邀请 | `karaoke_room({})`, then share `roomLink` |
 | drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
-| add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
+| add a violin / 加小提琴 | `karaoke_mixer({ add: [{ instrument: 'violin' }] })` |
 | hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male', guideStyle: 'hum' })` |
 | sing the words with a real voice / 用真人声唱 | `piano_control({ action: 'status', guide: 'female', guideStyle: 'sing' })` |
 | add a cello bass line / 加大提琴低音 | `karaoke_mixer({ add: [{ instrument: 'cello', plays: 'bass' }] })` |

@@ -76,9 +76,8 @@ function getActiveTrackIndices(tracks) {
 }
 
 /** `percussion`: true lists only the drum kits, false leaves them out, undefined lists everything. */
-function fillTimbreSelect(sel, includeNone, lang, percussion) {
+function fillTimbreSelect(sel, lang, percussion) {
   sel.innerHTML = '';
-  if (includeNone) sel.appendChild(new Option(t('addLayer', lang), ''));
   const groups = {};
   for (const [id, info] of Object.entries(INSTRUMENTS || {})) {
     const enLabel = Array.isArray(info) ? info[0] : (info.label || id);
@@ -658,42 +657,89 @@ function renderPartPills(tracks, lang) {
   }
 }
 
+/** One line of the Tracks list. `solo` is left out for the added drums, which have none. */
+function createTrackRow({ name, color, testid, percussion, lang, onVolume, onMute, onSolo, onTimbre }) {
+  const make = (tag, className, id) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (id) node.dataset.testid = id;
+    return node;
+  };
+  const row = make('div', 'track-row', testid);
+  const dot = make('span', 'track-dot');
+  dot.style.background = color;
+  const label = make('span', 'track-name');
+  label.textContent = label.title = name;
+
+  const timbre = make('select', 'input', 'track-timbre');
+  timbre.setAttribute('aria-label', `${t('instrument1', lang)}: ${name}`);
+  fillTimbreSelect(timbre, lang, percussion);
+  timbre.onchange = () => onTimbre(timbre.value);
+
+  const toggle = (key, letter, onClick) => {
+    const btn = make('button', `strip-btn is-${key}`, `track-${key}`);
+    btn.type = 'button';
+    btn.textContent = letter;
+    btn.title = t(key, lang);
+    btn.setAttribute('aria-label', `${t(key, lang)}: ${name}`);
+    btn.onclick = () => onClick(btn.getAttribute('aria-pressed') !== 'true');
+    return btn;
+  };
+  const mute = toggle('mute', 'M', onMute);
+  const solo = onSolo ? toggle('solo', 'S', onSolo) : make('span', '');
+
+  const level = make('div', 'track-level');
+  const vol = make('input', '', 'track-volume');
+  vol.type = 'range';
+  vol.min = '0';
+  vol.max = '100';
+  vol.setAttribute('aria-label', `${t('mixVolume', lang)}: ${name}`);
+  const value = make('span', 'track-vv');
+  const badge = make('span', 'track-badge');
+  vol.oninput = () => { value.textContent = `${vol.value}%`; onVolume(Number(vol.value), false); };
+  vol.onchange = () => onVolume(Number(vol.value), true);
+  level.append(vol, badge, value);
+
+  row.append(dot, label, timbre, mute, solo, level);
+  return row;
+}
+
+function updateTrackRow(row, { pct, muted, soloed = false, timbre, loadState = '' }, lang) {
+  const find = (id) => row.querySelector(`[data-testid="track-${id}"]`);
+  const vol = find('volume');
+  if (document.activeElement !== vol) vol.value = String(pct);
+  row.querySelector('.track-vv').textContent = `${vol.value}%`;
+  find('mute').setAttribute('aria-pressed', String(muted));
+  find('solo')?.setAttribute('aria-pressed', String(soloed));
+  if (timbre && find('timbre').value !== timbre) find('timbre').value = timbre;
+  row.classList.toggle('muted', muted);
+  // Only what needs attention is shown: a sound that is ready says nothing.
+  const badge = row.querySelector('.track-badge');
+  const note = { loading: 'loadLoading', failed: 'loadSynth' }[loadState];
+  badge.dataset.state = loadState;
+  badge.textContent = note ? t(note, lang) : '';
+}
+
 /** Karaoke's generated drums are not a part of the score, but belong in the same list. */
 function renderDrumRow(container, k, lang) {
   const on = document.body.dataset.view === 'karaoke' && !!k && !k.songHasDrums;
   let row = $('drum-row');
   if (!on) { row?.remove(); return; }
   if (!row) {
-    row = document.createElement('div');
+    row = createTrackRow({
+      name: t('drumsGenerated', lang), color: 'var(--gold)', testid: 'drum-row', percussion: true, lang,
+      onVolume: (pct, last) => { if (last) api.setKaraoke({ drumVol: pct / 100 }); },
+      onMute: (muted) => api.setKaraoke({ drum: !muted }),
+      onTimbre: (id) => api.setKaraoke({ drumKit: DRUM_TIMBRES[id] }),
+    });
     row.id = 'drum-row';
-    row.className = 'track-row';
-    row.dataset.testid = 'drum-row';
-    row.innerHTML = `<div class="track-top"><div class="track-id"><span class="track-dot" style="background: var(--gold)"></span><span class="track-name"></span></div></div>
-      <div class="track-controls"><input type="range" min="0" max="100"><span class="track-vv"></span><label class="track-mute-lbl"><input type="checkbox"><span></span></label></div>
-      <div class="track-timbres"><select class="input"></select></div>`;
     container.append(row);
-    const [vol, mute] = row.querySelectorAll('input');
-    const kit = row.querySelector('select');
-    fillTimbreSelect(kit, false, lang, true);
-    row.querySelector('.track-name').textContent = t('drumsGenerated', lang);
-    row.querySelector('.track-mute-lbl span').textContent = t('mute', lang);
-    vol.setAttribute('aria-label', t('drumVolume', lang));
-    mute.setAttribute('aria-label', `${t('mute', lang)}: ${t('drums', lang)}`);
-    kit.setAttribute('aria-label', t('drumKit', lang));
-    vol.oninput = () => { row.querySelector('.track-vv').textContent = `${vol.value}%`; };
-    vol.onchange = () => api.setKaraoke({ drumVol: Number(vol.value) / 100 });
-    mute.onchange = () => api.setKaraoke({ drum: !mute.checked });
-    kit.onchange = () => api.setKaraoke({ drumKit: DRUM_TIMBRES[kit.value] });
   }
-  const [vol, mute] = row.querySelectorAll('input');
-  const pct = Math.round(k.drumVol * 100);
-  if (document.activeElement !== vol) {
-    vol.value = String(pct);
-    row.querySelector('.track-vv').textContent = `${pct}%`;
-  }
-  mute.checked = !k.drum;
-  row.classList.toggle('muted', !k.drum);
-  row.querySelector('select').value = Object.keys(DRUM_TIMBRES).find((id) => DRUM_TIMBRES[id] === k.drumKit);
+  updateTrackRow(row, {
+    pct: Math.round(k.drumVol * 100),
+    muted: !k.drum,
+    timbre: Object.keys(DRUM_TIMBRES).find((id) => DRUM_TIMBRES[id] === k.drumKit),
+  }, lang);
 }
 
 function renderTrackRows(tracks, lang) {
@@ -708,116 +754,32 @@ function renderTrackRows(tracks, lang) {
   const sig = lang + document.body.dataset.view + '|' + list.map(tr => `${tr.index}:${tr.name}`).join('|');
   if (sig !== lastTrackSig) {
     lastTrackSig = sig;
-    container.innerHTML = '';
     const colors = partColors(list);
-    list.forEach((tr, i) => {
-      const displayName = partName(tr, lang);
-      const row = document.createElement('div');
-      row.className = 'track-row';
-      row.dataset.testid = 'track-row';
+    container.replaceChildren(...list.map((tr, i) => {
+      const row = createTrackRow({
+        name: partName(tr, lang), color: colors[i], testid: 'track-row', percussion: tr.percussionPart ? true : undefined, lang,
+        onVolume: (pct, last) => { if (!last) api.setVolume(i, pct); },
+        onMute: (muted) => api.setMute(i, muted),
+        onSolo: (on) => api.applyCommand({ action: 'status', part: on ? `part${i + 1}` : 'all' }, 'ui'),
+        onTimbre: (id) => api.setTimbre(i, id),
+      });
       row.dataset.trackIndex = String(i);
       row.dataset.trackName = tr.name;
-
-      const top = document.createElement('div');
-      top.className = 'track-top';
-      const idWrap = document.createElement('div');
-      idWrap.className = 'track-id';
-      const dot = document.createElement('span');
-      dot.className = 'track-dot';
-      dot.style.background = colors[i];
-      const name = document.createElement('span');
-      name.className = 'track-name';
-      name.textContent = displayName;
-      idWrap.append(dot, name);
-      const badge = document.createElement('span');
-      badge.className = 'track-badge';
-      badge.dataset.role = 'load-badge';
-      top.append(idWrap, badge);
-
-      const ctrl = document.createElement('div');
-      ctrl.className = 'track-controls';
-      const vol = document.createElement('input');
-      vol.type = 'range';
-      vol.min = '0';
-      vol.max = '100';
-      vol.dataset.testid = 'track-volume';
-      vol.dataset.trackIndex = String(i);
-      vol.setAttribute('aria-label', `${displayName}`);
-      const vv = document.createElement('span');
-      vv.className = 'track-vv';
-
-      const muteLbl = document.createElement('label');
-      muteLbl.className = 'track-mute-lbl';
-      const muteCb = document.createElement('input');
-      muteCb.type = 'checkbox';
-      muteCb.dataset.testid = 'track-mute';
-      muteCb.dataset.trackIndex = String(i);
-      muteCb.setAttribute('aria-label', `${t('mute', lang)}: ${displayName}`);
-      muteLbl.append(muteCb, t('mute', lang));
-
-      const soloBtn = document.createElement('button');
-      soloBtn.type = 'button';
-      soloBtn.className = 'track-solo-btn';
-      soloBtn.dataset.testid = 'track-solo';
-      soloBtn.dataset.trackIndex = String(i);
-      soloBtn.textContent = t('solo', lang);
-
-      ctrl.append(vol, vv, muteLbl, soloBtn);
-
-      const timbres = document.createElement('div');
-      timbres.className = 'track-timbres';
-      const tmSel = document.createElement('select');
-      tmSel.className = 'input';
-      tmSel.dataset.testid = 'track-timbre';
-      tmSel.dataset.trackIndex = String(i);
-      fillTimbreSelect(tmSel, false, lang, tr.percussionPart ? true : undefined);
-
-      const laySel = document.createElement('select');
-      laySel.className = 'input';
-      laySel.dataset.testid = 'track-layer';
-      laySel.dataset.trackIndex = String(i);
-      fillTimbreSelect(laySel, true, lang, false);
-      timbres.append(tmSel, laySel);
-
-      vol.oninput = () => {
-        const pct = Number(vol.value);
-        vv.textContent = pct + '%';
-        api.setVolume(i, pct);
-      };
-      muteCb.onchange = () => api.setMute(i, muteCb.checked);
-      soloBtn.onclick = () => api.applyCommand({ action: 'status', part: String(i + 1) }, 'ui');
-      tmSel.onchange = () => api.setTimbre(i, tmSel.value);
-      laySel.onchange = () => api.setLayer(i, laySel.value);
-
-      row.append(top, ctrl, timbres);
-      container.appendChild(row);
-    });
+      return row;
+    }));
   }
 
   const soloCount = list.filter(tr => !tr.mute).length;
   list.forEach((tr, i) => {
     const row = container.children[i];
     if (!row) return;
-    row.classList.toggle('muted', !!tr.mute);
-    row.classList.toggle('soloed', soloCount === 1 && !tr.mute);
-    const vol = row.querySelector('[data-testid="track-volume"]');
-    const vv = row.querySelector('.track-vv');
-    const cb = row.querySelector('[data-testid="track-mute"]');
-    const tm = row.querySelector('[data-testid="track-timbre"]');
-    const ly = row.querySelector('[data-testid="track-layer"]');
-    const badge = row.querySelector('[data-role="load-badge"]');
-
-    const pct = Math.round((tr.vol != null ? tr.vol : 0.8) * 100);
-    if (document.activeElement !== vol) vol.value = String(pct);
-    vv.textContent = pct + '%';
-    cb.checked = !!tr.mute;
-    if (tr.timbre && tm.value !== tr.timbre) tm.value = tr.timbre;
-    const layerVal = tr.layer || '';
-    if (ly.value !== layerVal) ly.value = layerVal;
-    ly.hidden = !!tr.percussion;
-    const loadState = tr.loadState || '';
-    badge.dataset.state = loadState;
-    badge.textContent = loadState === 'loading' ? t('loadLoading', lang) : loadState === 'ready' ? t('loadReady', lang) : loadState === 'failed' ? t('loadSynth', lang) : '';
+    updateTrackRow(row, {
+      pct: Math.round((tr.vol != null ? tr.vol : 0.8) * 100),
+      muted: !!tr.mute,
+      soloed: list.length > 1 && soloCount === 1 && !tr.mute,
+      timbre: tr.timbre,
+      loadState: tr.loadState,
+    }, lang);
   });
 }
 

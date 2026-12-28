@@ -197,12 +197,7 @@ const TOOLS: McpTool[] = [
         instrument: {
           type: "string",
           description:
-            "Karaoke only: main accompaniment instrument (grand-piano, epiano, organ, accordion, strings, violin, cello, harp, guitar, flute, sax, trumpet, koto, dulcimer, pad…).",
-        },
-        instrument2: {
-          type: "string",
-          description:
-            "Karaoke only: second accompaniment instrument played along with the main one, e.g. 'violin'; 'none' for no second instrument.",
+            "Karaoke only: accompaniment instrument (grand-piano, epiano, organ, accordion, strings, violin, cello, harp, guitar, flute, sax, trumpet, koto, dulcimer, pad…).",
         },
         midiDevice: {
           type: "string",
@@ -238,7 +233,6 @@ const TOOLS: McpTool[] = [
               mute: { type: "boolean" },
               vol: { type: "integer", minimum: 0, maximum: 100 },
               timbre: { type: "string" },
-              layer: { type: "string", description: "Second instrument played along with the track; '' for none." },
             },
           },
         },
@@ -513,7 +507,6 @@ TOOLS.push({
             ...CHANNEL_PROPS,
             solo: { type: "boolean", description: "While any channel has solo, only those with solo are heard." },
             instrument: { type: "string", description: "Another instrument for a part or an added instrument." },
-            second: { type: "string", description: "Parts of the song: second instrument, '' for none." },
             microphone: { type: "string", description: "Microphones: use another device, by part of its name." },
             name: { type: "string", description: "Microphones: the singer's name." },
           },
