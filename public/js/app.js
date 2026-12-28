@@ -26,6 +26,11 @@ const setText = (el, text) => { if (el.textContent !== text) el.textContent = te
 const player = createPlayer();
 const mcp = createMcpClient(window.PlayerAPI);
 window.McpClient = mcp;
+if (mcp.isPractice) {
+  player.scoreOnly = true;
+  player.view = 'score';
+  document.querySelector('.view-toggle').hidden = true;
+}
 const api = createRoomApi(window.PlayerAPI, mcp, (err) => showToast(playerErrorText(err, currentLang())));
 let karaoke = null;
 
@@ -989,7 +994,8 @@ function renderState(st) {
   const view = st.view || 'score';
   document.body.dataset.dropHint = t(view === 'karaoke' ? 'dropHintQueue' : 'dropHint', lang);
   document.querySelector('[data-i18n="emptyTitle"]').textContent = t(view === 'karaoke' ? 'karaokeEmptyTitle' : 'emptyTitle', lang);
-  $('empty-sub').textContent = t(view === 'karaoke' ? 'karaokeEmptySub' : 'emptySubHtml', lang);
+  const noSongsYet = mcp.isPractice && mcp.roomState && !mcp.roomState.songs.length;
+  $('empty-sub').textContent = t(noSongsYet ? 'practiceEmpty' : view === 'karaoke' ? 'karaokeEmptySub' : 'emptySubHtml', lang);
   document.querySelector('[data-i18n="emptyLoadFile"]').textContent = t(view === 'karaoke' ? 'addSongs' : 'emptyLoadFile', lang);
   const showKaraoke = !!st.loaded && view === 'karaoke';
   $('empty-state').hidden = !!st.loaded;
@@ -1179,7 +1185,7 @@ function bindEvents() {
   const openFiles = async (files) => {
     if (!files.length) return;
     closeDrawer();
-    const forQueue = files.length > 1 || api.state().view === 'karaoke';
+    const forQueue = !mcp.isPractice && files.length > 1 || api.state().view === 'karaoke';
     if (forQueue && !mcp.roomState) showToast(t('roomOffline', currentLang()));
     if (forQueue && await mcp.whenInRoom(ROOM_WAIT_MS)) {
       if (api.state().view !== 'karaoke') await api.applyCommand({ action: 'status', view: 'karaoke' }, 'ui');

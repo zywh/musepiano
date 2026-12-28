@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.16.0 - 2026-12-28
+
+### Added
+
+- **Practise a room's songs at home.** Every room has a practice link, `https://musepiano.ca/practice/XXXX`, for a choir that prepares for a rehearsal or a party. It opens the score on a phone or a computer, with a list of the room's songs above it. Everyone plays, mutes and slows down on their own page. It never makes the room's sound, and it has no queue to change by accident.
+- Copy the link with **Invite → Copy practice link**. The page for joining a room has **Open practice**, and an AI gets the link as `practiceLink` from `karaoke_create_room` and `karaoke_room`.
+
+### Fixed
+
+- When many people behind one network open songs at the same moment, a page waits and tries again instead of showing an error.
+
 ## 1.15.0 - 2026-12-28
 
 ### Added

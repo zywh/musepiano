@@ -15,6 +15,7 @@ const HELP = {
       ['Karaoke room', `<ul>
         <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the invitation.</li>
         <li><b>Public or private.</b> A new room is public: anyone with the code can join. Choose <b>Private</b> under <b>Who can join</b> to set a password. People and AI agents are then asked for it.</li>
+        <li><b>Practise at home.</b> Press <b>Invite</b>, then <b>Copy practice link</b>, and send it to your choir. Everyone gets the score and the parts of the room's songs on their own phone or computer. It does not change the queue or the room's music.</li>
         <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page. Loading several files in Score also adds them to the queue and switches to Karaoke.</li>
         <li><b>From a link.</b> Press <b>From a link</b> and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. Tick the songs you want and add them all at once. In Google Drive, share the folder with <b>Anyone with the link</b> first. In practice, the same button is under <b>Setup</b>.</li>
         <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
@@ -63,6 +64,7 @@ const HELP = {
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
       ['点歌房', `<ul>
         <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制邀请。</li>
+        <li><b>在家练唱：</b>按「邀请」，再按「复制练唱链接」，发给合唱团的成员。每个人在自己的手机或电脑上看这个房间的乐谱、练自己的声部，不会改动队列，也不会影响房间里的音乐。</li>
         <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。在「乐谱」里一次打开多个文件，也会加入队列并切换到「卡拉OK」。</li>
         <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
         <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>

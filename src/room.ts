@@ -48,6 +48,8 @@ interface Attachment {
   stage: boolean;
   /** A phone that joined to control the room. It makes sound only if someone asks it to. */
   remote: boolean;
+  /** Somebody learning the songs alone. Their page never makes the room's sound. */
+  practice?: boolean;
   ip: string;
 }
 
@@ -110,6 +112,9 @@ const hex = (buf: ArrayBuffer | Uint8Array): string =>
 
 /** The one address of a room, for the main display and for guests. */
 const roomLink = (origin: string, room: string): string => `${origin}/room/${encodeURIComponent(room)}`;
+
+/** For learning the room's songs at home, each person on their own page. */
+const practiceLink = (origin: string, room: string): string => `${origin}/practice/${encodeURIComponent(room)}`;
 
 const randomKey = (): string => hex(crypto.getRandomValues(new Uint8Array(16)));
 
@@ -527,7 +532,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (msg.type === "hello") {
       att.clientId = cleanText(msg.clientId, 40) || crypto.randomUUID();
       att.name = cleanText(msg.name, 24);
-      att.remote = msg.remote === true;
+      att.practice = msg.practice === true;
+      att.remote = msg.remote === true || att.practice;
       const hostKey = this.meta("hostKey");
       let newHostKey: string | undefined;
       if (hostKey && msg.hostKey === hostKey) att.host = true;
@@ -600,6 +606,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         return;
 
       case "stage":
+        if (att.practice) throw new RoomError("bad_request", "A practice page plays only for itself.");
         this.makeStage(ws);
         this.changed();
         return;
@@ -640,6 +647,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     // A returning stage takes its role back, and so does the organiser's display. Otherwise
     // only a page that is alone, apart from phones used as remote controls, becomes the stage.
     if (
+      !att.practice &&
       !others.some((o) => this.att(o).stage) &&
       (stageId === att.clientId || (!att.remote && (att.host || others.every((o) => this.att(o).remote))))
     ) {
@@ -1005,12 +1013,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     return {
       room: this.roomCode,
       roomLink: link,
+      practiceLink: practiceLink(origin, this.roomCode),
       // A public room's first page becomes the organiser by itself, so it needs no link of its own.
       ...(this.isPrivate ? { organiserLink: `${link}#host=${hostKey}` } : {}),
       private: this.isPrivate,
       organiserKey: hostKey,
       next:
         `Give the person roomLink: one link for everyone, like a meeting link. They open it on the computer connected to the speakers, which shows the lyrics and makes the sound, and send it to friends, who open it on their phones. Open it yourself if you can and are asked to. ` +
+        `To let people learn the songs beforehand, each at home, send them practiceLink instead. ` +
         (this.isPrivate ? "Friends also need the password. organiserLink is for the organiser alone: it needs no password and can change the settings. " : "") +
         `From now on pass room "${this.roomCode}" with every tool call, with organiserKey as \`password\`; do not read the key aloud. Songs can be added before anyone opens the link.`,
     };
@@ -1040,7 +1050,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       const target =
         q === "display"
           ? (members.find((ws) => !this.att(ws).remote && this.att(ws).host) ?? members.find((ws) => !this.att(ws).remote))
-          : members.find((ws) => this.att(ws).name.toLowerCase() === q);
+          : members.find((ws) => !this.att(ws).practice && this.att(ws).name.toLowerCase() === q);
       if (!target) throw new RoomError("not_found", `No open page belongs to "${q}". Use a name from "pages", or "display".`);
       this.makeStage(target);
       this.changed();
@@ -1050,6 +1060,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     return {
       room: this.roomCode,
       roomLink: roomLink(origin, this.roomCode),
+      practiceLink: practiceLink(origin, this.roomCode),
       joinLink: `${origin}/join?room=${encodeURIComponent(this.roomCode)}`,
       private: this.isPrivate,
       autoplay: this.autoplay,
@@ -1057,7 +1068,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       youAreOrganiser: isHost,
       pages: this.members().map((ws) => {
         const a = this.att(ws);
-        return { name: a.name || "Guest", kind: a.remote ? "phone" : "display", organiser: a.host, makesTheSound: a.stage };
+        return { name: a.name || "Guest", kind: a.practice ? "practice" : a.remote ? "phone" : "display", organiser: a.host, makesTheSound: a.stage };
       }),
       agents: this.agents(),
       ...(stage ? {} : { warning: "The main display is not open, so nothing will sound. Open roomLink on the computer connected to the speakers." }),

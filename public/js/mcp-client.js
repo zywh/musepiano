@@ -109,6 +109,8 @@ export class McpClient {
     this.retryTimer = null;
     this.closed = false;
     this.log = [];
+    // Opened to learn the room's songs: this page plays only for itself, and leaves the room's music alone.
+    this.isPractice = new URLSearchParams(location.search).get('practice') === '1';
     this.room = this._resolveInitialRoom();
     this._takeUrlHostKey();
     this.tabId = tabId();
@@ -143,6 +145,8 @@ export class McpClient {
   _resolveInitialRoom() {
     const fromUrl = readUrlRoom();
     if (fromUrl) {
+      // Someone who only practised must not later open the plain site as this room's main display.
+      if (this.isPractice) return fromUrl;
       localStorage.setItem(ROOM_STORAGE_KEY, fromUrl);
       return fromUrl;
     }
@@ -278,6 +282,11 @@ export class McpClient {
     return `${location.origin}/join?room=${encodeURIComponent(this.room)}`;
   }
 
+  /** The address for learning this room's songs at home. */
+  getPracticeUrl() {
+    return `${location.origin}/practice/${encodeURIComponent(this.room)}`;
+  }
+
   /** Invitation for the organiser's own phone: whoever holds it can change the room settings. */
   getOrganiserUrl() {
     return `${this.getInviteUrl()}#host=${this._secrets().hostKey}`;
@@ -320,7 +329,7 @@ export class McpClient {
   }
 
   async downloadSong(id) {
-    const res = await fetch(`/api/rooms/${encodeURIComponent(this.room)}/songs/${id}`, {
+    const res = await patientFetch(`/api/rooms/${encodeURIComponent(this.room)}/songs/${id}`, {
       headers: { 'X-Room-Key': this._secrets().key || '' },
     });
     if (!res.ok) throw new Error((await res.json()).error);
@@ -400,7 +409,7 @@ export class McpClient {
       this.retryMs = 1000;
       this._setStatus('connected');
       const { key, hostKey } = this._secrets();
-      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, state: this._getState() });
+      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, practice: this.isPractice, state: this._getState() });
     };
 
     ws.onmessage = async (event) => {
