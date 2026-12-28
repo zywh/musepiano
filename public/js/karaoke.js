@@ -357,6 +357,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     $('queue-mcp').hidden = !mcp.isPhone;
     $('queue-mcp').href = mcp.getInviteUrl();
     $('organiser-btn').hidden = !mcp.isHost;
+    $('close-room').hidden = !mcp.isHost;
     if (document.activeElement !== $('singer-name')) $('singer-name').value = mcp.singer;
 
     $('room-settings').hidden = !settingsOpen;
@@ -530,6 +531,35 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       if (code) moveTo(code);
     };
     $('new-room').onclick = () => moveTo('');
+
+    // Closing the room ends it for everybody, so every page in it goes on to a new, empty one.
+    const leaveClosed = (message) => {
+      if (player.state().playing) player.stop();
+      for (const id of ['close-dialog', 'invite-dialog']) if ($(id).open) $(id).close();
+      moveTo('');
+      toast(message);
+    };
+    $('close-room').onclick = () => {
+      const room = mcp.roomState;
+      $('close-title').textContent = tr('closeTitle', { room: room.room });
+      $('close-text').textContent = tr('closeText', { songs: room.songs.length, people: room.members.length });
+      $('close-dialog').showModal();
+    };
+    $('close-cancel').onclick = () => $('close-dialog').close();
+    $('close-confirm').onclick = async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      try {
+        await mcp.request({ type: 'close' });
+        leaveClosed(tr('closeDone'));
+      } catch (err) {
+        $('close-dialog').close();
+        fail(err);
+      } finally {
+        button.disabled = false;
+      }
+    };
+    window.addEventListener('piano:room-closed', (e) => leaveClosed(tr('closedBy', { name: e.detail.by || tr('organiser') })));
 
     $('tap-to-start').onclick = () => {
       $('tap-to-start').hidden = true;

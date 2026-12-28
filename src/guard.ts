@@ -31,13 +31,13 @@ export function visitor(ip: string): string {
 }
 
 export const siteFull = (max: number): RoomError =>
-  new RoomError("site_full", `All ${max} karaoke rooms of this site are in use. A room is free again 24 hours after its last use. Try later, or join a room that is open.`);
+  new RoomError("site_full", `All ${max} karaoke rooms of this site are in use. A place is free again when an organiser closes a room, or 7 days after its last use. Try later, or join a room that is open.`);
 
 export const busy = (): RoomError =>
   new RoomError("busy", "Too many requests, or the site has reached its limit for today. Wait a few minutes, then try again.");
 
 /** A room gives its place back when it is deleted. Should that ever fail, the place is free again after this time. */
-const PLACE_MS = 48 * 60 * 60 * 1000;
+const PLACE_MS = 9 * 24 * 60 * 60 * 1000;
 
 /** Counts for the whole site: the karaoke rooms in use, and one day's new rooms and uploads. There is a single one. */
 export class SiteGuard extends DurableObject<GuardEnv> {

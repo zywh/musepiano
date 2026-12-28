@@ -66,8 +66,8 @@ const RPC_TIMEOUT_MS = 8000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Use is noted at most this often, to write less. */
 const NOTE_USE_MS = HOUR_MS / 6;
-/** A room is deleted 24 hours after its last use, also if a page was left open in it. */
-const ROOM_TTL_MS = 24 * HOUR_MS + NOTE_USE_MS;
+/** A room is deleted 7 days after its last use, also if a page was left open in it. */
+const ROOM_TTL_MS = 7 * 24 * HOUR_MS + NOTE_USE_MS;
 const MAX_SOCKETS = 100;
 const MAX_MESSAGE_CHARS = 512 * 1024;
 /** Messages that one page may send in 10 seconds: all of them, and those that change the room. */
@@ -129,6 +129,8 @@ async function hashPassword(password: string, salt: string): Promise<string> {
  * One karaoke room. It relays agent commands to the browser that plays the music
  * (the "stage"), and owns the shared song queue that every member sees.
  */
+const roomClosed = (): RoomError => new RoomError("room_closed", "The organiser has closed this room.");
+
 export class PianoRoom extends DurableObject<PianoEnv> {
   private latestState: unknown = null;
   private roomCode = "DEFAULT";
@@ -176,7 +178,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     }
   }
 
-  /** Push the room's expiry back; an unused room and its uploads are deleted after 24 hours. */
+  /** Push the room's expiry back; an unused room and its uploads are deleted after 7 days. */
   private async touch(always = false): Promise<void> {
     if (!always && Date.now() - this.lastUse < NOTE_USE_MS) return;
     this.lastUse = Date.now();
@@ -190,25 +192,46 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     await this.ctx.blockConcurrencyWhile(() => this.expire());
   }
 
-  /** Delete the room when nobody has used it for a day; otherwise look again when that day is over. */
+  /** Delete the room when nobody has used it for 7 days; otherwise look again when they are over. */
   private async expire(): Promise<void> {
     if (!this.exists()) return;
     await this.ready(true);
     const open = this.getOpenSockets();
-    // A room from before use was noted: its day starts now if somebody has it open.
+    // A room from before use was noted: its 7 days start now if somebody has it open.
     if (!this.lastUse && open.length) await this.touch(true);
     const due = this.lastUse + ROOM_TTL_MS;
     if (due > Date.now()) {
+      // A place taken before rooms lasted 7 days would run out before the room does.
+      if (this.meta("place")) await this.keepPlace();
       await this.ctx.storage.setAlarm(due);
       return;
     }
-    for (const ws of open) ws.close(1000, "This room was not used for 24 hours.");
-    if (this.meta("place")) await leavePlace(this.env, this.roomCode);
+    for (const ws of open) ws.close(1000, "This room was not used for 7 days.");
+    await this.erase();
+  }
+
+  /** Delete everything the room holds, and give back its place on the site. */
+  private async erase(): Promise<void> {
+    // Also without a place on record: a first song may be taking one at this moment.
+    await leavePlace(this.env, this.roomCode);
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.schemaReady = false;
     this.lastUse = 0;
     this.songList = null;
     this.latestState = null;
+  }
+
+  /** The organiser ends the room for everyone. The page that asked stays connected, to get its answer. */
+  private async close(by: string, asker?: WebSocket): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      for (const ws of this.getOpenSockets()) {
+        if (ws === asker) continue;
+        this.send(ws, { type: "closed", by });
+        ws.close(1000, "The organiser closed this room.");
+      }
+      await this.erase();
+    });
   }
 
   private meta(k: string): string {
@@ -233,9 +256,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
   /** A room becomes a karaoke room, and takes one of the site's places, when an agent creates it or it gets its first song. */
   private async takePlace(): Promise<void> {
+    if (!this.exists()) throw roomClosed();
     if (this.meta("place")) return;
     if (this.songs().length) return this.keepPlace();
     if (!(await takePlace(this.env, this.roomCode))) throw siteFull(this.env.MAX_OPEN_ROOMS);
+    if (!this.exists()) {
+      await leavePlace(this.env, this.roomCode);
+      throw roomClosed();
+    }
     this.setMeta("place", "1");
   }
 
@@ -365,6 +393,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         const name = cleanText(body.name, 24);
         this.sawAgent(name);
         if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name, ip));
+        if (body.method === "close") return reply(await this.agentClose(params, isHost, name));
         if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
         return Response.json(
           await this.dispatchRpc(body.method, body.method === "applyCommand" && name ? { ...params, by: name } : params)
@@ -591,6 +620,11 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         if (!att.host) throw new RoomError("host_only", "Only the organiser can change the room settings.");
         await this.changeSettings(msg);
         return;
+
+      case "close":
+        if (!att.host) throw new RoomError("host_only", "Only the organiser can close the room.");
+        await this.close(att.name, ws);
+        return;
     }
   }
 
@@ -741,6 +775,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (size > MAX_SONG_BYTES) throw new RoomError("too_big", "A song file can be at most 5 MB.");
     const singer = input.singer || "Guest";
     const queueWithSpace = (): SongRow[] => {
+      // The room may be closed while a song is on its way in.
+      if (!this.exists()) throw roomClosed();
       const songs = this.songs();
       if (songs.length - this.played() >= MAX_SONGS || songs.reduce((a, s) => a + s.size, 0) + size > MAX_ROOM_BYTES) {
         throw new RoomError("room_full", "The queue is full. Remove a few songs first.");
@@ -1021,6 +1057,29 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       agents: this.agents(),
       ...(stage ? {} : { warning: "The main display is not open, so nothing will sound. Open roomLink on the computer connected to the speakers." }),
     };
+  }
+
+  /** Closing the room from MCP: the organiser's agent only, and not before the person has agreed. */
+  private async agentClose(params: Record<string, unknown>, isHost: boolean, name: string): Promise<unknown> {
+    if (!isHost) {
+      throw new RoomError(
+        "host_only",
+        "Only the organiser's agent can close the room. Pass the organiserKey from karaoke_create_room as `password`. Or the organiser can close it on the main display: queue panel, Room settings, Close this room."
+      );
+    }
+    const songs = this.songs().length;
+    const people = this.members().length;
+    if (params.confirm !== true) {
+      return {
+        closed: false,
+        room: this.roomCode,
+        songs,
+        pagesOpen: people,
+        next: "Nothing has changed yet. Tell the person that closing deletes these songs for everyone and sends the open pages out of the room, and that it cannot be undone. When they agree, call again with confirm: true.",
+      };
+    }
+    await this.close(name || "AI");
+    return { closed: true, room: this.roomCode, songsDeleted: songs, note: "The code and the room's link no longer lead to this room. For a new one, use karaoke_create_room." };
   }
 
   private sawAgent(name: string): void {
