@@ -42,7 +42,7 @@ A karaoke room is one queue of songs that several people share.
 - **Waiting songs per person** — keeps the queue fair.
 - **Connect the organiser's phone** — a separate QR code. An AI connected through it can also change these settings, so let only the organiser scan it.
 
-A room and its songs are deleted 24 hours after it was last used.
+A room and its songs are deleted about 24 hours after it was last used, or after three unused days if a page was left open in it.
 
 **Controls at the bottom**, in Karaoke only:
 

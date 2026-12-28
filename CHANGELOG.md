@@ -2,6 +2,19 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.8.1 - 2026-12-28
+
+### Security
+
+- **Limits against flooding the site.** One network address can make 300 requests and open 10 new rooms a minute, and open 100 rooms and upload 200 MB of songs a day. The whole site has a daily limit for new rooms and uploads. When it is reached, rooms that already exist keep working.
+- Looking up a room that does not exist no longer creates it.
+- A page that sends far too many messages is disconnected. A room takes up to 100 open pages.
+
+### Changed
+
+- A room with a page left open is deleted when nobody has used it for three days.
+- Rooms write much less to storage while they are in use.
+
 ## 1.8.0 - 2026-12-27
 
 ### Added

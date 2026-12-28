@@ -14,6 +14,9 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2025-03-26",
   "2025-06-18",
 ]);
+/** A 5 MB song as base64, with some room around it. */
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_BATCH = 20;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INFO = {
@@ -832,6 +835,10 @@ export async function handleMcpRequest(
     );
   }
 
+  if (Number(request.headers.get("Content-Length")) > MAX_BODY_BYTES) {
+    return jsonResponse(rpcError(null, -32600, "Invalid Request: too large"), 413, sessionHeader);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -840,6 +847,9 @@ export async function handleMcpRequest(
   }
 
   if (Array.isArray(body)) {
+    if (body.length > MAX_BATCH) {
+      return jsonResponse(rpcError(null, -32600, `Invalid Request: at most ${MAX_BATCH} calls at once`), 400, sessionHeader);
+    }
     const responses = (
       await Promise.all(
         body.map((item) =>

@@ -1,8 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { RoomError } from "./errors";
+import { allowNewRoom, allowUpload, busy, type GuardEnv } from "./guard";
 import { fetchLink, isScoreName, listLink, MAX_SONG_BYTES, unzipScores, type LinkFile } from "./links";
 
-export interface PianoEnv {
+export interface PianoEnv extends GuardEnv {
   ASSETS: Fetcher;
   PIANO_ROOM: DurableObjectNamespace<PianoRoom>;
   /** Optional: reads shared Google Drive folders through the official API. */
@@ -62,7 +63,17 @@ interface SongRow extends Record<string, SqlStorageValue> {
 }
 
 const RPC_TIMEOUT_MS = 8000;
-const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** A room is deleted 24 hours after its last use. Use is noted at most once an hour, hence the extra hour. */
+const ROOM_TTL_MS = 25 * HOUR_MS;
+/** A page left open keeps its room, but not for ever. */
+const MAX_IDLE_OPEN_MS = 3 * 24 * HOUR_MS;
+const MAX_SOCKETS = 100;
+const MAX_MESSAGE_CHARS = 512 * 1024;
+/** Messages that one page may send in 10 seconds: all of them, and those that change the room. */
+const MESSAGE_WINDOW_MS = 10_000;
+const MAX_MESSAGES = 300;
+const MAX_CHANGES = 40;
 const CHUNK_BYTES = 1024 * 1024;
 const MAX_ROOM_BYTES = 60 * 1024 * 1024;
 const MAX_SONGS = 60;
@@ -72,6 +83,7 @@ const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
 /** Songs one agent call may add; Cloudflare also limits the requests a single call can make. */
 const MAX_BULK = 30;
 const AGENT_SEEN_MS = 30 * 60 * 1000;
+const AGENT_NOTED_MS = 5 * 60 * 1000;
 const PBKDF2_ITERATIONS = 100_000;
 
 export function normalizeRoom(raw: string | null | undefined): string {
@@ -117,6 +129,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private roomCode = "DEFAULT";
   private pending = new Map<string, PendingRpc>();
   private schemaReady = false;
+  private lastUse = 0;
+  private traffic = new WeakMap<WebSocket, { since: number; messages: number; changes: number }>();
 
   constructor(ctx: DurableObjectState, env: PianoEnv) {
     super(ctx, env);
@@ -124,36 +138,55 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   // ===== Storage =====
+  /** False for a room that nobody has opened yet, or that has been deleted. Looking does not create it. */
+  private exists(): boolean {
+    return (
+      this.schemaReady ||
+      this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").toArray().length > 0
+    );
+  }
+
   private async ready(): Promise<void> {
     if (!this.schemaReady) {
       const sql = this.ctx.storage.sql;
-      sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
       sql.exec(
         `CREATE TABLE IF NOT EXISTS songs (
           id TEXT PRIMARY KEY, pos REAL NOT NULL, title TEXT NOT NULL, filename TEXT NOT NULL,
           kind TEXT NOT NULL, size INTEGER NOT NULL, duration REAL NOT NULL, singer TEXT NOT NULL)`
       );
       sql.exec("CREATE TABLE IF NOT EXISTS chunks (song TEXT NOT NULL, i INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (song, i))");
-      sql.exec("CREATE TABLE IF NOT EXISTS bad_passwords (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, since INTEGER NOT NULL)");
-      sql.exec("CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, seen INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS bad_passwords (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID");
+      sql.exec("CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, seen INTEGER NOT NULL) WITHOUT ROWID");
       this.schemaReady = true;
       this.roomCode = this.meta("code") || this.roomCode;
-      if ((await this.ctx.storage.getAlarm()) == null) await this.touch();
+      this.lastUse = Number(this.meta("lastUse")) || 0;
+      if ((await this.ctx.storage.getAlarm()) == null) await this.touch(true);
     }
   }
 
   /** Push the room's expiry back; an unused room and its uploads are deleted after 24 hours. */
-  private async touch(): Promise<void> {
+  private async touch(always = false): Promise<void> {
+    if (!always && Date.now() - this.lastUse < HOUR_MS) return;
+    this.lastUse = Date.now();
+    this.setMeta("lastUse", String(this.lastUse));
     await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
   }
 
   async alarm(): Promise<void> {
-    if (this.getOpenSockets().length > 0) {
-      await this.touch();
-      return;
+    const open = this.getOpenSockets();
+    if (open.length > 0) {
+      await this.ready();
+      if (!this.lastUse) await this.touch(true);
+      if (Date.now() - this.lastUse < MAX_IDLE_OPEN_MS) {
+        await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+        return;
+      }
+      for (const ws of open) ws.close(1000, "This room was not used for three days.");
     }
     await this.ctx.storage.deleteAll();
     this.schemaReady = false;
+    this.lastUse = 0;
     this.latestState = null;
   }
 
@@ -219,15 +252,37 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     );
   }
 
+  /**
+   * The first request for a room. Looking into a room that does not exist stores nothing;
+   * opening one counts towards the site's limits.
+   */
+  private async openFresh(request: Request, url: URL, room: string): Promise<Response | null> {
+    if (url.pathname === "/status") return Response.json({ room, private: false, connected: false, clients: 0, state: null });
+    if (url.pathname === "/join") {
+      return Response.json({ ok: true, room, private: false, joined: true, host: false, displayOpen: false, key: "" });
+    }
+    if (url.pathname.startsWith("/songs/")) {
+      return Response.json({ ok: false, room, code: "not_found", error: "That song is no longer in the room." }, { status: 404 });
+    }
+    if (await allowNewRoom(this.env, request.headers.get("CF-Connecting-IP") ?? "unknown")) return null;
+    const { code, message } = busy();
+    return Response.json({ ok: false, room, code, error: message }, { status: 429 });
+  }
+
   // ===== HTTP entry points =====
   async fetch(request: Request): Promise<Response> {
-    await this.ready();
     const url = new URL(request.url);
     const queryRoom = url.searchParams.get("room");
+    if (!this.exists()) {
+      const refusal = await this.openFresh(request, url, normalizeRoom(queryRoom));
+      if (refusal) return refusal;
+    }
+    await this.ready();
     if (queryRoom) this.setRoomCode(queryRoom);
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
 
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      if (this.getOpenSockets().length >= MAX_SOCKETS) return new Response("This room is full.", { status: 429 });
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
@@ -261,7 +316,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         const params = body.params ?? {};
         const name = cleanText(body.name, 24);
         this.sawAgent(name);
-        if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name));
+        if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name, ip));
         if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
         return Response.json(
           await this.dispatchRpc(body.method, body.method === "applyCommand" && name ? { ...params, by: name } : params)
@@ -298,6 +353,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
           title: cleanText(url.searchParams.get("title"), 120),
           duration: Number(url.searchParams.get("duration")) || 0,
           singer: cleanText(url.searchParams.get("singer"), 24),
+          ip,
         });
         this.notice(song.singer, "add", song.title);
         return Response.json({ ok: true, id: song.id });
@@ -316,7 +372,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       }
     } catch (err) {
       if (!(err instanceof RoomError)) throw err;
-      const status = err.code === "locked" || err.code === "bad_password" ? 401 : err.code === "too_many_tries" ? 429 : err.code === "not_found" ? 404 : 400;
+      const status = err.code === "locked" || err.code === "bad_password" ? 401 : err.code === "too_many_tries" || err.code === "busy" ? 429 : err.code === "not_found" ? 404 : 400;
       return Response.json({ ok: false, connected: true, room: this.roomCode, code: err.code, error: err.message }, { status });
     }
 
@@ -330,6 +386,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       ws.send("pong");
       return;
     }
+    if (!this.withinTraffic(ws, message)) {
+      ws.close(1008, "Too many messages.");
+      return;
+    }
 
     let msg: Record<string, unknown>;
     try {
@@ -338,6 +398,11 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return;
     }
     if (!msg || typeof msg !== "object") return;
+    // The room was deleted while this page stayed open. It opens a new one when it connects again.
+    if (!this.exists()) {
+      ws.close(1000, "This room no longer exists.");
+      return;
+    }
     await this.ready();
 
     if (msg.type === "ping") {
@@ -355,8 +420,27 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     }
   }
 
+  /** False once a page sends far more than the app ever does. */
+  private withinTraffic(ws: WebSocket, message: string): boolean {
+    if (message.length > MAX_MESSAGE_CHARS) return false;
+    const now = Date.now();
+    let t = this.traffic.get(ws);
+    if (!t || now - t.since > MESSAGE_WINDOW_MS) {
+      t = { since: now, messages: 0, changes: 0 };
+      this.traffic.set(ws, t);
+    }
+    return ++t.messages <= MAX_MESSAGES;
+  }
+
   private async handleMessage(ws: WebSocket, msg: Record<string, unknown>): Promise<unknown> {
     const att = this.att(ws);
+
+    // These write to storage. State, replies and player controls do not.
+    if (["hello", "auth", "ended", "rename", "stage", "queue", "settings"].includes(String(msg.type))) {
+      const t = this.traffic.get(ws);
+      if (t && ++t.changes > MAX_CHANGES) throw busy();
+      if (msg.type !== "hello") await this.touch();
+    }
 
     if (msg.type === "hello") {
       att.clientId = cleanText(msg.clientId, 40) || crypto.randomUUID();
@@ -594,19 +678,28 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     duration: number;
     singer: string;
     kind?: string;
+    /** Who uploads, for the daily limits. */
+    ip?: string;
   }): Promise<SongRow> {
     const size = input.data?.byteLength ?? 0;
     if (input.data && size === 0) throw new RoomError("empty_file", "That file is empty.");
     if (size > MAX_SONG_BYTES) throw new RoomError("too_big", "A song file can be at most 5 MB.");
     const singer = input.singer || "Guest";
-    const songs = this.songs();
-    if (songs.length >= MAX_SONGS || songs.reduce((a, s) => a + s.size, 0) + size > MAX_ROOM_BYTES) {
-      throw new RoomError("room_full", "The queue is full. Remove a few songs first.");
-    }
-    const waiting = this.upcoming().filter((s) => s.singer.toLowerCase() === singer.toLowerCase()).length;
-    if (this.limit && waiting >= this.limit) {
-      throw new RoomError("over_limit", `${singer} already has ${waiting} song(s) waiting; this room allows ${this.limit} each.`);
-    }
+    const queueWithSpace = (): SongRow[] => {
+      const songs = this.songs();
+      if (songs.length >= MAX_SONGS || songs.reduce((a, s) => a + s.size, 0) + size > MAX_ROOM_BYTES) {
+        throw new RoomError("room_full", "The queue is full. Remove a few songs first.");
+      }
+      const waiting = this.upcoming().filter((s) => s.singer.toLowerCase() === singer.toLowerCase()).length;
+      if (this.limit && waiting >= this.limit) {
+        throw new RoomError("over_limit", `${singer} already has ${waiting} song(s) waiting; this room allows ${this.limit} each.`);
+      }
+      return songs;
+    };
+    queueWithSpace();
+    if (size && !(await allowUpload(this.env, input.ip ?? "unknown", size))) throw busy();
+    // Looked at again, because other songs may have arrived during the wait.
+    const songs = queueWithSpace();
 
     const song: SongRow = {
       id: crypto.randomUUID(),
@@ -698,7 +791,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   /** Queue commands from MCP: songs are named by title, or by their number in the waiting list. */
-  private async agentQueue(action: string, params: Record<string, unknown>, name: string): Promise<unknown> {
+  private async agentQueue(action: string, params: Record<string, unknown>, name: string, ip: string): Promise<unknown> {
     const singer = cleanText(params.singer, 24) || name;
     let title: string | undefined;
     let report: Record<string, unknown> = {};
@@ -720,12 +813,13 @@ export class PianoRoom extends DurableObject<PianoEnv> {
               title: files.length === 1 ? cleanText(params.title, 120) : "",
               duration: 0,
               singer,
+              ip,
             });
             added++;
           } catch (err) {
             if (!(err instanceof RoomError)) throw err;
             problems.push(`${filename}: ${err.message}`);
-            if (err.code === "over_limit" || err.code === "room_full") {
+            if (err.code === "over_limit" || err.code === "room_full" || err.code === "busy") {
               problems.push(`${files.length - added - 1} more not added for the same reason`);
               break;
             }
@@ -858,6 +952,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const sql = this.ctx.storage.sql;
     const who = name || "AI";
     const known = this.agents().includes(who);
+    if (known && sql.exec("SELECT 1 FROM agents WHERE name = ? AND seen > ?", who, Date.now() - AGENT_NOTED_MS).toArray().length) return;
     sql.exec("INSERT INTO agents (name, seen) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET seen = excluded.seen", who, Date.now());
     if (!known) this.changed();
   }
@@ -990,6 +1085,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   private async left(ws: WebSocket): Promise<void> {
+    if (!this.exists()) return;
     await this.ready();
     if (this.att(ws).stage) {
       this.latestState = null;
