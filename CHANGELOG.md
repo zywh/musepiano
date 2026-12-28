@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.19.0 - 2026-12-28
+
+### Added
+
+- **Several devices play one song together.** Open the room on another phone or computer and press **Play along here** in the queue panel. Each device chooses its own parts: a phone can play only the drums, and a laptop only the piano over MIDI, while the main device plays the rest.
+- Play, pause, position, loop, tempo, key and the mix are shared: a change on any device applies to all of them. Each device keeps its own parts, output, volume and timing.
+- **Timing** on each device makes up for speakers that sound late, such as Bluetooth ones.
+- New MCP tool `karaoke_devices`: lists the devices, lets one play along or fall silent, and sets its parts, output, volume and timing.
+
+Rooms work as before until somebody turns this on, and practice links are not affected.
+
 ## 1.18.0 - 2026-12-28
 
 ### Added

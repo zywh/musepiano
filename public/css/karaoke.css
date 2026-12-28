@@ -230,3 +230,22 @@
   .practice-pick { flex: 1 1 100%; }
   .practice-pick select { flex: 1; max-width: none; min-height: 44px; font-size: 16px; }
 }
+
+/* Several devices playing together */
+.devices { display: flex; flex-direction: column; gap: 8px; }
+.devices .panel-label, .devices .help-text { margin: 0; }
+.devices > .btn { align-self: flex-start; }
+.device { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+.device-head { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; justify-content: center; padding: 7px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.device-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.device-tag { margin-left: 8px; color: var(--gold-bright); font-size: 12px; font-weight: 500; }
+.device-parts { color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+.device-warn { margin: 0; color: var(--amber); font-size: 13px; }
+.device .device-warn { padding-bottom: 8px; }
+.part-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; }
+.part-chip { min-height: 34px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.part-chip[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-bright); font-weight: 600; }
+.device-timing { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.device-timing strong { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+.device > .help-text { padding: 6px 0 10px; }
+.device > .btn { margin-bottom: 12px; }
