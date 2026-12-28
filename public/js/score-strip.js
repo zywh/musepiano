@@ -97,3 +97,45 @@ export function pageStart({ bars }, tick, playhead, scroll, view) {
   // A bar that is wider than the page is turned in the middle.
   return playhead - bar.x <= view * 0.8 ? bar.x : playhead - view * 0.08;
 }
+
+const MIN_SHRINK = 0.65; // A bar that is still too wide at this size gets its notes closer together instead
+
+/**
+ * The bars in lines below each other, as on paper. `room` is the width for the bars of one line. Each line is
+ * { from, bars, width, shrink }: the bars again, now counted from the left edge of the line and stretched to fill
+ * it, and how much smaller the line has to be drawn because its only bar is too wide.
+ */
+export function breakLines({ bars }, room) {
+  const lines = [];
+  let at = 0;
+  while (at < bars.length) {
+    let to = at + 1;
+    let width = bars[at].width;
+    while (to < bars.length && width + bars[to].width <= room) width += bars[to++].width;
+    const shrink = Math.min(1, Math.max(MIN_SHRINK, room / width));
+    const own = bars.slice(at, to);
+    // The end of a song is not pulled apart to fill its line.
+    const fill = to === bars.length && width < room * 0.75 ? width : room / shrink;
+    const notes = own.reduce((sum, bar) => sum + bar.room, 0);
+    const stretch = Math.max(0.2, (notes + fill - width) / notes);
+    let x = 0;
+    const placed = own.map((bar) => {
+      const out = { ...bar, x, room: bar.room * stretch, width: bar.width + bar.room * (stretch - 1) };
+      x += out.width;
+      return out;
+    });
+    lines.push({ from: at, bars: placed, width: x, shrink });
+    at = to;
+  }
+  return lines;
+}
+
+/**
+ * The line at the top of the page, when `top` is there now and a page holds `rows` lines. The music stands still
+ * until the playhead comes to the last line of the page; then that line moves to the top, so that the singer can
+ * always read ahead.
+ */
+export function pageTop(line, top, rows, count) {
+  const last = top + rows >= count ? line + 1 <= top + rows + 0.05 : line + 2 <= top + rows + 0.05;
+  return line >= top - 0.05 && last ? top : Math.max(0, Math.min(count - rows, line));
+}

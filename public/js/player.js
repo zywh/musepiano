@@ -85,6 +85,7 @@ export class ChoirPlayer {
     this.keyboardVisible = true;
     this.activeProfileId = getActiveProfileId();
     this.currentMix = '';
+    this.alone = null; // The part that is practised alone: { index, timbre }, with its own sound while it plays as a piano
     this.statusText = 'Load a score file or try the Demo Choir Piece';
 
     this.startCtx = 0;
@@ -180,7 +181,7 @@ export class ChoirPlayer {
     if (changes.drum != null) k.drum = !!changes.drum;
     if (changes.drum && this.drumsRemoved()) {
       this.tracks.forEach((tr) => { if (isDrums(tr)) tr.removed = false; });
-      saveParts(this.score, this.tracks);
+      this.saveParts();
     }
     if (changes.drumKit in DRUM_KITS) k.drumKit = changes.drumKit;
     if (DRUM_STYLES.includes(changes.drumStyle)) k.drumStyle = changes.drumStyle;
@@ -385,6 +386,7 @@ export class ChoirPlayer {
     this.score = score;
     this.tempoMap = createTempoMap(score.played.tempos, score.tpb);
     this.transpose = 0;
+    this.alone = null;
     this.tracks = score.tracks.map((t, order) => ({
       ...t,
       ...NOT_CUSTOMIZED,
@@ -421,6 +423,7 @@ export class ChoirPlayer {
     this.loopStart = 1;
     this.loopEnd = Math.min(4, score.measures.length);
     this.currentMix = '';
+    this.soundAlone(); // All other parts may have been removed
     this.lastMeasure = 1;
 
     this.mixer.newSong();
@@ -853,10 +856,19 @@ export class ChoirPlayer {
     // Removing the only part that is on would leave silence.
     if (heard && shownParts(this.tracks).every((tr) => tr.mute)) shownParts(this.tracks).forEach((tr) => { tr.mute = false; });
 
-    saveParts(this.score, this.tracks);
+    this.saveParts();
     if (copies.length || reset) this.buildExtras(); // Copies take MIDI channels
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return this.state().tracks;
+  }
+
+  /** Remember the parts. The piano that a part plays as while it is alone is not its own sound. */
+  saveParts() {
+    saveParts(this.score, this.tracks.map((tr) => ({ ...tr, timbre: this.ownTimbre(tr) })));
+  }
+
+  ownTimbre(tr) {
+    return (this.alone?.index === tr.index && this.alone.timbre) || tr.timbre;
   }
 
   /** The parts there are, for a message to somebody who named another one. */
@@ -870,6 +882,10 @@ export class ChoirPlayer {
     this.tracks[i].removed = true;
     this.mixer.solos.delete(`part${i + 1}`);
     this.audio.stopTimbre(i, this.tracks[i].timbre);
+    if (this.alone?.index === i) {
+      this.tracks[i].timbre = this.ownTimbre(this.tracks[i]);
+      this.alone = null;
+    }
     const channelOf = (tr) => (isDrums(tr) ? 9 : tr.channel);
     const channel = channelOf(this.tracks[i]);
     if (!shownParts(this.tracks).some((tr) => channelOf(tr) === channel)) this.audio.silenceMidi(channel);
@@ -900,7 +916,7 @@ export class ChoirPlayer {
       ...src, ...NOT_CUSTOMIZED, index, channel, label, color,
       copyOf: source,
       copyNo: copyNo || [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !numbers.includes(n)),
-      timbre: timbre || (src.timbre === 'grand-piano' ? 'strings' : 'grand-piano'),
+      timbre: timbre || (this.ownTimbre(src) === 'grand-piano' ? 'strings' : 'grand-piano'),
       mute: false, vol: 0.8, strip: null, loadState: '', lastOn: 0,
     };
     // Beside the part that it was made from.
@@ -937,13 +953,37 @@ export class ChoirPlayer {
     return Object.keys(PART_KEYS).find((role) => PART_KEYS[role].some((a) => norm(a) === norm(q)));
   }
 
+  /** After parts were turned on or off. */
+  partsSwitched() {
+    this.soundAlone();
+    this.dispatch('piano:statechange');
+  }
+
+  /** In practice, a part that plays alone sounds as a piano, which is easy to pitch from. With other parts it has its own sound. */
+  soundAlone() {
+    const on = this.inKaraoke ? [] : shownParts(this.tracks).filter((tr) => !tr.mute);
+    const index = on.length === 1 && this.tracks.length > 1 && !isDrums(on[0]) ? on[0].index : -1;
+    if (index === (this.alone?.index ?? -1)) return;
+    const mix = this.currentMix;
+    const last = this.alone;
+    this.alone = null;
+    if (last?.timbre) this.setTimbre(last.index, last.timbre);
+    if (index >= 0) {
+      const { timbre } = this.tracks[index];
+      this.setTimbre(index, 'grand-piano');
+      this.alone = { index, timbre };
+      if (this.tracks[index].copyOf != null) this.saveParts();
+    }
+    this.currentMix = mix;
+  }
+
   solo(q) {
     const i = this.findTrack(q);
     if (i < 0) { this.setStatus(`Part not found: ${q}`); return false; }
     this.mixer.solos.clear();
     this.tracks.forEach((tr, j) => { tr.mute = j !== i; });
     this.setStatus(`Solo: ${partTitle(this.tracks[i])}`);
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -951,7 +991,7 @@ export class ChoirPlayer {
     this.mixer.solos.clear();
     this.tracks.forEach((tr) => { tr.mute = false; });
     this.setStatus('All parts on');
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -961,7 +1001,7 @@ export class ChoirPlayer {
     if (!tr) return false;
     tr.mute = !tr.mute;
     this.setStatus(`${partTitle(tr)} ${tr.mute ? 'muted' : 'unmuted'}`);
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -970,7 +1010,7 @@ export class ChoirPlayer {
     if (i < 0 || !this.tracks[i]) return false;
     this.tracks[i].mute = !!on;
     this.setStatus(`${partTitle(this.tracks[i])} ${this.tracks[i].mute ? 'muted' : 'unmuted'}`);
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -997,12 +1037,13 @@ export class ChoirPlayer {
     if (tr.timbre && tr.timbre !== timbre) this.audio.stopTimbre(i, tr.timbre);
     const wasDrums = isDrums(tr);
     tr.timbre = timbre;
+    if (this.alone?.index === i) this.alone.timbre = null; // Someone chose this sound, so it stays
     if (kit && this.inKaraoke && this.karaoke.drumKit !== kit) {
       this.karaoke.drumKit = kit;
       this.audio.setDrumKit(kit);
       this.saveKaraoke();
     }
-    if (tr.copyOf != null) saveParts(this.score, this.tracks);
+    if (tr.copyOf != null) this.saveParts();
     if (isDrums(tr) !== wasDrums) { // The generated drums give way to the song's own
       this.buildExtras();
       this.dispatch('piano:statechange');
@@ -1040,7 +1081,7 @@ export class ChoirPlayer {
       tr.mute = wantPiano ? !isP : isP;
     });
     this.setStatus(wantPiano ? 'Piano only' : 'Voices only');
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -1051,7 +1092,7 @@ export class ChoirPlayer {
       this.setVolume(i, t.role === 'piano' || isPianoName(t.name) ? 85 : 25);
     });
     this.setStatus('Karaoke levels: quiet voice guide');
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -1063,7 +1104,7 @@ export class ChoirPlayer {
     this.mixer.solos.clear();
     this.tracks.forEach((tr, j) => { tr.mute = j !== next; });
     this.setStatus(`Solo: ${partTitle(this.tracks[next])}`);
-    this.dispatch('piano:statechange');
+    this.partsSwitched();
     return true;
   }
 
@@ -1210,6 +1251,7 @@ export class ChoirPlayer {
     this.audio.hum?.silence();
     this.audio.stopSung();
     if (!this.inKaraoke) this.mixer.closeMics();
+    this.soundAlone();
     this.applyInstruments();
     this.buildExtras();
     this.mixer.preload();
@@ -1326,14 +1368,6 @@ export class ChoirPlayer {
     if (cmd.saveProfile) parts.push(this.saveCurrentProfile(String(cmd.saveProfile)).name);
     if (cmd.deleteProfile) deleteProfile(String(cmd.deleteProfile));
     if (cmd.masterVol != null) this.setMasterVolume(Number(cmd.masterVol));
-    if (cmd.timbre != null) {
-      const t = String(cmd.timbre);
-      const ci = t.indexOf(':');
-      if (ci > 0) this.setTimbre(t.slice(0, ci), t.slice(ci + 1));
-      else if (DRUM_TIMBRES[t]) this.tracks.forEach((tr, i) => { if (tr.percussion) this.setTimbre(i, t); });
-      else this.tracks.forEach((tr, i) => { if (tr.role !== 'piano' && !isPianoName(tr.name)) this.setTimbre(i, t); });
-    }
-    if (cmd.mix != null) this.setMix(String(cmd.mix));
     if (cmd.karaoke != null) {
       this.setView(cmd.karaoke ? 'karaoke' : 'score');
       if (cmd.karaoke) this.karaokeLevels();
@@ -1364,7 +1398,6 @@ export class ChoirPlayer {
       if (!this.tracks[tr.index]) throw new Error(`There is no track ${tr.index}. The song has ${this.tracks.length}, counted from 0.`);
       if (tr.mute != null) this.setMute(tr.index, !!tr.mute);
       if (tr.vol != null) this.setVolume(tr.index, tr.vol);
-      if (tr.timbre) this.setTimbre(tr.index, tr.timbre);
     }
     if (cmd.vol != null) {
       const [p, v] = String(cmd.vol).split(':');
@@ -1393,6 +1426,17 @@ export class ChoirPlayer {
     const a = cmd.action || 'status';
     if (a === 'next') { this.nextPart(1); parts.push(zh ? '下一声部' : 'Next'); }
     else if (a === 'prev') { this.nextPart(-1); parts.push(zh ? '上一声部' : 'Prev'); }
+
+    // After the parts, because a part that is left alone changes to the piano, and a sound that was asked for wins.
+    if (cmd.timbre != null) {
+      const t = String(cmd.timbre);
+      const ci = t.indexOf(':');
+      if (ci > 0) this.setTimbre(t.slice(0, ci), t.slice(ci + 1));
+      else if (DRUM_TIMBRES[t]) this.tracks.forEach((tr, i) => { if (tr.percussion) this.setTimbre(i, t); });
+      else this.tracks.forEach((tr, i) => { if (tr.role !== 'piano' && !isPianoName(tr.name)) this.setTimbre(i, t); });
+    }
+    if (cmd.mix != null) this.setMix(String(cmd.mix));
+    for (const tr of Array.isArray(cmd.tracks) ? cmd.tracks : []) if (tr.timbre) this.setTimbre(tr.index, tr.timbre);
 
     if (cmd.measure != null) {
       this.setFrom(Number(cmd.measure), cmd.pass);
