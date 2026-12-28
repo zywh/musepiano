@@ -21,6 +21,7 @@ const HELP = {
         <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page.</li>
         <li><b>From a link.</b> Press <b>From a link</b> and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. Tick the songs you want and add them all at once. In Google Drive, share the folder with <b>Anyone with the link</b> first. In practice, the same button is under <b>Setup</b>.</li>
         <li><b>One device makes the sound.</b> The first page in the room plays; the others are remote controls. To move the sound, press <b>Play on this device</b>.</li>
+        <li><b>Play together on several devices.</b> Open the room on another phone or computer and press <b>Play along here</b> in the queue panel. It plays in time with the main device. Tap the parts it should play, for example only the drums on a phone, and only the piano on a laptop with a MIDI keyboard. The main device leaves those parts to it. Play, pause, tempo, key and the mix work from any device and apply to all of them. If one device sounds late, as Bluetooth speakers do, change its <b>Timing</b>.</li>
         <li><b>Change the order.</b> ▶ plays a song now, ↑ moves it to the front, ✕ removes it.</li>
         <li><b>Organiser.</b> The first person in can change who may join. <b>Room settings</b> has the limit of waiting songs per person.</li>
         <li>A room holds up to 30 songs. It is deleted with its songs 7 days after it was last used. At most 10 karaoke rooms can be in use at once, so close a room when you are done: <b>Room settings</b>, <b>Close this room</b> (organiser only).</li></ul>`],
@@ -72,6 +73,7 @@ const HELP = {
         <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。</li>
         <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
         <li><b>只有一台设备出声：</b>最先进房间的页面负责播放，其他人的页面是遥控器。想换设备，按「改为本机播放」。</li>
+        <li><b>多台设备一起播放：</b>在另一部手机或电脑上打开同一个房间，在队列面板里按「本机一起播放」，它就会和主设备同步。再点选这台设备要演奏的声部，比如手机只打鼓，连着 MIDI 键盘的电脑只弹钢琴，主设备会自动让出这些声部。播放、暂停、速度、调和混音在任何一台上都能操作，所有设备一起变。如果某台设备听起来慢了（蓝牙音箱常会这样），调整它的「时间微调」。</li>
         <li><b>调整顺序：</b>▶ 马上唱，↑ 置顶，✕ 删除。</li>
         <li><b>私密房间：</b>组织者（第一个进房间的人）在「谁可以加入」里选「私密」，再设一个密码，其他人和 AI 加入时就要输入密码。新房间默认公开。每人最多排几首在「房间设置」里。</li>
         <li>每个房间最多 30 首歌。7 天没有人用，房间和歌曲会自动删除。全站最多同时开 10 个点歌房，唱完后请组织者在「房间设置」里按「关闭这个房间」。</li></ul>`],

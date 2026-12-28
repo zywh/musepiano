@@ -1396,7 +1396,7 @@ function bindEvents() {
   const openFiles = async (files) => {
     if (!files.length) return;
     closeDrawer();
-    if (api.state().view !== 'karaoke') {
+    if (api.state().view !== 'karaoke' && !mcp.along.active) { // Playing along, only the room's songs count
       await karaoke.openScores(files.map((file) => ({ name: file.name, load: async () => file })));
       return;
     }
@@ -1730,7 +1730,7 @@ window.addEventListener('piano:transposed', () => {
 
 window.addEventListener('piano:statechange', () => renderState(api.state()));
 window.addEventListener('piano:playing', () => renderState(api.state()));
-window.addEventListener('piano:remote-state', () => { if (api.isRemote()) renderState(api.state()); });
+window.addEventListener('piano:remote-state', () => { if (api.isRemote() || api.isFollowing()) renderState(api.state()); });
 window.addEventListener('piano:room', () => renderState(api.state()));
 
 window.addEventListener('piano:stopped', () => {
@@ -1798,7 +1798,7 @@ window.addEventListener('resize', () => karaokeBg.resize());
 
 /* ===== Boot ===== */
 initScoreRenderer();
-karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, closeDrawer });
+karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, openDrawer, closeDrawer });
 bindEvents();
 renderMcpUi();
 renderMcpLog();

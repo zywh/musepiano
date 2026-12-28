@@ -32,7 +32,7 @@ const SERVER_INSTRUCTIONS =
   "Combine voice commands into a single `piano_control` call whenever possible. " +
   "To turn single instruments or voices on or off, use its `on` and `off` with their names. " +
   "When someone asks for a new karaoke room (开一个卡拉OK房间), call `karaoke_create_room`, give them its `roomLink`, and pass the new room code with every later call. " +
-  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. `karaoke_close_room` ends a room when the person is done with it. " +
+  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. For several devices that play together, each with its own parts, use `karaoke_devices`. `karaoke_close_room` ends a room when the person is done with it. " +
   "A private room needs its key in the URL (?key=), or the password or key in the `password` argument.";
 
 const ROOM_PROP = {
@@ -579,6 +579,42 @@ TOOLS.push({
   },
 });
 
+TOOLS.push({
+  name: "karaoke_devices",
+  description:
+    "Several phones and computers playing one song together in the room (多台设备同步播放), each with its own parts and output, e.g. a phone as the drums and a laptop with a MIDI piano as the piano. With no arguments: every device, whether it plays, and which parts. With `devices`: let a device play along or fall silent, choose its parts, output, volume and timing. The main device leads, and all others follow its play, pause, position, tempo, key and mix, which the other tools change. A device that has chosen parts takes them over from the devices set to 'rest', so in the example only the phone and the laptop need setting.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      devices: {
+        type: "array",
+        description: "Changes to devices, e.g. [{ device: 'Amy', play: true, parts: ['drums'] }]. Settings that are left out stay as they are.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["device"],
+          properties: {
+            device: { type: "string", description: "Its id from the list, the name of its user, or 'main'." },
+            play: { type: "boolean", description: "Whether it plays along. It starts making sound, so ask its user first. To move the lead to another device, use karaoke_room `playOn`." },
+            parts: {
+              type: "array",
+              items: { type: "string" },
+              description: "The parts it plays: names as in piano_list_tracks, 'drums', or added instruments. ['rest'] is everything that no other device has chosen (the default), [] is nothing. Kept for the next songs. A part that is muted in the mix stays silent everywhere. Guide voice, microphones and metronome always play on the main device.",
+            },
+            output: { type: "string", enum: ["speakers", "midi", "auto"], description: "Where this device sends its sound." },
+            midiDevice: { type: "string", description: "Name, or part of the name, of the MIDI device connected to it." },
+            volume: { type: "integer", minimum: 0, maximum: 100, description: "Volume of its built-in sound." },
+            shiftMs: { type: "integer", minimum: -1000, maximum: 1000, description: "Timing correction in ms, when it is heard too early or too late: negative plays earlier. Bluetooth speakers often need -100 to -300." },
+          },
+        },
+      },
+      room: ROOM_PROP,
+      password: PASSWORD_PROP,
+    },
+  },
+});
+
 interface JsonRpcRequest {
   jsonrpc?: string;
   id?: string | number | null;
@@ -765,6 +801,11 @@ async function executeTool(
     }
     case "karaoke_mixer": {
       rpcMethod = "mixer";
+      rpcParams = rest;
+      break;
+    }
+    case "karaoke_devices": {
+      rpcMethod = "devices";
       rpcParams = rest;
       break;
     }

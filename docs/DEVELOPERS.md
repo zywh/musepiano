@@ -16,13 +16,20 @@ MusePiano is a static web app plus a small Cloudflare Worker:
   - `POST /api/links` and `POST /api/links/file` — list the score files behind a link, and fetch one of them. Both take `{ "url": "…" }` and need the `X-Room-Key` header, which may be empty.
   - `POST /api/rooms/XXXX/join` — what the phone join page asks: checks the password and returns the room key.
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
-- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_close_room`, `karaoke_mixer`).
+- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_close_room`, `karaoke_mixer`, `karaoke_devices`).
 
 There is no account system. A room's queue, songs (at most 30 playing or waiting, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 7 days after the room was last used.
 
 ### How a karaoke room plays
 
 One page is the **stage**: it makes the sound and answers playback commands. The first display in is the stage, and any member can take over. Phones that joined by QR code (`?remote=1`) become the stage only when someone asks for it. The other pages show the stage's state and send it commands. The server owns the queue: each change of song raises `seq`, the stage loads the song for that `seq`, and reports `ended` when it is done.
+
+Other pages can **play along** with the stage. This is off until somebody turns it on for that page.
+
+- *Shared control:* controls on such a page still go to the stage. The stage's `state` broadcast carries the mix, which the others copy, and `sync`: a score position and the server time at which it is heard.
+- *Clock:* each page estimates the server's clock from `time` messages, as NTP does, and uses the quickest answers. Differences below 80 ms are made up without a gap; larger ones make the page start again at the right place.
+- *Output delay:* each page subtracts its browser's reported output latency and the user's own `shiftMs`.
+- *Parts:* a page's choice is a list of keys such as `drums` or `tenor` that also fit the next song, or `null` for what no other page has chosen. Every page works out from the member list what it should sound. The choice filters the shared mix and never changes it.
 
 | File | Role |
 |---|---|
@@ -31,6 +38,9 @@ One page is the **stage**: it makes the sound and answers playback commands. The
 | `public/js/qr.js` | QR code encoder |
 | `public/js/room-api.js` | `PlayerAPI` for the controls, local or forwarded to the stage |
 | `public/js/mcp-client.js` | WebSocket connection, room state, song upload and download |
+| `public/js/play-along.js` | Playing along with the stage: opening its song, following its position, sharing out the parts |
+| `public/js/room-clock.js`, `public/js/device-parts.js` | The clock that a room's pages share; which parts sound on which page |
+| `public/js/devices-view.js` | The "Play together" section of the queue panel |
 | `public/js/room-access.js` | The public / private control, in the queue panel and in Setup |
 | `public/js/drums.js` | Drum patterns and the two synthesised kits |
 | `public/js/hum.js` | Finds the tune and hums it |
@@ -142,6 +152,7 @@ These routes follow the MCP standard and should work, but they are **not persona
 | `karaoke_room` | Who is here, the room's address, the invitation link, which page makes the sound; for the organiser's agent, password, autoplay and song limit |
 | `karaoke_close_room` | For the organiser's agent: closes the room and deletes its songs. Without `confirm: true` it only reports what would be deleted |
 | `karaoke_mixer` | Mixing desk: added instruments, microphones with live pitch, volume, tone, reverb, pan, mute and solo per channel, automatic balance |
+| `karaoke_devices` | Several devices playing together: which ones play, and the parts, output, volume and timing of each |
 
 Fallbacks when MCP is unavailable: the page also accepts `PlayerAPI.applyCommand({...})` in the browser console of the same machine, and URL-hash commands such as `https://musepiano.ca/#solo=tenor&jump=12&tempo=85&view=score`. Both are documented in [SKILL.md](../public/SKILL.md).
 

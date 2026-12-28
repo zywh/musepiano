@@ -36,6 +36,8 @@ export interface RpcResult {
 }
 
 interface PendingRpc {
+  /** The page that was asked. */
+  device: string;
   resolve: (value: RpcResult) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -50,7 +52,25 @@ interface Attachment {
   remote: boolean;
   /** Somebody learning the songs alone. Their page never makes the room's sound. */
   practice?: boolean;
+  /** Names the page for the others in the room. The clientId stays secret, because it can take the stage back. */
+  device?: string;
+  /** Set for a page that plays along with the stage, and how it does. */
+  along?: Along;
+  /** The same page has connected again, so this connection has probably broken off. */
+  stale?: boolean;
   ip: string;
+}
+
+/** How a page plays together with the others. Kept short: an attachment holds 2 KB. */
+interface Along {
+  plays: boolean;
+  /** The parts it plays, or null for those that no other page has chosen. */
+  parts: string[] | null;
+  shiftMs: number;
+  /** The browser waits for a tap before the page can sound. */
+  blocked: boolean;
+  output: string;
+  midiDevice: string;
 }
 
 interface SongRow extends Record<string, SqlStorageValue> {
@@ -91,6 +111,8 @@ const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
 const MAX_BULK = 30;
 const AGENT_SEEN_MS = 30 * 60 * 1000;
 const AGENT_NOTED_MS = 5 * 60 * 1000;
+const MAX_SHIFT_MS = 1000;
+const MAX_PARTS_CHARS = 600;
 const PBKDF2_ITERATIONS = 100_000;
 
 export function normalizeRoom(raw: string | null | undefined): string {
@@ -106,6 +128,26 @@ const cleanText = (v: unknown, max: number): string =>
   typeof v === "string"
     ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max)
     : "";
+
+function cleanAlong(raw: unknown): Along {
+  const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  let parts: string[] | null = null;
+  if (Array.isArray(a.parts)) {
+    parts = [];
+    for (const p of a.parts) {
+      const part = cleanText(p, 48);
+      if (part && parts.join().length + part.length < MAX_PARTS_CHARS) parts.push(part);
+    }
+  }
+  return {
+    plays: a.plays === true,
+    parts,
+    shiftMs: Math.max(-MAX_SHIFT_MS, Math.min(MAX_SHIFT_MS, Math.round(Number(a.shiftMs)) || 0)),
+    blocked: a.blocked === true,
+    output: a.output === "midi" ? "midi" : "speakers",
+    midiDevice: cleanText(a.midiDevice, 40),
+  };
+}
 
 const hex = (buf: ArrayBuffer | Uint8Array): string =>
   [...new Uint8Array(buf as ArrayBuffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -404,6 +446,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         this.sawAgent(name);
         if (body.method.startsWith("queue.")) return reply(await this.agentQueue(body.method.slice(6), params, name, ip));
         if (body.method === "close") return reply(await this.agentClose(params, isHost, name));
+        if (body.method === "devices") return reply(await this.agentDevices(params, name));
         if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
         return Response.json(
           await this.dispatchRpc(body.method, body.method === "applyCommand" && name ? { ...params, by: name } : params)
@@ -490,6 +533,11 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       ws.close(1000, "This room no longer exists.");
       return;
     }
+    // The room's clock, for pages that play together. Answered at once, because the way there and back is measured.
+    if (msg.type === "time") {
+      if (this.att(ws).authed) this.send(ws, { type: "time", t: msg.t, now: Date.now() });
+      return;
+    }
     await this.ready();
 
     if (msg.type === "ping") {
@@ -523,7 +571,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const att = this.att(ws);
 
     // These write to storage. State, replies and player controls do not.
-    if (["hello", "auth", "ended", "rename", "stage", "queue", "settings"].includes(String(msg.type))) {
+    if (["hello", "auth", "ended", "rename", "stage", "queue", "settings", "along", "device"].includes(String(msg.type))) {
       const t = this.traffic.get(ws);
       if (t && ++t.changes > MAX_CHANGES) throw busy();
       await this.touch();
@@ -534,6 +582,16 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       att.name = cleanText(msg.name, 24);
       att.practice = msg.practice === true;
       att.remote = msg.remote === true || att.practice;
+      att.device ??= this.newDeviceId();
+      att.along = cleanAlong(att.practice ? null : msg.along);
+      // The same page over an earlier connection that broke off must not keep parts to itself until it times out.
+      for (const old of this.getOpenSockets(ws)) {
+        const o = this.att(old);
+        if (o.clientId !== att.clientId) continue;
+        o.stale = true;
+        if (o.along) o.along.plays = false;
+        old.serializeAttachment(o);
+      }
       const hostKey = this.meta("hostKey");
       let newHostKey: string | undefined;
       if (hostKey && msg.hostKey === hostKey) att.host = true;
@@ -578,7 +636,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
       case "response": {
         const entry = typeof msg.id === "string" ? this.pending.get(msg.id) : undefined;
-        if (!entry || !att.stage) return;
+        if (!entry || entry.device !== att.device) return;
         clearTimeout(entry.timer);
         this.pending.delete(msg.id as string);
         entry.resolve({
@@ -611,6 +669,24 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         this.changed();
         return;
 
+      case "along":
+        if (att.practice) throw new RoomError("bad_request", "A practice page plays only for itself.");
+        att.along = cleanAlong(msg);
+        ws.serializeAttachment(att);
+        this.changed();
+        return;
+
+      // Another device's part of the music, set from this page.
+      case "device": {
+        const target = this.members().find((s) => this.att(s).device === msg.device && !this.att(s).practice);
+        if (!target) throw new RoomError("no_device", "That device is no longer in the room.");
+        // Only its own user, or somebody's agent, lets a silent device make sound.
+        const { play, ...change } = (msg.change ?? {}) as Record<string, unknown>;
+        const res = await this.askPage(target, "device", { ...change, ...(play === false ? { play } : {}), by: att.name || "Guest" });
+        if (!res.ok) throw new RoomError("no_device", res.error ?? "The device did not respond.");
+        return;
+      }
+
       case "control": {
         const res = await this.dispatchRpc("applyCommand", {
           ...(msg.cmd as Record<string, unknown> | undefined),
@@ -638,6 +714,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         await this.close(att.name, ws);
         return;
     }
+  }
+
+  private newDeviceId(): string {
+    const used = new Set(this.getOpenSockets().map((s) => this.att(s).device));
+    let id: string;
+    do id = `d${100 + (crypto.getRandomValues(new Uint16Array(1))[0] % 900)}`;
+    while (used.has(id));
+    return id;
   }
 
   private welcome(ws: WebSocket, newHostKey?: string): void {
@@ -1046,7 +1130,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     }
     if (params.playOn != null) {
       const q = String(params.playOn).trim().toLowerCase();
-      const members = this.members();
+      const members = this.reachable();
       const target =
         q === "display"
           ? (members.find((ws) => !this.att(ws).remote && this.att(ws).host) ?? members.find((ws) => !this.att(ws).remote))
@@ -1072,6 +1156,59 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       }),
       agents: this.agents(),
       ...(stage ? {} : { warning: "The main display is not open, so nothing will sound. Open roomLink on the computer connected to the speakers." }),
+    };
+  }
+
+  /** The devices from MCP: who plays what, and changes to it. */
+  private async agentDevices(params: Record<string, unknown>, by: string): Promise<unknown> {
+    const problems: string[] = [];
+    const candidates = () => this.reachable().filter((ws) => !this.att(ws).practice);
+    const nameOf = (ws: WebSocket) => this.att(ws).name || "Guest";
+    for (const item of Array.isArray(params.devices) ? params.devices.slice(0, MAX_BULK) : []) {
+      const { device, ...change } = (item ?? {}) as Record<string, unknown>;
+      const q = String(device ?? "").trim().toLowerCase();
+      const pages = candidates();
+      const byId = pages.filter((ws) => this.att(ws).device === q || (q === "main" && this.att(ws).stage));
+      const found = byId.length ? byId : pages.filter((ws) => nameOf(ws).toLowerCase() === q);
+      if (found.length !== 1) {
+        problems.push(found.length ? `Several devices are called "${q}". Use the id.` : `No device "${q}" is in the room.`);
+        continue;
+      }
+      const res = await this.askPage(found[0], "device", { ...change, ...(by ? { by } : {}) });
+      if (!res.ok) problems.push(`${nameOf(found[0])}: ${res.error}`);
+      else if (found[0].readyState === WebSocket.OPEN) {
+        const att = this.att(found[0]);
+        att.along = cleanAlong(res.result);
+        found[0].serializeAttachment(att);
+        this.changed();
+      }
+    }
+    const devices = candidates().map((ws) => {
+      const a = this.att(ws);
+      const along = a.along ?? cleanAlong(null);
+      const plays = a.stage || along.plays;
+      return {
+        device: a.device,
+        name: nameOf(ws),
+        main: a.stage,
+        plays,
+        ...(plays
+          ? {
+              parts: along.parts ?? "rest",
+              output: along.output,
+              ...(along.midiDevice ? { midiDevice: along.midiDevice } : {}),
+              shiftMs: along.shiftMs,
+              ...(along.blocked ? { waiting: "Somebody has to tap this device's screen once before its browser lets it play." } : {}),
+            }
+          : {}),
+      };
+    });
+    return {
+      room: this.roomCode,
+      devices,
+      ...(problems.length ? { problems } : {}),
+      ...(this.stageSocket() ? {} : { warning: "No main device is set, so nothing plays. Use karaoke_room `playOn`." }),
+      note: "The main device leads. Play, pause, tempo, key and the mix apply to all of them through the other tools.",
     };
   }
 
@@ -1199,6 +1336,11 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     return this.getOpenSockets(exclude).filter((ws) => this.att(ws).authed);
   }
 
+  /** The members without connections that their page has replaced. */
+  private reachable(): WebSocket[] {
+    return this.members().filter((ws) => !this.att(ws).stale);
+  }
+
   private broadcast(payload: unknown, exclude?: WebSocket): void {
     for (const ws of this.members(exclude)) this.send(ws, payload);
   }
@@ -1228,12 +1370,13 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       songs: this.songs().map(({ id, title, singer, duration, kind, filename }) => ({ id, title, singer, duration, kind, filename })),
       members: members.map((ws) => {
         const a = this.att(ws);
-        return { name: a.name, host: a.host, stage: a.stage };
+        const { plays = false, parts = null, shiftMs = 0, blocked = false, output = "speakers", midiDevice = "" } = a.along ?? {};
+        return { id: a.device, name: a.name, host: a.host, stage: a.stage, phone: a.remote, plays: plays && !a.stage, parts, shiftMs, blocked, output, midiDevice };
       }),
       agents: this.agents(),
       hasStage: members.some((ws) => this.att(ws).stage),
     };
-    for (const ws of members) this.send(ws, { ...snapshot, isStage: this.att(ws).stage });
+    for (const ws of members) this.send(ws, { ...snapshot, isStage: this.att(ws).stage, you: this.att(ws).device });
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -1247,10 +1390,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private async left(ws: WebSocket): Promise<void> {
     if (!this.exists()) return;
     await this.ready();
-    if (this.att(ws).stage) {
-      this.latestState = null;
-      this.failPending();
-    }
+    if (this.att(ws).stage) this.latestState = null;
+    this.failPending(this.att(ws).device);
     this.changed(ws);
   }
 
@@ -1275,8 +1416,9 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (this.stageSocket()) await this.dispatchRpc("applyCommand", { action: "stop" });
   }
 
-  private failPending(): void {
+  private failPending(device: string | undefined): void {
     for (const [id, entry] of this.pending) {
+      if (entry.device !== device) continue;
       clearTimeout(entry.timer);
       this.pending.delete(id);
       entry.resolve({
@@ -1297,8 +1439,13 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return { ok: false, connected: false, room: this.roomCode, error };
     }
 
+    return this.askPage(stage, method, params);
+  }
+
+  /** Have a page do something, and wait for its answer. */
+  private async askPage(page: WebSocket, method: string, params: Record<string, unknown>): Promise<RpcResult> {
     const id = crypto.randomUUID();
-    if (!this.send(stage, { type: "rpc", id, method, params })) {
+    if (!this.send(page, { type: "rpc", id, method, params })) {
       return {
         ok: false,
         connected: false,
@@ -1318,7 +1465,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         });
       }, RPC_TIMEOUT_MS);
 
-      this.pending.set(id, { resolve, timer });
+      this.pending.set(id, { device: this.att(page).device ?? "", resolve, timer });
     });
   }
 }

@@ -30,6 +30,10 @@ const VOICES_ALIASES = new Set(['voices', '人声', '仅人声', '合唱']);
 const PIANO_ALIASES = new Set(['piano', '钢琴', '仅钢琴']);
 const ROLE_ZH = { soprano: '女高', alto: '女低', tenor: '男高', bass: '男低', piano: '钢琴' };
 const KARAOKE_KEY = 'piano.karaoke.v1';
+const LEAD_SEC = 0.12;
+const JOIN_SEC = 0.06; // Time to get ready when joining music that is already playing
+const MAX_NUDGE_SEC = 0.08; // A larger difference from the main device is a jump, not drift
+const MIN_NUDGE_SEC = 0.001;
 const GUIDE_STYLES = ['hum', 'sing'];
 const KARAOKE_DEFAULTS = { drum: true, drumKit: 'acoustic', drumStyle: 'auto', drumVol: 0.7, guide: 'off', guideStyle: 'hum', guideVol: 0.7, instrument: '' };
 const isDrums = (tr) => tr.percussion || !!DRUM_TIMBRES[tr.timbre];
@@ -106,6 +110,10 @@ export class ChoirPlayer {
     this.sungPhrase = null; // The phrase that is sounding, or was last
     this.karaoke = this.restoreKaraoke();
 
+    this.follow = null; // { karaoke } while this page plays along with the room's main device
+    this.hereIds = null; // The mixer channels that sound on this device, or null for all
+    this.leadSec = LEAD_SEC;
+
     this.audio = new AudioEngine({
       onNote: (ev) => this.handleAudioNote(ev),
       notesOf: (id) => this.notesOf(id),
@@ -142,15 +150,21 @@ export class ChoirPlayer {
     }
   }
 
+  /** Whether the karaoke extras sound. A page that plays along sounds like the main device, whatever it shows. */
   get inKaraoke() {
-    return this.view === 'karaoke';
+    return this.follow ? this.follow.karaoke : this.view === 'karaoke';
+  }
+
+  /** Whether a mixer channel is this device's to play, when several devices share the parts. */
+  playsHere(id) {
+    return !this.hereIds || this.hereIds.has(id);
   }
 
   isDrumPart(i) {
     return isDrums(this.tracks[i]);
   }
 
-  /** Whether a part of the song is to be heard now. */
+  /** Whether a part of the song is to be heard now, on this device or another one of the room. */
   partSounds(i) {
     const tr = this.tracks[i];
     if (!tr || tr.mute || tr.removed) return false;
@@ -209,6 +223,7 @@ export class ChoirPlayer {
   }
 
   saveKaraoke() {
+    if (this.follow) return; // These are the room's settings, not this device's own
     if (typeof localStorage !== 'undefined') localStorage.setItem(KARAOKE_KEY, JSON.stringify(this.karaoke));
   }
 
@@ -219,7 +234,7 @@ export class ChoirPlayer {
   }
 
   applyInstruments() {
-    if (!this.score || !this.inKaraoke) return;
+    if (!this.score || !this.inKaraoke || this.follow) return;
     this.applyDrumKit();
     if (this.karaoke.instrument) this.accompanimentTracks().forEach((i) => this.setTimbre(i, this.karaoke.instrument));
   }
@@ -307,7 +322,7 @@ export class ChoirPlayer {
     for (; this.nextDrum < this.drumEvents.length; this.nextDrum++) {
       const e = this.drumEvents[this.nextDrum];
       if (whenOf(e) > ahead) break;
-      if (this.mixer.heard('drums')) this.audio.playDrum(e.pitch, e.vel, whenOf(e) * 1000, 80, this.karaoke.drumVol);
+      if (this.mixer.heard('drums') && this.playsHere('drums') && !this.missed(whenOf(e))) this.audio.playDrum(e.pitch, e.vel, whenOf(e) * 1000, 80, this.karaoke.drumVol);
     }
     const now = performance.now() / 1000;
     if (this.joinSinging && this.playing) {
@@ -330,6 +345,7 @@ export class ChoirPlayer {
 
   /** The notes that a part (by its index) or an added instrument (by its id) plays, as [pitch, velocity]. */
   notesOf(id) {
+    if (!this.playsHere(Number.isInteger(Number(id)) ? `part${Number(id) + 1}` : id)) return []; // Another device needs its recordings
     const events = Number.isInteger(Number(id)) ? this.flatEvents.filter((e) => e.track === Number(id)) : this.mixer.added.find((a) => a.id === id)?.events || [];
     const velocity = (e) => Math.max(1, Math.min(127, Math.round(e.vel)));
     return [...new Map(events.map((e) => [e.pitch * 128 + velocity(e), [e.pitch, velocity(e)]])).values()];
@@ -377,6 +393,152 @@ export class ChoirPlayer {
   setStatus(text) {
     this.statusText = text;
     this.publishState();
+  }
+
+  // ===== Playing along with the room's main device =====
+  /** Take over how the main device sounds, given its state, as far as it differs. */
+  mirror(st) {
+    const karaoke = st.view === 'karaoke';
+    if (!this.follow) this.follow = { karaoke: null };
+    const viewChanged = this.follow.karaoke !== karaoke;
+    Object.assign(this.follow, { karaoke, state: st });
+    // The guide voice, the metronome and the microphones stay with the main device.
+    const want = { ...Object.fromEntries(['drum', 'drumKit', 'drumStyle', 'drumVol'].map((k) => [k, st.karaoke[k]])), guide: 'off' };
+    const changes = Object.fromEntries(Object.entries(want).filter(([k, v]) => this.karaoke[k] !== v));
+    if (Object.keys(changes).length) this.setKaraoke(changes);
+    const otherParts = this.mirrorParts(st.tracks);
+    st.tracks.forEach((from, i) => {
+      const tr = this.tracks[i];
+      if (tr.mute !== from.mute) this.setMute(i, from.mute);
+      if (Math.abs(tr.vol - from.vol) > 0.001) this.setVolume(i, from.vol);
+      if (tr.timbre !== from.timbre) this.setTimbre(i, from.timbre);
+    });
+    const alone = st.tracks.find((tr) => tr.ownTimbre);
+    this.alone = alone ? { index: alone.index, timbre: alone.ownTimbre } : null;
+    this.clickOn = false;
+    const rebuilt = this.mixer.mirror(st.mixer);
+    if (viewChanged || rebuilt || otherParts) {
+      this.buildExtras();
+      this.mixer.preload();
+      this.dispatch('piano:statechange');
+    }
+    if (this.transpose !== st.transpose) this.setTranspose(st.transpose);
+    const { enabled, start, end } = st.loop;
+    if (this.loopEnabled !== enabled || this.loopStart !== start || this.loopEnd !== end) this.setLoop(start, end, enabled);
+  }
+
+  /** Take over which parts there are. Returns whether they differ from before. */
+  mirrorParts(parts) {
+    const same = (keys) => parts.length === this.tracks.length && parts.every((from, i) => keys.every((k) => from[k] === this.tracks[i][k]));
+    const looks = ['label', 'color', 'order', 'removed'];
+    if (same([...looks, 'copyOf', 'copyNo'])) return false;
+    // A copy that was removed has lost its notes.
+    const back = parts.some((from, i) => from.copyOf != null && !from.removed && this.tracks[i]?.removed);
+    if (back || !same(['copyOf', 'copyNo'])) {
+      this.dropCopies();
+      for (const from of parts) if (from.copyOf != null) this.addCopy({ source: from.copyOf, timbre: from.timbre, copyNo: from.copyNo });
+    }
+    parts.forEach((from, i) => {
+      if (from.removed && !this.tracks[i].removed) this.dropPart(i);
+      for (const k of looks) this.tracks[i][k] = from[k];
+    });
+    return true;
+  }
+
+  dropCopies() {
+    while (this.tracks.at(-1)?.copyOf != null) {
+      this.dropPart(this.tracks.length - 1);
+      this.audio.dropChannel(this.tracks.pop().index);
+    }
+  }
+
+  /** Become the main device: the music goes on here with the mix that the room had. */
+  takeLead() {
+    const { karaoke, state } = this.follow;
+    if (karaoke && this.view !== 'karaoke') this.setView('karaoke'); // Only this view has the karaoke extras
+    // The guide comes along too, in this device's own style: a real voice is a large download.
+    for (const k of ['guide', 'guideVol', 'instrument']) this.karaoke[k] = state.karaoke[k];
+    if (this.karaoke.guide !== 'off') this.mixer.lastGuide = this.karaoke.guide;
+    this.clickOn = !!state.clickOn;
+    this.follow = null;
+    this.soundAlone();
+    this.buildExtras();
+    this.mixer.preload();
+    this.mixer.apply();
+    this.dispatch('piano:statechange');
+  }
+
+  /** Stop playing along, and go back to this device's own karaoke settings. */
+  unfollow() {
+    if (!this.follow) return;
+    this.follow = null;
+    this.karaoke = this.restoreKaraoke();
+    this.audio.setDrumKit(this.karaoke.drumKit);
+    this.mixer.restoreOwn();
+    this.dropCopies();
+    this.tracks.forEach((tr, order) => Object.assign(tr, NOT_CUSTOMIZED, { order }));
+    if (this.score) this.restoreParts();
+    this.soundAlone();
+    this.buildExtras();
+    this.dispatch('piano:statechange');
+  }
+
+  /** Where the music is and when, for the devices that play along: a tick, and the clock time at which it is scheduled. */
+  timeline() {
+    return {
+      playing: this.playing,
+      tick: this.playing ? this.startTickPos : this.currentTickPos(),
+      startMs: this.startCtx * 1000,
+      ticks: this.score ? this.score.played.totalTicks : 0,
+    };
+  }
+
+  /**
+   * Be where the main device is. `tick` sounds there at `startMs` of this device's clock. A small difference is
+   * made up without a gap; after a jump the music picks up at the new place. Returns the difference in ms, or null.
+   */
+  alignTo({ tick, startMs, tempoPct }) {
+    const now = performance.now() / 1000;
+    const rate = tempoPct / 100;
+    const start = startMs / 1000;
+    const { secAt, tickAt } = this.tempoMap;
+    const loop = this.loopEnabled ? this.loopRange() : null;
+    const round = loop && loop.end > loop.start ? secAt(loop.end) - secAt(loop.start) : 0;
+    const wrap = (sec) => (round && sec >= secAt(loop.end) ? secAt(loop.start) + ((sec - secAt(loop.start)) % round) : sec);
+    const theirs = secAt(tick) + (now - start) * rate;
+    if (this.playing) {
+      let off = theirs - (secAt(this.startTickPos) + ((now - this.startCtx) * this.tempoPct) / 100);
+      if (round) off -= Math.round(off / round) * round;
+      off /= rate;
+      if (Math.abs(off) < MAX_NUDGE_SEC) {
+        if (tempoPct !== this.tempoPct) {
+          this.startCtx = Math.max(now, start);
+          this.startTickPos = tickAt(Math.max(0, wrap(theirs + (this.startCtx - now) * rate)));
+          this.tempoPct = tempoPct;
+          this.dispatch('piano:statechange');
+        } else if (Math.abs(off) > MIN_NUDGE_SEC) this.startCtx -= off;
+        return off * 1000;
+      }
+    }
+    this.tempoPct = tempoPct;
+    if (start > now + 0.02) this.begin(tick, start);
+    else {
+      const from = tickAt(wrap(theirs + JOIN_SEC * rate));
+      if (from < this.score.played.totalTicks) this.begin(from, now + JOIN_SEC, true);
+    }
+    return null;
+  }
+
+  /** Stand still where the main device does. */
+  restAt(tick, tempoPct) {
+    if (!this.playing && this.tempoPct === tempoPct && Math.round(this.currentTickPos()) === Math.round(tick)) return;
+    const was = this.playing;
+    this.stop(true);
+    this.tempoPct = tempoPct;
+    this.paused = true;
+    this.pausedTick = tick;
+    this.emitTick();
+    this.dispatch(was ? 'piano:stopped' : 'piano:statechange');
   }
 
   // ===== Score loading =====
@@ -597,17 +759,18 @@ export class ChoirPlayer {
     // Samples that are not here in time are replaced by a simple tone until they are.
     await Promise.race([this.mixer.preload(), new Promise((r) => setTimeout(r, 2000))]);
     const resumeTick = this.paused && this.pausedTick != null ? this.pausedTick : this.measureStartTick(this.fromMeasure, this.fromPass);
-    this.stop(true);
+    this.begin(resumeTick, performance.now() / 1000 + this.leadSec);
+    return this.state();
+  }
 
-    this.startTickPos = resumeTick;
+  /** Play from a tick that sounds at a clock time, in seconds. `held`: also strike the notes that began before it. */
+  begin(tick, startCtx, held = false) {
+    this.stop(true);
+    this.startTickPos = tick;
     this.paused = false;
     this.pausedTick = null;
-    this.nextIdx = 0;
-    while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < this.startTickPos) {
-      this.nextIdx++;
-    }
-    this.seekExtras(this.startTickPos);
-    this.startCtx = performance.now() / 1000 + 0.12;
+    this.startCtx = startCtx;
+    this.pickUpAt(tick, held);
     this.playing = true;
     this.lastBeatTick = -Infinity;
     this.lastMeasure = this.currentMeasure();
@@ -618,7 +781,28 @@ export class ChoirPlayer {
 
     this.statusText = this.audio.usingSynth() ? 'Playing (built-in audio)' : `Playing (MIDI: ${this.audio.midiOut?.name || 'device'})`;
     this.dispatch('piano:playing');
-    return this.state();
+  }
+
+  /** Point everything that is still to be played at a tick, and with `held`, strike what is sounding there. */
+  pickUpAt(pos, held) {
+    this.seekExtras(pos);
+    this.nextIdx = 0;
+    while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < pos) {
+      const ev = this.flatEvents[this.nextIdx++];
+      if (!held) continue;
+      const left = this.whenOf(ev.tick + ev.d) - this.startCtx;
+      if (left > 0.08 && this.soundsHere(ev.track)) this.emitScoreNote(ev, this.tracks[ev.track], this.startCtx * 1000, left);
+    }
+    if (held) this.mixer.resume(pos);
+  }
+
+  soundsHere(i) {
+    return this.partSounds(i) && this.playsHere(`part${i + 1}`);
+  }
+
+  /** A page that plays along and was held up leaves out what is long past, instead of playing it all at once. */
+  missed(when) {
+    return !!this.follow && when < performance.now() / 1000 - 0.1;
   }
 
   emitScoreNote(ev, tr, onMs, durSec) {
@@ -657,7 +841,7 @@ export class ChoirPlayer {
       const when = this.whenOf(ev.tick);
       if (when > ahead) break;
       const tr = this.tracks[ev.track];
-      if (this.partSounds(ev.track)) this.emitScoreNote(ev, tr, when * 1000, this.whenOf(ev.tick + ev.d) - when);
+      if (this.soundsHere(ev.track) && !this.missed(when)) this.emitScoreNote(ev, tr, when * 1000, this.whenOf(ev.tick + ev.d) - when);
       this.nextIdx++;
     }
     this.scheduleExtras(ahead);
@@ -695,7 +879,7 @@ export class ChoirPlayer {
       }
     } else if (this.nextIdx >= this.flatEvents.length && now >= this.whenOf(this.score.played.totalTicks) + 0.25) {
       this.stop(false, 'Playback finished');
-      this.dispatch('piano:ended');
+      if (!this.follow) this.dispatch('piano:ended');
     }
   }
 
@@ -870,6 +1054,7 @@ export class ChoirPlayer {
 
   /** Remember the parts. The piano that a part plays as while it is alone is not its own sound. */
   saveParts() {
+    if (this.follow) return; // These are the room's parts, not this device's own
     saveParts(this.score, this.tracks.map((tr) => ({ ...tr, timbre: this.ownTimbre(tr) })));
   }
 
@@ -967,6 +1152,7 @@ export class ChoirPlayer {
 
   /** In practice, a part that plays alone sounds as a piano, which is easy to pitch from. With other parts it has its own sound. */
   soundAlone() {
+    if (this.follow) return; // The main device's sounds count
     const on = this.inKaraoke ? [] : shownParts(this.tracks).filter((tr) => !tr.mute);
     const index = on.length === 1 && this.tracks.length > 1 && !isDrums(on[0]) ? on[0].index : -1;
     if (index === (this.alone?.index ?? -1)) return;
@@ -1164,15 +1350,7 @@ export class ChoirPlayer {
     this.audio.allNotesOff();
     this.startTickPos = pos;
     this.startCtx = Math.max(now, this.startCtx);
-    this.seekExtras(pos);
-    this.nextIdx = 0;
-    while (this.nextIdx < this.flatEvents.length && this.flatEvents[this.nextIdx].tick < pos) {
-      const ev = this.flatEvents[this.nextIdx++];
-      const left = this.whenOf(ev.tick + ev.d) - this.startCtx;
-      const tr = this.tracks[ev.track];
-      if (left > 0.08 && this.partSounds(ev.track)) this.emitScoreNote(ev, tr, this.startCtx * 1000, left);
-    }
-    this.mixer.resume(pos);
+    this.pickUpAt(pos, true);
     this.schedule();
   }
 
@@ -1257,6 +1435,7 @@ export class ChoirPlayer {
     this.audio.hum?.silence();
     this.audio.stopSung();
     if (!this.inKaraoke) this.mixer.closeMics();
+    if (this.follow) return;
     this.soundAlone();
     this.applyInstruments();
     this.buildExtras();
@@ -1604,6 +1783,7 @@ export class ChoirPlayer {
         solo: t.index === soloIdx,
         vol: t.vol,
         timbre: t.timbre,
+        ...(this.ownTimbre(t) !== t.timbre && { ownTimbre: this.ownTimbre(t) }), // While it plays as a piano, alone
         percussion: isDrums(t),
         percussionPart: t.percussion,
         loadState: t.channel == null && !this.audio.usingSynth() ? 'no-channel' : t.loadState || '',

@@ -5,6 +5,8 @@ import { createRoomAccess } from './room-access.js';
 import { parseScoreBuffer } from './parser.js';
 import { createMixerView, fillInstruments } from './mixer-view.js';
 import { OpenSongs, findSong, songLabels } from './open-songs.js';
+import { createDevicesView } from './devices-view.js';
+import { PlayAlong } from './play-along.js';
 import { createPitchView } from './pitch-view.js';
 import { t } from './i18n.js';
 
@@ -25,7 +27,7 @@ const clock = (sec) => (sec > 0 ? `${Math.floor(sec / 60)}:${String(Math.round(s
  * The karaoke room on this page: the shared queue panel, the karaoke controls under the
  * transport bar and, on the device that makes the sound, playing the queue in order.
  */
-export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }) {
+export function createKaraoke({ api, player, mcp, toast, copyText, openDrawer, closeDrawer }) {
   const lang = () => (player.state().lang === 'zh' ? 'zh' : 'en');
   const tr = (key, vars) => t(key, lang(), vars);
   const inKaraoke = () => player.state().view === 'karaoke';
@@ -57,6 +59,17 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   const fail = (err) => toast(errorText(err));
   const accessControls = ['queue-access', 'drawer-access'].map((id) =>
     createRoomAccess($(id), { mcp, lang, onError: fail, onSaved: () => { toast(tr('passwordSaved')); render(); } }));
+  const along = new PlayAlong({
+    player: player.player, mcp,
+    openSong: (id, wanted) => {
+      const song = mcp.roomState?.songs.find((s) => s.id === id);
+      if (!song) throw new Error('That song is not in the room.');
+      openRequest++;
+      return openInPlayer(song, wanted);
+    },
+  });
+  mcp.along = along;
+  mcp.loadedSong = () => playing?.id || practiceId;
   const queue = (op, args = {}) => mcp.request({ type: 'queue', op, ...args }).catch(fail);
 
   // ===== Adding songs =====
@@ -98,7 +111,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     }
   }
 
-  const canQueue = () => inKaraoke() && !!mcp.roomState;
+  const canQueue = () => (inKaraoke() || along.active) && !!mcp.roomState;
 
   // ===== Playing the queue on this device =====
   /** Load a room song into the player. Returns false if it is no longer wanted once it has arrived. */
@@ -120,6 +133,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     openRequest++;
     playing = { id: song.id, seq };
     ownLoad = true;
+    mcp.sendState(); // Devices that play along can open the song too
     try {
       if (!(await openInPlayer(song, () => handledSeq === seq))) return;
       // Every singer starts at the song's own speed; loading already resets the key.
@@ -152,6 +166,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
         practiceId = song.id;
       }
       renderSongMenu();
+      mcp.sendState();
     }
     return opened;
   }
@@ -189,7 +204,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   /** With nothing open yet, show a song that the room already has instead of asking for a file again. */
   function showRoomSong() {
     const room = mcp.roomState;
-    const waiting = () => !ownLoad && !player.state().loaded && !api.isRemote();
+    const waiting = () => !ownLoad && !along.active && !player.state().loaded && !api.isRemote();
     if (!room?.songs.length || !waiting()) return;
     const song = room.songs.find((s) => s.id === room.current) || room.songs[0];
     if (song.id === failedId) return;
@@ -230,7 +245,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   function followRoom(room) {
     if (!room || !room.isStage) {
       // Another device plays now, so this one falls silent.
-      if (room && inKaraoke() && player.state().playing) player.stop();
+      if (inKaraoke() && !along.active && player.state().playing) player.stop();
       if (room) player.player.mixer.closeMics();
       if (room) {
         handledSeq = room.seq;
@@ -245,6 +260,12 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       // The sound has just moved here: carry on with the current song.
       wasRemote = false;
       handledSeq = room.seq;
+      if (song && along.carriedOn === song.id) {
+        playing = { id: song.id, seq: room.seq };
+        along.carriedOn = '';
+        mcp.sendState();
+        return;
+      }
       if (song && inKaraoke()) loadSong(song, room.seq, otherPlaying && !room.idle);
       return;
     }
@@ -269,6 +290,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     fileId = opening ? '' : files.add({ ...player.getSource(), title: player.state().title }).id;
     if (!ownLoad) playing = null;
     renderSongMenu();
+    if (!ownLoad) mcp.sendState();
   });
   window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
   window.addEventListener('piano:playing', hideIntro);
@@ -428,7 +450,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const listed = groups.flatMap(([, list]) => list);
     const open = songs.some((s) => s.id === openId()) ? openId() : '';
     const pick = $('song-select');
-    const hidden = inKaraoke() || !songs.length || (songs.length === 1 && !!open);
+    const hidden = inKaraoke() || along.active // The main device chooses the song
+      || !songs.length || (songs.length === 1 && !!open);
     document.body.classList.toggle('has-song-menu', !hidden);
     pick.hidden = hidden;
     const sig = JSON.stringify([groups, open ? '' : tr('chooseSong')]);
@@ -448,7 +471,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     pick.value = open;
     pick.title = listed.find(([id]) => id === open)?.[1] || '';
 
-    $('room-songs').hidden = inKaraoke() || !songs.length;
+    $('room-songs').hidden = inKaraoke() || along.active || !songs.length;
     $('room-song-list').replaceChildren(...songs.map((song, i) => {
       const button = el('button', 'link-row', listed[i][1]);
       button.type = 'button';
@@ -522,6 +545,11 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       mixerView.render(st);
     }
   }
+
+  createDevicesView({
+    root: $('devices'), mcp, along, lang, onError: (err) => toast(err.code ? errorText(err) : err.message),
+    openSound: () => openDrawer('sound'),
+  });
 
   // ===== Invitation =====
   function openInvite(organiser = false) {
@@ -643,6 +671,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
 
     $('tap-to-start').onclick = () => {
       $('tap-to-start').hidden = true;
+      if (along.active) return;
       player.applyCommand({ action: 'play' }, 'ui');
     };
 
@@ -699,7 +728,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const song = room?.isStage && !room.idle && room.songs.find((s) => s.id === room.current);
     // A song opened for practice gives way to the one that the room is singing.
     if (now && song && (!player.state().loaded || practising)) loadSong(song, room.seq, false);
-    if (now && mcp.isRemote() && player.state().playing) player.stop();
+    if (now && mcp.isRemote() && !along.active && player.state().playing) player.stop();
     showRoomSong();
     render();
   });
