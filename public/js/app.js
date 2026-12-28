@@ -17,6 +17,8 @@ import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroup
 const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const ROOM_WAIT_MS = 6000; // How long loaded files wait for the page to connect to its room
+
 const $ = (id) => document.getElementById(id);
 /** Sets a text only when it changes, because the browser lays the page out again each time. */
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -1199,11 +1201,15 @@ function bindEvents() {
   $('empty-file-btn').onclick = triggerFile;
   $('drawer-file-btn').onclick = triggerFile;
   $('f').accept = SCORE_ACCEPT;
-  // In karaoke, songs join the room's queue; in practice, a score opens right here.
+  // In karaoke, songs join the room's queue; in practice, a score opens right here. Several
+  // files at once only make sense as a queue, so they take the page to karaoke.
   const openFiles = async (files) => {
     if (!files.length) return;
     closeDrawer();
-    if (karaoke.canQueue()) {
+    const forQueue = files.length > 1 || api.state().view === 'karaoke';
+    if (forQueue && !mcp.roomState) showToast(t('roomOffline', currentLang()));
+    if (forQueue && await mcp.whenInRoom(ROOM_WAIT_MS)) {
+      if (api.state().view !== 'karaoke') await api.applyCommand({ action: 'status', view: 'karaoke' }, 'ui');
       await karaoke.addFiles(files);
       return;
     }

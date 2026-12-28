@@ -16,6 +16,14 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 - Quiet instruments such as violin and pizzicato are brought up to the level of the choir.
 - Songs with many instruments share out the memory: some notes then use the recording of a note up to 3 semitones away.
 
+## 1.10.1 - 2026-12-28
+
+### Fixed
+
+- **Several files loaded at once all appear in the Queue.** In Score, only the first file was opened and the others were dropped. Now they all join the queue and the page switches to Karaoke. A single file still opens in Score as before.
+- Songs added in Karaoke while the page is still connecting to the room now wait for the connection and join the queue.
+- The songs now come first in the Queue panel, above the QR code and the room's access. On a laptop they were below the visible part. Files that could not be added are listed at the top with the reason.
+
 ## 1.10.0 - 2026-12-28
 
 ### Added
