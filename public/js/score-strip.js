@@ -78,3 +78,22 @@ export function pageTick(score, tick) {
   const page = score.measures[lastAt(score.measures, 'number', from.number)];
   return Math.min(page.endTick - 1, page.startTick + Math.max(0, tick - from.startTick));
 }
+
+/**
+ * Where the page of music should begin. The music stands still while the playhead crosses it, and turns
+ * to a new page that begins with the bar being played. All values are in staff units; `view` is the
+ * visible width and `scroll` the place where the page begins now.
+ */
+export function pageStart({ bars }, tick, playhead, scroll, view) {
+  const i = lastAt(bars, 'startTick', tick);
+  const bar = bars[i], next = bars[i + 1];
+  const right = (b) => b.x + b.width;
+  const at = (playhead - scroll) / view;
+  // Turn one bar early where a page holds three or more, so that the singer can always read ahead.
+  const roomy = next && bars[i + 2] && right(bars[i + 2]) - bar.x <= view;
+  const last = roomy ? next : bar;
+  const begun = scroll >= bar.x - 2 && scroll < right(bar); // This page already begins with this bar, or inside it
+  if (at >= 0 && at <= 0.88 && (begun || (bar.x >= scroll - 2 && right(last) <= scroll + view + 2))) return scroll;
+  // A bar that is wider than the page is turned in the middle.
+  return playhead - bar.x <= view * 0.8 ? bar.x : playhead - view * 0.08;
+}

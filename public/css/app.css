@@ -605,11 +605,12 @@ button, select, input {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: 12px;
   overflow: hidden;
   padding: 0 8px;
+  line-height: 22px; /* The same for every script, so that the score below stays where it is */
 }
 
 .score-lyric-cur {

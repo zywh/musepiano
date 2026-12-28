@@ -76,7 +76,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 - **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**.
 - **Tempo − / +** — slow a hard passage down (or speed up), shown as a percentage.
 - **Key − / +** — transpose up or down by semitones; `0` is the original key.
-- **Score view** — the music moves from left to right and follows the playback. Scroll sideways to look around; while it plays, it follows again after about 4 seconds.
+- **Score view** — the music is one line from left to right. It stands still while the playhead crosses it, then turns to the next page. Scroll sideways to look around; while it plays, it returns to the playhead after about 4 seconds.
 - **Jump** — click any measure in Score view to start from there.
 - **A–B loop** — set a start and end measure and the passage repeats until you clear it.
 - **Click** — turn the metronome click on or off.

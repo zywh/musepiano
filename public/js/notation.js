@@ -2,11 +2,10 @@
 
 import { scorePartName } from './i18n.js';
 import { partColors } from './part-colors.js';
-import { lastAt, layoutStrip, pageTick, playheadX, xInBar } from './score-strip.js';
+import { lastAt, layoutStrip, pageStart, pageTick, playheadX, xInBar } from './score-strip.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COMPACT_MAX_WIDTH = 560;
-const FOLLOW_AT = 0.3; // Where the playhead stays while the score moves past it, as a share of the visible strip
 const HANDS_OFF_MS = 4000; // How long the score waits before it follows again after someone scrolled it
 const STAFF_BOTTOM = { bass: 18 };
 
@@ -257,8 +256,6 @@ function buildMeasureEvents(measure, tpb, trackNotesInMeasure, trackLyricsInMeas
   return events;
 }
 
-const prefersReducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
 function svgEl(tag, attrs = {}, text) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -377,7 +374,7 @@ function drawStaffLines(parent, x1, x2, staffTop) {
 }
 
 /**
- * The score as one strip that moves from right to left under a playhead. Only the bars near the
+ * The score as one strip from left to right. A playhead crosses it, and it turns page by page. Only the bars near the
  * visible part are in the page; the names, clefs and key stay at the left edge.
  */
 export class ScoreRenderer {
@@ -401,7 +398,6 @@ export class ScoreRenderer {
     this._currentMeasure = null;
     this._tick = 0; // Playhead, as a moment on the page
     this._playing = false;
-    this._scroll = 0;
     this._handsOffUntil = 0;
 
     this._onClick = (e) => {
@@ -429,7 +425,6 @@ export class ScoreRenderer {
       this._activeNoteIds.clear();
       this._currentMeasure = null;
       this._tick = 0;
-      this._scroll = 0;
       this._handsOffUntil = 0;
     }
     this.score = scoreData || null;
@@ -484,8 +479,7 @@ export class ScoreRenderer {
     this._playing = playing;
     if (!this._strip?.scale) return;
     this._drawPlayhead();
-    if (playing) this._follow();
-    else if (moved) this._reveal();
+    if (playing ? performance.now() >= this._handsOffUntil : moved) this._turnPage();
   }
 
   destroy() {
@@ -508,42 +502,14 @@ export class ScoreRenderer {
     s.line.style.transform = `translateX(${s.gutterW + s.playX}px)`;
   }
 
-  /** The scroll position that puts the playhead at its place. */
-  _target(share = FOLLOW_AT) {
+  /** Keep the playhead in view. The music does not move until the playhead comes near the end of the page. */
+  _turnPage() {
     const s = this._strip;
-    return Math.max(0, Math.min(s.maxScroll, s.playX - (s.viewW - s.gutterW) * share));
-  }
-
-  _scrollTo(left) {
-    this._scroll = left;
-    this._strip.scroller.scrollLeft = left;
+    const now = s.scroller.scrollLeft;
+    const start = pageStart(s.layout, this._tick, s.playX / s.scale, now / s.scale, (s.viewW - s.gutterW) / s.scale);
+    const left = Math.min(s.maxScroll, Math.round(start * s.scale));
+    if (Math.abs(left - now) > 2) s.scroller.scrollLeft = left;
     this._mount();
-  }
-
-  /** While playing: keep the playhead in place and move the score, on every frame. */
-  _follow() {
-    const s = this._strip;
-    if (performance.now() < this._handsOffUntil) return;
-    if (prefersReducedMotion()) {
-      // Turn whole pages instead of moving all the time.
-      const at = (s.playX - s.scroller.scrollLeft) / (s.viewW - s.gutterW);
-      if (at < 0 || at > 0.88) this._scrollTo(this._target(0.08));
-      return;
-    }
-    const target = this._target();
-    if (Math.abs(s.scroller.scrollLeft - this._scroll) > 2) this._scroll = s.scroller.scrollLeft;
-    const away = target - this._scroll;
-    // Glide to the place, but after a jump or a repeat that left the visible part, go there at once.
-    const at = s.playX - this._scroll;
-    const inView = at >= 0 && at <= s.viewW - s.gutterW;
-    this._scrollTo(Math.abs(away) < 0.5 || !inView ? target : this._scroll + away * 0.2);
-  }
-
-  /** After a jump while not playing: show the new place, unless it is in view already. */
-  _reveal() {
-    const s = this._strip;
-    const at = (s.playX - s.scroller.scrollLeft) / (s.viewW - s.gutterW);
-    if (at < 0 || at > 0.85) this._scrollTo(this._target());
   }
 
   /** Someone scrolls by hand: let them look around before the score follows again. */
@@ -737,12 +703,16 @@ export class ScoreRenderer {
     // As large as the width suggests, but small enough to show all parts at once if that stays readable.
     const wide = Math.max(1, Math.min(1.35, viewW / 1040));
     const scale = this.options.zoom * Math.min(wide, Math.max(0.8, viewH / s.height));
-    if (s.viewW === viewW && s.scale === scale) return;
+    // A few pixels more or less, such as a lyric in another script, must not resize the music while someone reads it.
+    const sameRoom = s.viewW === viewW && s.zoom === this.options.zoom && Math.abs(s.viewH - viewH) <= 12;
+    if (sameRoom || (s.viewW === viewW && s.scale === scale)) return;
 
     const isZh = this.options.lang === 'zh';
     const compact = viewW < COMPACT_MAX_WIDTH;
     s.scale = scale;
     s.viewW = viewW;
+    s.viewH = viewH;
+    s.zoom = this.options.zoom;
     s.scroller?.remove();
     this._mounted.clear();
     this._noteEls.clear();
@@ -773,7 +743,7 @@ export class ScoreRenderer {
     this._bindHands(s.scroller);
 
     this._drawPlayhead();
-    this._scrollTo(this._target());
+    this._turnPage();
   }
 
   /** Put the bars near the visible part into the page, and take the others out. */
