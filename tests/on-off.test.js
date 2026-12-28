@@ -40,6 +40,10 @@ test('karaoke: drums and added instruments too, and "on" is heard beside a solo'
   assert.ok(player.karaoke.drum && !player.mixer.added[0].mute);
   assert.equal(await heard({ mixer: { channels: [{ channel: 'part4', solo: true }] } }), 'Cello');
   assert.equal(await heard({ on: ['piano'] }), 'Cello, Piano');
+  await player.mixer.change({ reset: true, add: [{ instrument: 'violin', plays: 'harmony' }] });
+  await player.applyCommand({ on: ['all'] });
+  assert.equal(await heard({ off: ['violin'] }), '女高音, Cello, Piano');
+  assert.ok(player.mixer.added[1].mute);
 });
 
 test('two violins of a MuseScore file keep their own names', async () => {

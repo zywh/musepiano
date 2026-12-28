@@ -235,7 +235,8 @@ export class KaraokeMixer {
     const role = player.roleNamed(q);
     const rules = [
       (c) => c.id === q || (DRUM_NAMES.includes(q) && /drums$/.test(c.kind)),
-      (c) => plain(c.name) === q,
+      // "violin" is Violin 1 and Violin II too, also beside an added instrument that is called just that.
+      (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q),
       (c) => role && c.index != null && player.tracks[c.index].role === role,
       (c) => plain(c.name).includes(q),
       (c) => c.instrument === String(ref).trim().toLowerCase(),
