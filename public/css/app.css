@@ -1382,7 +1382,7 @@ body[data-lyric-size="l"] .ly-next {
   cursor: default;
 }
 
-/* ===== Setup & Profiles Slide-Over Drawer ===== */
+/* ===== Setup Slide-Over Drawer ===== */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -1529,35 +1529,93 @@ body[data-lyric-size="l"] .ly-next {
   text-align: center;
 }
 
-/* Profile Cards */
-.profile-list {
+/* Settings: a name on the left and its control on the right */
+.set-list {
+  border: 1px solid var(--line);
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.set-row {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.set-row[hidden] {
+  display: none;
+}
+
+.set-row + .set-row,
+.profile-card + .profile-card,
+#custom-profiles > .profile-card {
+  border-top: 1px solid var(--line);
+}
+
+.set-row > :first-child {
+  flex: 1;
+}
+
+.set-row > .input {
+  width: 62%;
+}
+
+.set-row > .range {
+  width: 50%;
+}
+
+.set-row > strong {
+  width: 38px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.set-loop {
+  gap: 6px;
+}
+
+.set-loop > .input {
+  width: 56px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.button-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
+.fold summary {
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.fold[open] summary {
+  margin-bottom: 10px;
+}
+
+/* Profiles */
 .profile-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  padding: 9px 12px;
   cursor: pointer;
-  text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .profile-card:hover {
-  background: var(--surface-2);
-  border-color: var(--line-strong);
-}
-
-.profile-card.is-active {
-  border-color: var(--gold);
-  background: rgba(226, 188, 99, 0.1);
+  background: var(--gold-dim);
 }
 
 .profile-card-main {
@@ -1566,7 +1624,7 @@ body[data-lyric-size="l"] .ly-next {
 }
 
 .profile-card-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--ink);
   display: flex;
@@ -1680,12 +1738,6 @@ body[data-lyric-size="l"] .ly-next {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.loop-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
 }
 
 .mini-field {

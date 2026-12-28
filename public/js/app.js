@@ -846,11 +846,9 @@ function renderProfiles(activeId, lang) {
   bWrap.innerHTML = '';
   builtins.forEach(p => bWrap.appendChild(makeCard(p)));
 
-  const cGroup = $('custom-profiles-group');
   const cWrap = $('custom-profiles');
   cWrap.innerHTML = '';
   customs.forEach(p => cWrap.appendChild(makeCard(p)));
-  cGroup.hidden = customs.length === 0;
 }
 
 /* ===== Audio Output Speaker Picker ===== */
@@ -865,7 +863,8 @@ async function initAudioSinkPicker() {
   devs.forEach((d, i) => {
     sel.appendChild(new Option(d.label || `${t('metaSpeakers', lang)} ${i + 1}`, d.deviceId));
   });
-  $('sink-field').hidden = false;
+  $('sink-field').dataset.found = 'true';
+  $('sink-field').hidden = api.state().output === 'midi';
   sel.onchange = () => {
     api.setAudioSink(sel.value);
   };
@@ -930,15 +929,19 @@ function setDrawerTab(tabName) {
   document.querySelectorAll('.drawer-panel').forEach(panel => {
     panel.hidden = panel.dataset.panel !== tabName;
   });
-  if (tabName === 'audio') initAudioSinkPicker();
+  if (tabName === 'sound') initAudioSinkPicker();
   if (tabName === 'mcp') {
     renderMcpUi();
     renderMcpLog();
   }
 }
 
+let drawerOpened = false;
+
 function openDrawer(tabName) {
-  if (tabName) setDrawerTab(tabName);
+  // The first time, show what helps next: the parts of the open song, or a way to open one.
+  if (tabName || !drawerOpened) setDrawerTab(tabName || (api.state().loaded ? 'tracks' : 'song'));
+  drawerOpened = true;
   $('drawer-backdrop').hidden = false;
   $('setup-drawer').hidden = false;
   $('setup-btn').setAttribute('aria-expanded', 'true');
@@ -1057,12 +1060,18 @@ function renderState(st) {
   }
   if (loop && loop.start && document.activeElement !== $('la')) $('la').value = String(loop.start);
   if (loop && loop.end && document.activeElement !== $('lb')) $('lb').value = String(loop.end);
+  $('loop-clear').hidden = !loop?.enabled;
   $('la').max = String(totM);
   $('lb').max = String(totM);
 
-  // Audio & MIDI drawer controls
-  const omode = $('omode');
-  if (st.output && omode.value !== st.output) omode.value = st.output;
+  // Sound drawer controls
+  document.querySelectorAll('[data-output]').forEach((b) => {
+    const active = b.dataset.output === (st.output || 'auto');
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  $('midi-field').hidden = st.output === 'audio';
+  $('sink-field').hidden = st.output === 'midi' || !$('sink-field').dataset.found;
   $('out-status').textContent = formatOutputStatus(st, lang);
 
   const midiDevices = st.midiDevices || [];
@@ -1372,8 +1381,10 @@ function bindEvents() {
     };
   });
 
-  // Audio & MIDI controls
-  $('omode').onchange = (e) => api.applyCommand({ action: 'status', output: e.target.value }, 'ui');
+  // Sound controls
+  document.querySelectorAll('[data-output]').forEach((b) => {
+    b.onclick = () => api.applyCommand({ action: 'status', output: b.dataset.output }, 'ui');
+  });
   $('dev').onchange = (e) => api.selectMidiDevice(e.target.value);
   $('master').oninput = (e) => {
     const val = Number(e.target.value);
