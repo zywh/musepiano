@@ -26,9 +26,9 @@ const lines = (player) => player.lyricLines().map((l) => `${l.parts.map((i) => p
 const stage = (player, beat) => player.lyricsAt(beat * player.score.tpb).cur.map((l) => l.text);
 
 const DUET = [
-  ['Soprano', '风 吹 过 山 | . . . . | . . . . | 我 们 歌 唱 | 白 云 飞 扬'],
-  ['Tenor', '. . . . | . 河 流 远 | 去 . . . | 我 们 歌 唱 | 青 草 生 长'],
-  ['Piano', '- - - - | - - - - | - - - - | - - - - | - - - -'],
+  ['Soprano', '风 吹 过 山 | . . . . | . . . . | 我 们 歌 唱 | . . . . | 白 云 飞 扬'],
+  ['Tenor', '. . . . | . 河 流 远 | 去 . . . | 我 们 歌 唱 | . . . . | 青 草 生 长'],
+  ['Piano', '- - - - | - - - - | - - - - | - - - - | - - - - | - - - -'],
 ];
 
 test('the stage shows the words of whoever sings, and shared words once', async () => {
@@ -77,6 +77,23 @@ test('measures keep a word that is only spelled like a piece of another', async 
   assert.equal(player.getMeasures().measures[0].lyrics, 'the / he');
 });
 
+test('parts that end a line differently each have the whole line', async () => {
+  const player = await open(['Soprano', 'we sing for joy'], ['Bass', 'we sing for peace']);
+  assert.deepEqual(lines(player), ['Soprano: we sing for joy', 'Bass: we sing for peace']);
+  assert.deepEqual(player.lyricLines().map((l) => l.group), ['female', 'male']);
+});
+
+test('a part that joins in for the end of a line adds no second line', async () => {
+  const player = await open(['Soprano', 'we sing for joy'], ['Bass', '. . for joy']);
+  assert.deepEqual(lines(player), ['Soprano: we sing for joy']);
+});
+
+test('words in one event are compared with their spaces', async () => {
+  const player = await open(['Soprano', 'nowhere . . .'], ['Bass', 'now&#160;here . . .']);
+  assert.equal(player.lyricLines().length, 2);
+  assert.equal(player.getMeasures().measures[0].lyrics.split(' / ').length, 2);
+});
+
 test('a word is never cut where parts stop singing the same', async () => {
   const words = (list) => ({ tick: 0, lines: [{ startTick: 0, endTick: list.length * 480, text: list.join(''), syllables: list.map((text, i) => ({ tick: i * 480, endTick: (i + 1) * 480, text, join: i < list.length - 1 })) }] });
   const merged = mergeVoices([{ track: 0, ...words(['in', 'ter', 'nal']) }, { track: 1, ...words(['in', 'ter', 'est']) }], 480);
@@ -112,9 +129,9 @@ test('a muted part keeps its words, and a removed one takes them along', async (
   assert.deepEqual(stage(player, 6), ['河流远去']);
   await player.applyCommand({ parts: { remove: ['tenor'] } });
   assert.ok(!lines(player).join().includes('河流'));
-  assert.match(stage(player, 17).join(' / '), /^[^/]*白云飞扬$/);
+  assert.match(stage(player, 21).join(' / '), /^[^/]*白云飞扬$/);
   await player.applyCommand({ parts: { restore: ['tenor'], remove: ['soprano'] } });
-  assert.deepEqual(stage(player, 17).join(), player.score.voices[1].lines.at(-1).text);
+  assert.deepEqual(stage(player, 21).join(), player.score.voices[1].lines.at(-1).text);
   assert.ok(!lines(player).join().includes('白云'));
   // With nobody left to follow, whoever sings along still needs the words.
   await player.applyCommand({ parts: { remove: ['tenor'] } });
@@ -140,7 +157,7 @@ test('a renamed part is called by its new name', async () => {
 
 test('measures list the words of every part, shared ones once', async () => {
   const player = await open(...DUET);
-  assert.deepEqual(player.getMeasures().measures.map((m) => m.lyrics), ['风吹过山', '河流远', '去', '我们歌唱', '白云飞扬 / 青草生长']);
+  assert.deepEqual(player.getMeasures().measures.map((m) => m.lyrics), ['风吹过山', '河流远', '去', '我们歌唱', '', '白云飞扬 / 青草生长']);
 });
 
 test('the drums and the guide know who sings: the first voice, and the leading part', async () => {

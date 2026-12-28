@@ -537,7 +537,7 @@ export class ChoirPlayer {
     const key = this.tracks.map((tr) => [tr.removed, tr.copyOf, tr.label].join()).join('|');
     if (this.sung?.score !== this.score || this.sung.key !== key) {
       const lines = sungLines(this.score, this.tracks);
-      const singers = [...new Set(lines.flatMap((l) => l.parts))];
+      const singers = presentVoices(this.score.voices, this.tracks).map((v) => v.track);
       for (const l of lines) l.group = groupOf(l.parts, singers, this.tracks);
       this.sung = { score: this.score, key, lines };
     }

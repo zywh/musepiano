@@ -2,9 +2,10 @@
 // in which words that parts sing together are there once.
 import { joinSyllables } from './parser.js';
 import { shownParts } from './parts.js';
-import { wordStarts } from './words.js';
+import { isCJK, wordStarts } from './words.js';
 
-const bare = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() || s.trim();
+/** A syllable without its punctuation, to compare it. An event may hold several words: "now here" is not "nowhere". */
+const bare = (s) => s.replace(/[^\p{L}\p{N}\s]/gu, '').trim().split(/\s+/).reduce((a, w) => a + (isCJK(a.slice(-1)) || isCJK(w[0]) ? '' : ' ') + w).toLowerCase() || s.trim();
 
 /** The sung parts of a song that were not removed, by their place in the file. A copy stands for the part it was made from. */
 export function presentVoices(voices, tracks) {
@@ -66,15 +67,23 @@ function lateWith(own, words, used, tpb) {
 
 /**
  * One list of lines for all sung parts, by time. `voices` is [{ track, lines }], the leading part first.
- * Each line gets `voice`, the part it was taken from, and `parts`, everybody who sings it.
+ * Each line gets `voice`, the part it was taken from, and `parts`, everybody who sings all of it.
  */
 export function mergeVoices(voices, tpb) {
   const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text), syllable: s, from: s.tick, until: s.endTick }))));
+  // For each part, the words of other parts that stand in a line which it sings from beginning to end.
+  const whole = voices.map((_, i) => voices.slice(0, i).map((other) => other.lines.flatMap((l) => {
+    const all = !sharedWith(l, words[i], tpb).includes(-1);
+    return l.syllables.map(() => all);
+  })));
   const out = [];
   voices.forEach((v, i) => {
     for (const line of v.lines) {
       const matches = words.slice(0, i).map((other) => sharedWith(line, other, tpb));
-      const shared = line.syllables.map((_, k) => matches.some((found) => found[k] >= 0));
+      // A line that is only partly shared gives words away only to a line that this part sings in full. Otherwise each part
+      // keeps its whole line: "we sing for joy" and "we sing for peace".
+      const allShared = line.syllables.every((_, k) => matches.some((found) => found[k] >= 0));
+      const shared = line.syllables.map((_, k) => allShared || matches.some((found, j) => whole[i][j][found[k]]));
       let own = ownWords(line, shared);
       // Words that are left to another part's line are up for as long as this part sings them too.
       const leave = (syllables, found, j) => syllables.forEach((s, k) => {
@@ -94,11 +103,7 @@ export function mergeVoices(voices, tpb) {
       }
       matches.forEach((found, j) => leave(line.syllables, found, j));
       if (!own) continue;
-      const parts = voices.filter((_, j) => {
-        if (j === i) return true;
-        const same = sharedWith(own, words[j], tpb).filter((at) => at >= 0).length;
-        return same > own.syllables.length / 2;
-      }).map((x) => x.track);
+      const parts = voices.filter((_, j) => j === i || !sharedWith(own, words[j], tpb).includes(-1)).map((x) => x.track);
       out.push({ ...own, text: own === line ? line.text : joinSyllables(own.syllables), voice: i, parts });
     }
   });
