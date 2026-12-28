@@ -2,11 +2,13 @@
 
 import { scorePartName } from './i18n.js';
 import { partColors } from './part-colors.js';
+import { lastAt, layoutStrip, pageTick, playheadX, xInBar } from './score-strip.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const MEASURES_PER_SYSTEM = 4;
 const COMPACT_MAX_WIDTH = 560;
-const COMPACT_DENSE_EVENTS = 5;
+const FOLLOW_AT = 0.3; // Where the playhead stays while the score moves past it, as a share of the visible strip
+const HANDS_OFF_MS = 4000; // How long the score waits before it follows again after someone scrolled it
+const STAFF_BOTTOM = { bass: 18 };
 
 const KEY_INFO = {
   '-7': { major: 'C♭ major', minor: 'A♭ minor' },
@@ -53,6 +55,16 @@ function keyDisplayName(fifths, mode = 'major', lang = 'en') {
 }
 
 let measureContext = null;
+const lyricWidths = new Map();
+function lyricWidth(text) {
+  measureContext ||= document.createElement('canvas').getContext('2d');
+  if (!lyricWidths.has(text)) {
+    measureContext.font = '500 13px system-ui, sans-serif';
+    lyricWidths.set(text, measureContext.measureText(text).width);
+  }
+  return lyricWidths.get(text);
+}
+
 /** The name that the score gives a part, shortened to fit beside the staff: { text, size, width }. */
 function fitPartName(name, maxWidth) {
   measureContext ||= document.createElement('canvas').getContext('2d');
@@ -245,6 +257,8 @@ function buildMeasureEvents(measure, tpb, trackNotesInMeasure, trackLyricsInMeas
   return events;
 }
 
+const prefersReducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 function svgEl(tag, attrs = {}, text) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -344,6 +358,28 @@ function drawAccidental(parent, acc, x, y, cls = 'staff-acc') {
   }, sym));
 }
 
+function drawKey(parent, clef, fifths, x, staffTop, natural = false) {
+  const positions = clef === 'bass'
+    ? (fifths > 0 ? BASS_SHARP_POS : BASS_FLAT_POS)
+    : (fifths > 0 ? TREBLE_SHARP_POS : TREBLE_FLAT_POS);
+  const sign = natural ? '♮' : fifths > 0 ? '♯' : '♭';
+  for (let k = 0; k < Math.abs(fifths); k++) {
+    const y = staffTop + 40 - (positions[k] - (STAFF_BOTTOM[clef] ?? 30)) * 5;
+    drawAccidental(parent, sign, x + k * 9.5 + 4, y, 'staff-key-acc');
+  }
+}
+
+function drawStaffLines(parent, x1, x2, staffTop) {
+  for (let line = 0; line < 5; line++) {
+    const y = staffTop + line * 10;
+    parent.appendChild(svgEl('line', { x1, y1: y, x2, y2: y, class: 'staff-line' }));
+  }
+}
+
+/**
+ * The score as one strip that moves from right to left under a playhead. Only the bars near the
+ * visible part are in the page; the names, clefs and key stay at the left edge.
+ */
 export class ScoreRenderer {
   constructor(containerEl, { onMeasureClick } = {}) {
     this.container = containerEl;
@@ -358,41 +394,45 @@ export class ScoreRenderer {
     };
 
     this._root = null;
+    this._strip = null; // { scroller, inner, gutter, line, layout, tracks, rows, ... } of the score shown
+    this._mounted = new Map(); // Bar index -> { svg, group, notes }
     this._noteEls = new Map();
-    this._measureEls = new Map();
     this._activeNoteIds = new Set();
     this._currentMeasure = null;
-    this._lastScrolledMeasure = null;
+    this._tick = 0; // Playhead, as a moment on the page
+    this._playing = false;
+    this._scroll = 0;
+    this._handsOffUntil = 0;
 
     this._onClick = (e) => {
-      const target = e.target?.closest?.('[data-measure]');
-      if (!target || !this.container.contains(target)) return;
-      const m = Number(target.dataset.measure);
-      if (Number.isFinite(m) && this.onMeasureClick) this.onMeasureClick(m);
+      // The score moves while it plays, so a press can end on another note or bar than it began on.
+      const m = Number(this._pressed ?? e.target?.closest?.('[data-measure]')?.dataset.measure ?? NaN);
+      this._pressed = null;
+      if (!Number.isFinite(m) || !this.onMeasureClick) return;
+      this._handsOffUntil = 0;
+      this.onMeasureClick(m);
     };
+    this._onPress = (e) => { this._pressed = e.target?.closest?.('[data-measure]')?.dataset.measure ?? null; };
+    this.container?.addEventListener('pointerdown', this._onPress);
     this.container?.addEventListener('click', this._onClick);
 
-    this._compact = this._isCompact();
     this._resizeObserver = null;
     if (this.container && typeof ResizeObserver !== 'undefined') {
-      this._resizeObserver = new ResizeObserver(() => {
-        if (this._isCompact() !== this._compact) this._render();
-      });
+      this._resizeObserver = new ResizeObserver(() => this._fit());
       this._resizeObserver.observe(this.container);
     }
   }
 
-  // Phone-width container: fewer bars per line so notes and lyrics stay readable.
-  _isCompact() {
-    const width = this.container?.clientWidth || window.innerWidth;
-    return width > 0 && width < COMPACT_MAX_WIDTH;
-  }
-
   setScore(scoreData) {
+    // The same score comes again after a key change: stay where we are.
+    if (this.score !== (scoreData || null)) {
+      this._activeNoteIds.clear();
+      this._currentMeasure = null;
+      this._tick = 0;
+      this._scroll = 0;
+      this._handsOffUntil = 0;
+    }
     this.score = scoreData || null;
-    this._activeNoteIds.clear();
-    this._currentMeasure = null;
-    this._lastScrolledMeasure = null;
     this._render();
   }
 
@@ -421,91 +461,113 @@ export class ScoreRenderer {
       return;
     }
     this._root.classList.toggle('hide-lyrics', !next.showLyrics);
-    this._root.style.setProperty('--score-zoom', String(next.zoom));
+    if (prev.zoom !== next.zoom) this._fit();
   }
 
-  updatePlayhead({ measure, activeNoteIds = [], playing = false } = {}) {
-    // O(1) active note highlight diff
-    const nextIds = new Set();
-    for (let i = 0; i < activeNoteIds.length; i++) {
-      nextIds.add(String(activeNoteIds[i]));
-    }
-
-    for (const id of this._activeNoteIds) {
-      if (!nextIds.has(id)) {
-        const els = this._noteEls.get(id);
-        if (els) for (let i = 0; i < els.length; i++) els[i].classList.remove('is-active');
-      }
-    }
-    for (const id of nextIds) {
-      if (!this._activeNoteIds.has(id)) {
-        const els = this._noteEls.get(id);
-        if (els) for (let i = 0; i < els.length; i++) els[i].classList.add('is-active');
-      }
-    }
+  updatePlayhead({ tick, measure, activeNoteIds = [], playing = false } = {}) {
+    const nextIds = new Set(activeNoteIds.map(String));
+    for (const id of this._activeNoteIds) if (!nextIds.has(id)) this._noteEls.get(id)?.classList.remove('is-active');
+    for (const id of nextIds) if (!this._activeNoteIds.has(id)) this._noteEls.get(id)?.classList.add('is-active');
     this._activeNoteIds = nextIds;
 
-    // O(1) active measure highlight
     const mNum = measure != null ? Number(measure) : null;
     if (mNum !== this._currentMeasure) {
-      if (this._currentMeasure != null) {
-        const oldEls = this._measureEls.get(this._currentMeasure);
-        if (oldEls) for (let i = 0; i < oldEls.length; i++) oldEls[i].classList.remove('is-current');
-      }
-      if (mNum != null) {
-        const newEls = this._measureEls.get(mNum);
-        if (newEls) for (let i = 0; i < newEls.length; i++) newEls[i].classList.add('is-current');
-      }
       this._currentMeasure = mNum;
+      for (const { group, number } of this._mounted.values()) group.classList.toggle('is-current', number === mNum);
     }
 
-    if (!playing) {
-      this._lastScrolledMeasure = null;
-      return;
-    }
-    if (mNum != null && mNum !== this._lastScrolledMeasure) {
-      this._lastScrolledMeasure = mNum;
-      const els = this._measureEls.get(mNum);
-      const anchor = els?.[0]?.closest?.('.score-system') || els?.[0];
-      if (anchor) {
-        const rect = anchor.getBoundingClientRect();
-        const vh = window.innerHeight || 800;
-        if (rect.top < vh * 0.14 || rect.bottom > vh * 0.84) {
-          anchor.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-        }
-      }
-    }
+    if (!this.score?.measures?.length) return;
+    const at = tick != null ? pageTick(this.score, tick) : this.score.measures.find((m) => m.number === mNum)?.startTick ?? 0;
+    const moved = at !== this._tick;
+    if (playing && !this._playing) this._handsOffUntil = 0;
+    this._tick = at;
+    this._playing = playing;
+    if (!this._strip?.scale) return;
+    this._drawPlayhead();
+    if (playing) this._follow();
+    else if (moved) this._reveal();
   }
 
   destroy() {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
+    this.container?.removeEventListener('pointerdown', this._onPress);
     this.container?.removeEventListener('click', this._onClick);
     if (this.container) this.container.innerHTML = '';
     this._root = null;
+    this._strip = null;
+    this._mounted.clear();
     this._noteEls.clear();
-    this._measureEls.clear();
     this._activeNoteIds.clear();
   }
 
-  _registerNoteEl(id, el) {
-    const key = String(id);
-    let arr = this._noteEls.get(key);
-    if (!arr) {
-      arr = [];
-      this._noteEls.set(key, arr);
-    }
-    arr.push(el);
+  // ===== Scrolling =====
+  _drawPlayhead() {
+    const s = this._strip;
+    s.playX = playheadX(s.layout, this._tick) * s.scale;
+    s.line.style.transform = `translateX(${s.gutterW + s.playX}px)`;
   }
 
-  _registerMeasureEl(measureNum, el) {
-    const key = Number(measureNum);
-    let arr = this._measureEls.get(key);
-    if (!arr) {
-      arr = [];
-      this._measureEls.set(key, arr);
+  /** The scroll position that puts the playhead at its place. */
+  _target(share = FOLLOW_AT) {
+    const s = this._strip;
+    return Math.max(0, Math.min(s.maxScroll, s.playX - (s.viewW - s.gutterW) * share));
+  }
+
+  _scrollTo(left) {
+    this._scroll = left;
+    this._strip.scroller.scrollLeft = left;
+    this._mount();
+  }
+
+  /** While playing: keep the playhead in place and move the score, on every frame. */
+  _follow() {
+    const s = this._strip;
+    if (performance.now() < this._handsOffUntil) return;
+    if (prefersReducedMotion()) {
+      // Turn whole pages instead of moving all the time.
+      const at = (s.playX - s.scroller.scrollLeft) / (s.viewW - s.gutterW);
+      if (at < 0 || at > 0.88) this._scrollTo(this._target(0.08));
+      return;
     }
-    arr.push(el);
+    const target = this._target();
+    if (Math.abs(s.scroller.scrollLeft - this._scroll) > 2) this._scroll = s.scroller.scrollLeft;
+    const away = target - this._scroll;
+    // Glide to the place, but after a jump or a repeat that left the visible part, go there at once.
+    const at = s.playX - this._scroll;
+    const inView = at >= 0 && at <= s.viewW - s.gutterW;
+    this._scrollTo(Math.abs(away) < 0.5 || !inView ? target : this._scroll + away * 0.2);
+  }
+
+  /** After a jump while not playing: show the new place, unless it is in view already. */
+  _reveal() {
+    const s = this._strip;
+    const at = (s.playX - s.scroller.scrollLeft) / (s.viewW - s.gutterW);
+    if (at < 0 || at > 0.85) this._scrollTo(this._target());
+  }
+
+  /** Someone scrolls by hand: let them look around before the score follows again. */
+  _bindHands(scroller) {
+    const hold = () => { this._handsOffUntil = performance.now() + HANDS_OFF_MS; };
+    scroller.addEventListener('scroll', () => this._mount(), { passive: true });
+    scroller.addEventListener('touchmove', hold, { passive: true });
+    scroller.addEventListener('pointerdown', (e) => { if (e.target === scroller) hold(); }); // The scrollbar
+    scroller.addEventListener('wheel', (e) => {
+      if (e.ctrlKey) return;
+      const tall = this.container.scrollHeight > this.container.clientHeight + 1;
+      if (!e.deltaX && !e.shiftKey && !tall) {
+        // A plain mouse wheel moves along the score when there is nothing below to scroll to.
+        e.preventDefault();
+        scroller.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+      } else if (!e.deltaX && !e.shiftKey) return;
+      hold();
+    }, { passive: false });
+    this.container.onkeydown = (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      scroller.scrollLeft += (e.key === 'ArrowRight' ? 1 : -1) * 120;
+      hold();
+    };
   }
 
   _selectVisibleTracks() {
@@ -565,10 +627,10 @@ export class ScoreRenderer {
 
   _render() {
     if (!this.container) return;
-    this._compact = this._isCompact();
     this.container.innerHTML = '';
+    this._mounted.clear();
     this._noteEls.clear();
-    this._measureEls.clear();
+    this._strip = null;
 
     const score = this.score;
     const measures = score?.measures || [];
@@ -578,63 +640,47 @@ export class ScoreRenderer {
     const root = htmlEl('div', `score-root mode-staff lang-${this.options.lang}`);
     if (tracks.length === 1) root.classList.add('is-single-part');
     if (!this.options.showLyrics) root.classList.add('hide-lyrics');
-    root.style.setProperty('--score-zoom', String(this.options.zoom));
     this._root = root;
+    this.container.appendChild(root);
 
     if (!score || !measures.length || !tracks.length) {
       const emptyMsg = isZh
         ? '请加载合唱乐谱，或试听示例合唱曲以查看五线谱。'
         : 'Load a choir score or try the Demo Choir Piece to view live staff notation.';
       root.appendChild(htmlEl('div', 'score-empty', emptyMsg));
-      this.container.appendChild(root);
       return;
     }
 
     const tpb = score.tpb || 480;
     const defaultFifths = clampFifths(score.keySignatures?.[0]?.fifths ?? 0);
     const indexed = this._indexTrackByMeasure(tracks, measures);
+    const keys = measures.map((m) => clampFifths(m.fifths ?? defaultFifths));
+    const events = measures.map((m) => tracks.map((track) => {
+      const { noteMap, lyricMap } = indexed.get(track.index);
+      return buildMeasureEvents(m, tpb, noteMap.get(m.number) || [], lyricMap.get(m.number) || []);
+    }));
+    const layout = layoutStrip(measures.map((m, i) => {
+      const prev = measures[i - 1];
+      const keyW = prev && keys[i] !== keys[i - 1] ? Math.abs(keys[i] || keys[i - 1]) * 9.5 + 10 : 0;
+      const timeW = !prev || prev.num !== m.num || prev.den !== m.den ? 26 : 0;
+      return { startTick: m.startTick, endTick: m.endTick, lead: keyW + timeW, rows: events[i] };
+    }), tpb, lyricWidth);
 
-    const eventGrid = new Map();
-    for (const track of tracks) {
-      const info = indexed.get(track.index);
-      for (const m of measures) {
-        const evs = buildMeasureEvents(m, tpb, info.noteMap.get(m.number) || [], info.lyricMap.get(m.number) || []);
-        eventGrid.set(`${track.index}:${m.number}`, evs);
-      }
-    }
+    // One height for the whole strip: each part gets the room that its highest and lowest notes need.
+    let y = 8;
+    const rows = tracks.map((track, ti) => {
+      const { clef } = indexed.get(track.index);
+      const bounds = { top: 0, bottom: 40, lyrics: false };
+      measures.forEach((m, i) => this._renderStaffMeasureEvents(null, null, events[i][ti], m, layout.bars[i], clef, defaultFifths, bounds));
+      const lyricY = Math.max(66, bounds.bottom + 17);
+      const staffTop = y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
+      y = staffTop + (bounds.lyrics ? lyricY + 10 : Math.max(52, bounds.bottom + 8));
+      return { staffTop, lyricY, clef, color: this._partColor(track) };
+    });
 
+    this._strip = { layout, tracks, rows, events, keys, defaultFifths, height: y + 6 };
     root.appendChild(this._renderHeader(score, measures, tracks));
-
-    const body = htmlEl('div', 'score-body');
-    let perSystem = MEASURES_PER_SYSTEM;
-    if (this._compact) {
-      const isDense = [...eventGrid.values()].some(evs => evs.length > COMPACT_DENSE_EVENTS);
-      perSystem = isDense ? 1 : 2;
-    }
-    const slotCount = Math.min(perSystem, measures.length);
-    for (let sIdx = 0; sIdx < measures.length; sIdx += perSystem) {
-      const sysMeasures = measures.slice(sIdx, sIdx + perSystem);
-      const isFirstSystem = sIdx === 0;
-      const isLastSystem = sIdx + perSystem >= measures.length;
-      const prevMeasure = sIdx > 0 ? measures[sIdx - 1] : null;
-
-      const sysWrap = htmlEl('section', 'score-system');
-      sysWrap.appendChild(this._renderStaffSystem(
-        tracks, sysMeasures, slotCount, indexed, eventGrid, isFirstSystem, isLastSystem, prevMeasure, defaultFifths,
-      ));
-      body.appendChild(sysWrap);
-    }
-
-    root.appendChild(body);
-    this.container.appendChild(root);
-
-    if (this._activeNoteIds.size || this._currentMeasure != null) {
-      const ids = [...this._activeNoteIds];
-      const curM = this._currentMeasure;
-      this._activeNoteIds.clear();
-      this._currentMeasure = null;
-      this.updatePlayhead({ measure: curM, activeNoteIds: ids, playing: false });
-    }
+    this._fit();
   }
 
   _renderHeader(score, measures, tracks) {
@@ -679,206 +725,190 @@ export class ScoreRenderer {
     return partColors(all)[all.indexOf(track)];
   }
 
-  _renderStaffSystem(tracks, sysMeasures, slotCount, indexed, eventGrid, isFirstSystem, isLastSystem, prevMeasure, defaultFifths = 0) {
+  /** Choose the size for the space there is, and build the strip at that size. */
+  _fit() {
+    const s = this._strip;
+    const box = this.container;
+    if (!s || !box.clientWidth || !box.clientHeight) return;
+    const css = getComputedStyle(box);
+    const viewW = Math.floor(box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) - 2;
+    const header = this._root.querySelector('.score-header');
+    const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - 30;
+    // As large as the width suggests, but small enough to show all parts at once if that stays readable.
+    const wide = Math.max(1, Math.min(1.35, viewW / 1040));
+    const scale = this.options.zoom * Math.min(wide, Math.max(0.8, viewH / s.height));
+    if (s.viewW === viewW && s.scale === scale) return;
+
     const isZh = this.options.lang === 'zh';
-    const VIEW_W = this._compact ? 400 : 1040;
-    const multiPart = tracks.length > 1;
-    const m0 = sysMeasures[0];
-    const fifths = clampFifths(m0.fifths ?? defaultFifths);
-    const showTimeSig = isFirstSystem || !prevMeasure || prevMeasure.num !== m0.num || prevMeasure.den !== m0.den;
+    const compact = viewW < COMPACT_MAX_WIDTH;
+    s.scale = scale;
+    s.viewW = viewW;
+    s.scroller?.remove();
+    this._mounted.clear();
+    this._noteEls.clear();
 
-    const labels = multiPart ? tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), this._compact ? 60 : 92)) : [];
-    const pillW = Math.max(22, ...labels.map((label) => Math.ceil(label.width) + 10));
-    const leftX = multiPart ? pillW + 16 : 14;
-    const clefX = leftX + 6;
-    const keyX = clefX + 32;
-    const keyW = Math.abs(fifths) * 9.5;
-    const timeX = keyX + keyW + (keyW > 0 ? 8 : 2);
-    const contentX = timeX + (showTimeSig ? 28 : 6);
-    const rightPad = 14;
-    const measureW = (VIEW_W - contentX - rightPad) / slotCount;
+    s.labels = s.tracks.length > 1
+      ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), compact ? 44 : 92)) : [];
+    s.pillW = Math.max(22, ...s.labels.map((label) => Math.ceil(label.width) + 10));
+    s.staffX = s.labels.length ? s.pillW + 16 : 10;
+    s.gutterUnits = s.staffX + 36 + Math.max(...s.keys.map(Math.abs)) * 9.5 + 6;
+    s.gutterW = Math.round(s.gutterUnits * scale);
+    const width = s.gutterW + Math.ceil(s.layout.width * scale) + 16;
+    const height = Math.ceil(s.height * scale);
+    s.maxScroll = Math.max(0, width - viewW);
+    s.gutterKey = null;
 
-    // Draw each part's notes at staffTop = 0 first, so the row can be sized to what was actually drawn.
-    const rows = [];
-    let curY = 8;
-    tracks.forEach((track, ti) => {
-      const { clef } = indexed.get(track.index);
-      const notesG = svgEl('g', { class: 'staff-notes' });
-      const bounds = { top: 0, bottom: 40, lyrics: [] };
-      sysMeasures.forEach((m, mi) => {
-        const evs = eventGrid.get(`${track.index}:${m.number}`) || [];
-        this._renderStaffMeasureEvents(notesG, evs, m, contentX + mi * measureW, measureW, 0, clef, defaultFifths, bounds);
-      });
+    s.scroller = htmlEl('div', 'score-strip');
+    s.scroller.setAttribute('role', 'group');
+    s.scroller.setAttribute('aria-label', isZh ? '五线谱，从左到右' : 'Staff notation, from left to right');
+    s.inner = htmlEl('div', 'score-strip-inner');
+    s.inner.style.width = `${width}px`;
+    s.inner.style.height = `${height}px`;
+    s.gutter = htmlEl('div', 'score-gutter');
+    s.gutter.style.width = `${s.gutterW}px`;
+    s.line = htmlEl('div', 'score-playhead');
+    s.inner.append(s.gutter, s.line);
+    s.scroller.append(s.inner);
+    this._root.append(s.scroller);
+    this._bindHands(s.scroller);
 
-      // One lyric baseline per row, below the lowest note or stem.
-      const lyricY = Math.max(66, bounds.bottom + 17);
-      for (const { noteG, x, text } of bounds.lyrics) {
-        noteG.appendChild(svgEl('text', {
-          x, y: lyricY, 'text-anchor': 'middle', class: 'staff-lyric',
-        }, text));
-      }
-
-      const above = Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // first row also clears bar numbers
-      const below = bounds.lyrics.length ? lyricY + 10 : Math.max(52, bounds.bottom + 8);
-      const staffTop = curY + above;
-      notesG.setAttribute('transform', `translate(0, ${staffTop})`);
-      rows.push({ staffTop, notesG });
-      curY = staffTop + below;
-    });
-    const totalH = curY + 6;
-
-    const wrap = htmlEl('div', 'staff-system');
-    const firstM = sysMeasures[0].number;
-    const lastM = sysMeasures[sysMeasures.length - 1].number;
-    const svg = svgEl('svg', {
-      class: 'staff-svg',
-      viewBox: `0 0 ${VIEW_W} ${totalH}`,
-      preserveAspectRatio: 'xMidYMid meet',
-      role: 'img',
-      'aria-label': isZh
-        ? `五线谱 第 ${firstM} 至 ${lastM} 小节`
-        : `Staff notation measures ${firstM} to ${lastM}`,
-    });
-
-    if (multiPart && rows.length > 1) {
-      const y1 = rows[0].staffTop;
-      const y2 = rows[rows.length - 1].staffTop + 40;
-      svg.appendChild(svgEl('line', {
-        x1: leftX, y1, x2: leftX, y2, class: 'staff-system-barline',
-      }));
-      svg.appendChild(svgEl('path', {
-        d: `M ${leftX - 3} ${y1 - 4} L ${leftX - 8} ${y1 - 2} L ${leftX - 8} ${y2 + 2} L ${leftX - 3} ${y2 + 4}`,
-        fill: 'none',
-        class: 'staff-bracket',
-      }));
-    }
-
-    for (let mi = 0; mi < sysMeasures.length; mi++) {
-      const m = sysMeasures[mi];
-      const mx = contentX + mi * measureW;
-      const mTitle = isZh ? `跳转到第 ${m.number} 小节` : `Jump to measure ${m.number}`;
-      const mGroup = svgEl('g', {
-        class: 'staff-measure',
-        'data-measure': m.number,
-        'aria-label': mTitle,
-      });
-      mGroup.appendChild(svgEl('title', {}, mTitle));
-      this._registerMeasureEl(m.number, mGroup);
-
-      mGroup.appendChild(svgEl('rect', {
-        x: mx,
-        y: 4,
-        width: measureW,
-        height: totalH - 10,
-        rx: 6,
-        class: 'staff-measure-bg',
-      }));
-      mGroup.appendChild(svgEl('text', {
-        x: mx + 6,
-        y: 20,
-        class: 'staff-bar-num',
-      }, String(m.number)));
-      const { endings, segno, coda, toCoda, fine, jump } = m.marks || {};
-      const newEnding = endings && String(endings) !== String(sysMeasures[mi - 1]?.marks?.endings);
-      const sign = (text, x, anchor) => text && mGroup.appendChild(svgEl('text', { x, y: 20, 'text-anchor': anchor, class: 'staff-bar-num' }, text));
-      sign([newEnding && `[${endings.join(', ')}.`, segno && '𝄋', coda && '𝄌'].filter(Boolean).join('  '), mx + 40, 'start');
-      sign([toCoda && 'To Coda', fine && 'Fine', jump && (jump === 'segno' ? 'D.S.' : 'D.C.')].filter(Boolean).join('  '), mx + measureW - 8, 'end');
-      svg.appendChild(mGroup);
-    }
-
-    for (let ti = 0; ti < tracks.length; ti++) {
-      const track = tracks[ti];
-      const label = labels[ti];
-      const { staffTop, notesG } = rows[ti];
-      const clef = indexed.get(track.index).clef;
-      const trackG = svgEl('g', { class: 'staff-track' });
-      trackG.style.setProperty('--part-color', this._partColor(track));
-
-      if (multiPart) {
-        trackG.appendChild(svgEl('title', {}, scorePartName(track, this.options.lang)));
-        trackG.appendChild(svgEl('rect', {
-          x: 4, y: staffTop + 8, width: pillW, height: 24, rx: 6,
-          class: 'staff-part-pill',
-        }));
-        trackG.appendChild(svgEl('text', {
-          x: 4 + pillW / 2, y: staffTop + 24, 'text-anchor': 'middle',
-          class: 'staff-part-label', style: `font-size: ${label.size}px`,
-        }, label.text));
-      }
-
-      const staffEndX = contentX + sysMeasures.length * measureW;
-      for (let line = 0; line < 5; line++) {
-        const ly = staffTop + line * 10;
-        trackG.appendChild(svgEl('line', {
-          x1: leftX, y1: ly, x2: staffEndX, y2: ly, class: 'staff-line',
-        }));
-      }
-
-      trackG.appendChild(svgEl('line', {
-        x1: leftX, y1: staffTop, x2: leftX, y2: staffTop + 40, class: 'staff-barline',
-      }));
-
-      drawClef(trackG, clef, clefX, staffTop);
-
-      const bottomLinePos = clef === 'bass' ? 18 : 30;
-      const keyPositions = clef === 'bass'
-        ? (fifths > 0 ? BASS_SHARP_POS : BASS_FLAT_POS)
-        : (fifths > 0 ? TREBLE_SHARP_POS : TREBLE_FLAT_POS);
-      const ksSym = fifths > 0 ? '♯' : '♭';
-      for (let k = 0; k < Math.abs(fifths); k++) {
-        const ky = (staffTop + 40) - (keyPositions[k] - bottomLinePos) * 5;
-        drawAccidental(trackG, ksSym, keyX + k * 9.5 + 4, ky, 'staff-key-acc');
-      }
-
-      if (showTimeSig) {
-        trackG.appendChild(svgEl('text', {
-          x: timeX + 10, y: staffTop + 17, 'text-anchor': 'middle', class: 'staff-timesig',
-        }, String(m0.num ?? 4)));
-        trackG.appendChild(svgEl('text', {
-          x: timeX + 10, y: staffTop + 37, 'text-anchor': 'middle', class: 'staff-timesig',
-        }, String(m0.den ?? 4)));
-      }
-
-      for (let mi = 0; mi < sysMeasures.length; mi++) {
-        const m = sysMeasures[mi];
-        const mx = contentX + mi * measureW;
-        const mRight = mx + measureW;
-        const isFinalBar = isLastSystem && mi === sysMeasures.length - 1;
-        const repeatDots = (x) => [15, 25].forEach((dy) => trackG.appendChild(svgEl('circle', { cx: x, cy: staffTop + dy, r: 2, class: 'staff-repeat-dot' })));
-        if (m.marks?.start) {
-          trackG.appendChild(svgEl('line', { x1: mx + 1, y1: staffTop, x2: mx + 1, y2: staffTop + 40, class: 'staff-barline-final' }));
-          repeatDots(mx + 7);
-        }
-        if (m.marks?.end) repeatDots(mRight - (isFinalBar ? 10 : 7));
-
-        if (isFinalBar) {
-          trackG.appendChild(svgEl('line', {
-            x1: mRight - 5, y1: staffTop, x2: mRight - 5, y2: staffTop + 40, class: 'staff-barline',
-          }));
-          trackG.appendChild(svgEl('line', {
-            x1: mRight, y1: staffTop, x2: mRight, y2: staffTop + 40, class: 'staff-barline-final',
-          }));
-        } else {
-          trackG.appendChild(svgEl('line', {
-            x1: mRight, y1: staffTop, x2: mRight, y2: staffTop + 40, class: 'staff-barline',
-          }));
-        }
-      }
-      trackG.appendChild(notesG);
-
-      svg.appendChild(trackG);
-    }
-
-    wrap.appendChild(svg);
-    return wrap;
+    this._drawPlayhead();
+    this._scrollTo(this._target());
   }
 
-  _renderStaffMeasureEvents(parent, evs, measure, mx, measureW, staffTop, clef, defaultFifths = 0, bounds = { top: 0, bottom: 0, lyrics: [] }) {
+  /** Put the bars near the visible part into the page, and take the others out. */
+  _mount() {
+    const s = this._strip;
+    if (!s?.scale) return;
+    const left = s.scroller.scrollLeft / s.scale, view = s.viewW / s.scale;
+    const { bars } = s.layout;
+    const from = lastAt(bars, 'x', left - view / 2), to = lastAt(bars, 'x', left + view * 1.5);
+    const first = lastAt(bars, 'x', left);
+    if (s.keys[first] !== s.gutterKey) this._drawGutter(s.keys[first]);
+    if (s.from === from && s.to === to && this._mounted.size) return;
+    s.from = from;
+    s.to = to;
+    for (const [i, bar] of this._mounted) {
+      if (i >= from && i <= to) continue;
+      bar.svg.remove();
+      for (const [id, el] of bar.notes) if (this._noteEls.get(id) === el) this._noteEls.delete(id);
+      this._mounted.delete(i);
+    }
+    for (let i = from; i <= to; i++) if (!this._mounted.has(i)) this._mountBar(i);
+  }
+
+  _mountBar(i) {
+    const s = this._strip;
+    const bar = s.layout.bars[i];
+    // Whole pixels, so that the staff lines of two bars meet without a seam.
+    const left = Math.round(bar.x * s.scale), right = Math.round((bar.x + bar.width) * s.scale);
+    const { svg, group, notes } = this._renderBar(i, (right - left) / s.scale);
+    svg.setAttribute('width', right - left);
+    svg.setAttribute('height', s.height * s.scale);
+    svg.style.left = `${s.gutterW + left}px`;
+    const { number } = this.score.measures[i];
+    group.classList.toggle('is-current', number === this._currentMeasure);
+    for (const [id, el] of notes) {
+      this._noteEls.set(id, el);
+      if (this._activeNoteIds.has(id)) el.classList.add('is-active');
+    }
+    this._mounted.set(i, { svg, group, notes, number });
+    s.inner.insertBefore(svg, s.gutter);
+  }
+
+  _renderBar(i, width) {
+    const s = this._strip;
+    const { measures } = this.score;
+    const m = measures[i], prev = measures[i - 1], bar = s.layout.bars[i];
+    const isLast = i === measures.length - 1;
+    const notes = [];
+    const svg = svgEl('svg', { class: 'staff-svg', viewBox: `0 0 ${width} ${s.height}`, preserveAspectRatio: 'none' });
+
+    const title = this.options.lang === 'zh' ? `跳转到第 ${m.number} 小节` : `Jump to measure ${m.number}`;
+    const group = svgEl('g', { class: 'staff-measure', 'data-measure': m.number, 'aria-label': title });
+    group.appendChild(svgEl('title', {}, title));
+    group.appendChild(svgEl('rect', { x: 1, y: 4, width: width - 2, height: s.height - 10, rx: 6, class: 'staff-measure-bg' }));
+    group.appendChild(svgEl('text', { x: 6, y: 20, class: 'staff-bar-num' }, String(m.number)));
+    const { endings, segno, coda, toCoda, fine, jump } = m.marks || {};
+    const newEnding = endings && String(endings) !== String(prev?.marks?.endings);
+    const sign = (text, x, anchor) => text && group.appendChild(svgEl('text', { x, y: 20, 'text-anchor': anchor, class: 'staff-bar-num' }, text));
+    sign([newEnding && `[${endings.join(', ')}.`, segno && '𝄋', coda && '𝄌'].filter(Boolean).join('  '), 40, 'start');
+    sign([toCoda && 'To Coda', fine && 'Fine', jump && (jump === 'segno' ? 'D.S.' : 'D.C.')].filter(Boolean).join('  '), width - 8, 'end');
+    svg.appendChild(group);
+
+    s.rows.forEach(({ staffTop, lyricY, clef, color }, ti) => {
+      const trackG = svgEl('g', { class: 'staff-track', transform: `translate(0, ${staffTop})` });
+      trackG.style.setProperty('--part-color', color);
+      drawStaffLines(trackG, 0, width, 0);
+
+      let x = 8;
+      if (prev && s.keys[i] !== s.keys[i - 1]) {
+        const gone = s.keys[i] === 0;
+        drawKey(trackG, clef, gone ? s.keys[i - 1] : s.keys[i], x, 0, gone);
+        x += Math.abs(s.keys[i] || s.keys[i - 1]) * 9.5 + 10;
+      }
+      if (!prev || prev.num !== m.num || prev.den !== m.den) {
+        for (const [n, y] of [[m.num ?? 4, 17], [m.den ?? 4, 37]]) {
+          trackG.appendChild(svgEl('text', { x: x + 8, y, 'text-anchor': 'middle', class: 'staff-timesig' }, String(n)));
+        }
+      }
+
+      const barline = (at, cls) => trackG.appendChild(svgEl('line', { x1: at, y1: 0, x2: at, y2: 40, class: cls }));
+      const dots = (at) => [15, 25].forEach((cy) => trackG.appendChild(svgEl('circle', { cx: at, cy, r: 2, class: 'staff-repeat-dot' })));
+      if (m.marks?.start) {
+        barline(1, 'staff-barline-final');
+        dots(7);
+      }
+      if (m.marks?.end) dots(width - (isLast ? 10 : 7));
+      if (isLast) {
+        barline(width - 6, 'staff-barline');
+        barline(width - 1.7, 'staff-barline-final');
+      } else barline(width - 0.6, 'staff-barline');
+
+      const notesG = svgEl('g', { class: 'staff-notes' });
+      this._renderStaffMeasureEvents(notesG, notes, s.events[i][ti], m, bar, clef, s.defaultFifths, { top: 0, bottom: 0, lyricY });
+      trackG.appendChild(notesG);
+      svg.appendChild(trackG);
+    });
+    return { svg, group, notes };
+  }
+
+  /** The left edge that stays: part names, clefs and the key at this place of the score. */
+  _drawGutter(fifths) {
+    const s = this._strip;
+    s.gutterKey = fifths;
+    const svg = svgEl('svg', { class: 'staff-svg', viewBox: `0 0 ${s.gutterW / s.scale} ${s.height}`, width: s.gutterW, height: s.height * s.scale });
+    if (s.rows.length > 1) {
+      const x = s.staffX, y1 = s.rows[0].staffTop, y2 = s.rows[s.rows.length - 1].staffTop + 40;
+      svg.appendChild(svgEl('line', { x1: x, y1, x2: x, y2, class: 'staff-system-barline' }));
+      svg.appendChild(svgEl('path', {
+        d: `M ${x - 3} ${y1 - 4} L ${x - 8} ${y1 - 2} L ${x - 8} ${y2 + 2} L ${x - 3} ${y2 + 4}`, fill: 'none', class: 'staff-bracket',
+      }));
+    }
+    s.rows.forEach(({ staffTop, clef, color }, ti) => {
+      const g = svgEl('g', { class: 'staff-track' });
+      g.style.setProperty('--part-color', color);
+      const label = s.labels[ti];
+      if (label) {
+        g.appendChild(svgEl('title', {}, scorePartName(s.tracks[ti], this.options.lang)));
+        g.appendChild(svgEl('rect', { x: 4, y: staffTop + 8, width: s.pillW, height: 24, rx: 6, class: 'staff-part-pill' }));
+        g.appendChild(svgEl('text', {
+          x: 4 + s.pillW / 2, y: staffTop + 24, 'text-anchor': 'middle', class: 'staff-part-label', style: `font-size: ${label.size}px`,
+        }, label.text));
+      }
+      drawStaffLines(g, s.staffX, s.gutterW / s.scale, staffTop);
+      g.appendChild(svgEl('line', { x1: s.staffX, y1: staffTop, x2: s.staffX, y2: staffTop + 40, class: 'staff-barline' }));
+      drawClef(g, clef, s.staffX + 4, staffTop);
+      drawKey(g, clef, fifths, s.staffX + 36, staffTop);
+      svg.appendChild(g);
+    });
+    s.gutter.replaceChildren(svg);
+  }
+
+  /** Draws the notes of one part in one bar. Without a parent it only finds how far they reach up and down. */
+  _renderStaffMeasureEvents(parent, notes, evs, measure, bar, clef, defaultFifths, bounds) {
     if (!evs.length) return;
-    const mDur = Math.max(1, measure.endTick - measure.startTick);
-    const padL = 18;
-    const padR = 14;
-    const usableW = Math.max(32, measureW - padL - padR);
+    const staffTop = 0;
     const fifths = clampFifths(measure.fifths ?? defaultFifths);
     const keyAlters = keyAlterMap(fifths);
     const activeAlters = new Map();
@@ -886,16 +916,9 @@ export class ScoreRenderer {
     const posOffset = clef === 'treble8vb' ? 7 : 0;
     const midY = staffTop + 20;
 
-    const xs = evs.map((ev, idx) => {
-      if (ev.wholeMeasure) return mx + measureW / 2;
-      const beatFrac = Math.max(0, Math.min(0.92, (ev.startTick - measure.startTick) / mDur));
-      const evenFrac = evs.length > 1 ? idx / evs.length : 0.15;
-      return mx + padL + usableW * (0.65 * beatFrac + 0.35 * evenFrac);
-    });
-    const minGap = Math.min(20, usableW / Math.max(1, evs.length));
-    for (let i = 1; i < xs.length; i++) {
-      if (xs[i] - xs[i - 1] < minGap) xs[i] = xs[i - 1] + minGap;
-    }
+    const xs = evs.map((ev) => (ev.wholeMeasure ? (bar.lead + bar.width) / 2 : xInBar(bar, ev.startTick)));
+    const minGap = Math.min(14, bar.room / evs.length);
+    for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i], xs[i - 1] + minGap);
 
     const prepared = evs.map((ev, idx) => {
       const x = xs[idx];
@@ -995,6 +1018,7 @@ export class ScoreRenderer {
         stemTips.set(it, yStart + (yEnd - yStart) * t);
       }
 
+      if (!parent) continue;
       const sx1 = first.x + (stemUp ? 4.8 : -4.8);
       const sx2 = last.x + (stemUp ? 4.8 : -4.8);
       const thick = stemUp ? 3.6 : -3.6;
@@ -1029,21 +1053,25 @@ export class ScoreRenderer {
     for (let i = 0; i < prepared.length; i++) {
       const p = prepared[i];
       if (p.kind === 'rest') {
-        drawRest(parent, p.ev, p.x, staffTop);
+        if (parent) drawRest(parent, p.ev, p.x, staffTop);
         continue;
       }
 
       const { ev, x, heads, stemUp, minY, maxY } = p;
       const isWhole = ev.rhythm.type === 'whole';
       const isHollow = isWhole || ev.rhythm.type === 'half';
+      const stemEndY = stemTips.has(p) ? stemTips.get(p) : (stemUp ? minY - 30 : maxY + 30);
+      bounds.top = Math.min(bounds.top, minY - 5, isWhole ? 0 : stemEndY);
+      bounds.bottom = Math.max(bounds.bottom, maxY + 5, isWhole ? 0 : stemEndY);
+      if (ev.lyric) bounds.lyrics = true;
+      if (!parent) continue;
+
       const noteG = svgEl('g', {
         class: 'staff-note',
         'data-note-id': String(heads[0].note.id),
         'data-measure': measure.number,
       });
-      for (const h of heads) this._registerNoteEl(h.note.id, noteG);
-      bounds.top = Math.min(bounds.top, minY - 5);
-      bounds.bottom = Math.max(bounds.bottom, maxY + 5);
+      for (const h of heads) notes.push([String(h.note.id), noteG]);
 
       if (minY <= staffTop - 10) {
         for (let ly = staffTop - 10; ly >= minY - 1; ly -= 10) {
@@ -1063,9 +1091,6 @@ export class ScoreRenderer {
       if (!isWhole) {
         const stemX = x + (stemUp ? 4.8 : -4.8);
         const stemStartY = stemUp ? maxY - 1 : minY + 1;
-        const stemEndY = stemTips.has(p) ? stemTips.get(p) : (stemUp ? minY - 30 : maxY + 30);
-        bounds.top = Math.min(bounds.top, stemEndY);
-        bounds.bottom = Math.max(bounds.bottom, stemEndY);
 
         noteG.appendChild(svgEl('line', {
           x1: stemX, y1: stemStartY, x2: stemX, y2: stemEndY, class: 'staff-stem',
@@ -1115,7 +1140,9 @@ export class ScoreRenderer {
         }
       }
 
-      if (ev.lyric) bounds.lyrics.push({ noteG, x, text: ev.lyric });
+      if (ev.lyric) {
+        noteG.appendChild(svgEl('text', { x, y: bounds.lyricY, 'text-anchor': 'middle', class: 'staff-lyric' }, ev.lyric));
+      }
 
       parent.appendChild(noteG);
     }

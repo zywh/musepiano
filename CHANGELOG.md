@@ -2,6 +2,19 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.9.0 - 2026-12-28
+
+### Changed
+
+- **The staff notation moves from left to right.** Score view is one continuous line of music that passes under a playhead, in place of rows from top to bottom. Part names, clefs and the key stay at the left edge. Click a measure to start there, as before. If you scroll by hand while it plays, the score follows again after about 4 seconds. With reduced motion set on your device, it turns page by page.
+- Long scores are lighter: only the measures near the visible part are drawn.
+- On a phone held sideways, Score and Karaoke leave out some bars so that the music and lyrics have room.
+
+### Fixed
+
+- **Karaoke lyrics are easier to read.** Lines follow the phrases in the song file, no longer break inside a word, and shrink to fit the stage. They no longer overlap each other or cover the keyboard.
+- A line break inside a MIDI lyric no longer joins two words.
+
 ## 1.8.2 - 2026-12-28
 
 ### Changed
