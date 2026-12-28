@@ -134,6 +134,13 @@ test('the browser remembers the changes for each song', async (t) => {
   assert.equal(shown(again), before);
   assert.equal(again.tracks[4].timbre, 'cello');
   assert.equal(shown(await open({ names: ['Soprano', 'Alto', 'Bass', 'Organ'] })), 'Soprano, Alto, Bass, Organ');
+  // The same title, names and number of notes, but another tune
+  const other = new ChoirPlayer();
+  await other.load(new TextEncoder().encode(new TextDecoder().decode(xml(CHOIR)).replace('<step>C<', '<step>B<')).buffer, 'test.musicxml');
+  assert.equal(shown(other), CHOIR.join(', '));
+  again.setTranspose(3);
+  await parts(again, { change: [{ part: 'Low', name: 'Lower' }] });
+  assert.match(shown(await open()), /Lower/);
   await parts(again, { reset: true });
   assert.equal(shown(await open()), CHOIR.join(', '));
 });

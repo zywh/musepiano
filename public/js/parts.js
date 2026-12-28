@@ -14,7 +14,21 @@ export const isCustomized = (tracks) => (tracks || []).some((tr) => tr.removed |
 /** The name of a part for commands and for AI agents. The page has its own, in the reader's language. */
 export const partTitle = (tr) => tr.label || (tr.copyNo ? `${tr.name} copy${tr.copyNo > 1 ? ` ${tr.copyNo}` : ''}` : tr.name);
 
-const songKey = (score) => [score.title, ...score.tracks.map((tr) => `${tr.name}:${tr.notes.length}`)].join('|');
+const keys = new WeakMap();
+
+/** Tells songs apart by their notes, because many files share a title and part names. The key they are played in does not count. */
+function songKey(score) {
+  if (!keys.has(score)) {
+    let hash = 0xcbf29ce484222325n;
+    const add = (n) => { hash = BigInt.asUintN(64, (hash ^ BigInt(n)) * 0x100000001b3n); };
+    for (const tr of score.tracks) {
+      for (const c of `${tr.name}|`) add(c.codePointAt(0));
+      for (const n of tr.notes) [n.startTick, n.durationTicks, n.basePitch ?? n.pitch].forEach((v) => add(Math.round(v)));
+    }
+    keys.set(score, `${score.title}|${hash.toString(36)}`);
+  }
+  return keys.get(score);
+}
 
 function readStore() {
   if (typeof localStorage === 'undefined') return [];
