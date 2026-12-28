@@ -302,15 +302,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       ul.append(...rows);
       list.append(ul);
     };
-    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
-    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1 })));
-    if (next.length > rowsShown) {
-      const more = el('button', 'btn btn-outline btn-sm', tr('qMore', { n: next.length - rowsShown }));
-      more.type = 'button';
-      more.dataset.testid = 'queue-more';
-      more.onclick = () => { rowsShown += 2 * ROWS_AT_ONCE; render(); };
-      list.append(more);
-    }
+    // First, so that a file that could not be added is seen however long the queue is.
     section(tr('qUploading'), uploads.slice(0, ROWS_AT_ONCE).map((u) => {
       const row = el('li', 'q-row' + (u.error ? ' is-error' : ' is-loading'));
       row.append(el('span', 'q-num', u.error ? '!' : '…'));
@@ -326,6 +318,15 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       }
       return row;
     }));
+    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
+    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1 })));
+    if (next.length > rowsShown) {
+      const more = el('button', 'btn btn-outline btn-sm', tr('qMore', { n: next.length - rowsShown }));
+      more.type = 'button';
+      more.dataset.testid = 'queue-more';
+      more.onclick = () => { rowsShown += 2 * ROWS_AT_ONCE; render(); };
+      list.append(more);
+    }
     section(tr('qPast'), past.map((s) => songRow(s, { past: true })));
     $('queue-empty').hidden = room.songs.length + uploads.length > 0;
 
@@ -410,7 +411,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     if (l === mixerLang) return;
     mixerLang = l;
     fillInstruments($('mix-inst1'), l);
-    fillInstruments($('mix-inst2'), l, tr('noSecondInstrument'));
     $('mix-style').replaceChildren(...DRUM_STYLES.map((s) => new Option(tr('style_' + s), s)));
   }
 
@@ -430,7 +430,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     document.querySelectorAll('[data-kit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kit === k.drumKit)));
     const put = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
     put('mix-inst1', k.instrument);
-    put('mix-inst2', k.instrument2);
     put('mix-style', k.drumStyle);
     put('mix-guide-style', k.guideStyle || 'hum');
     const s = k.singing;
@@ -474,7 +473,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     document.querySelectorAll('[data-kit]').forEach((b) => { b.onclick = () => api.setKaraoke({ drumKit: b.dataset.kit }); });
     const change = (id, key) => { $(id).onchange = () => api.setKaraoke({ [key]: $(id).value }); };
     change('mix-inst1', 'instrument');
-    change('mix-inst2', 'instrument2');
     change('mix-style', 'drumStyle');
     change('mix-guide-style', 'guideStyle');
     $('mix-add-instrument').onclick = () => api.setMixer({ add: [{}] });

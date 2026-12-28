@@ -186,6 +186,11 @@
             <button type="button" id="queue-link" class="btn btn-outline" data-testid="queue-link" data-i18n="fromLink">From a link</button>
             <button type="button" id="invite-btn" class="btn btn-outline" data-testid="invite-btn" data-i18n="invite">Invite</button>
           </div>
+          <div id="queue-list" class="queue-list" data-testid="queue-list"></div>
+          <div id="queue-empty" class="queue-empty" data-testid="queue-empty">
+            <p data-i18n="queueEmpty">No songs yet. Everyone in the room can add some.</p>
+            <button type="button" id="queue-demo" class="btn btn-outline btn-sm" data-testid="queue-demo" data-i18n="queueDemo">Add the demo song</button>
+          </div>
           <button type="button" id="qr-card" class="qr-card" data-testid="qr-card" hidden>
             <span id="qr-small" class="qr-box"></span>
             <span class="qr-card-text"><strong data-i18n="scanTitle">Scan to join</strong><span data-i18n="scanText">Control the room with Muse, another AI or your phone</span></span>
@@ -193,12 +198,6 @@
           <div id="queue-access" class="room-access" data-testid="queue-access" hidden></div>
           <label class="singer-field"><span data-i18n="yourName">Your name</span>
             <input type="text" id="singer-name" class="input" data-testid="singer-name" maxlength="24" autocomplete="nickname" data-i18n-placeholder="yourNameHint" placeholder="Shown on songs you add"></label>
-
-          <div id="queue-list" class="queue-list" data-testid="queue-list"></div>
-          <div id="queue-empty" class="queue-empty" data-testid="queue-empty">
-            <p data-i18n="queueEmpty">No songs yet. Everyone in the room can add some.</p>
-            <button type="button" id="queue-demo" class="btn btn-outline btn-sm" data-testid="queue-demo" data-i18n="queueDemo">Add the demo song</button>
-          </div>
 
           <div class="queue-foot">
             <div class="stage-row"><span id="stage-label" data-testid="stage-label"></span>
@@ -313,7 +312,6 @@
         </div>
         <div class="mixer-band">
           <label class="mini-field"><span data-i18n="instrument1">Main instrument</span><select id="mix-inst1" class="input" data-testid="mix-inst1"></select></label>
-          <label class="mini-field"><span data-i18n="instrument2">Second instrument</span><select id="mix-inst2" class="input" data-testid="mix-inst2"></select></label>
           <div class="mini-field"><span data-i18n="drumKit">Drum kit</span>
             <div class="seg-group seg-full">
               <button type="button" class="seg-btn" data-kit="acoustic" data-testid="kit-acoustic" data-i18n="kitAcoustic">Acoustic</button>
@@ -335,46 +333,60 @@
     </footer>
   </div>
 
-  <!-- Collapsible Setup & Profiles Slide-Over Drawer -->
+  <!-- Collapsible Setup Slide-Over Drawer -->
   <div id="drawer-backdrop" class="drawer-backdrop" data-testid="drawer-backdrop" hidden></div>
   <aside id="setup-drawer" class="setup-drawer" data-testid="setup-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
     <div class="drawer-head">
-      <h2 id="drawer-title" data-i18n="drawerTitle">Setup &amp; Profiles</h2>
+      <h2 id="drawer-title" data-i18n="drawerTitle">Setup</h2>
       <button type="button" id="drawer-close" class="icon-close" data-testid="drawer-close" aria-label="Close setup">✕</button>
     </div>
 
     <nav class="drawer-tabs" role="tablist" aria-label="Setup categories">
-      <button type="button" role="tab" class="drawer-tab is-active" data-tab="profiles" data-testid="tab-profiles" data-i18n="tabProfiles" aria-selected="true">Profiles</button>
-      <button type="button" role="tab" class="drawer-tab" data-tab="tracks" data-testid="tab-tracks" data-i18n="tabTracks" aria-selected="false">Tracks</button>
-      <button type="button" role="tab" class="drawer-tab" data-tab="audio" data-testid="tab-audio" data-i18n="tabAudio" aria-selected="false">Audio &amp; MIDI</button>
-      <button type="button" role="tab" class="drawer-tab" data-tab="mcp" data-testid="tab-mcp" data-i18n="tabMcp" aria-selected="false">Connect AI</button>
-      <button type="button" role="tab" class="drawer-tab" data-tab="display" data-testid="tab-display" data-i18n="tabDisplay" aria-selected="false">Display</button>
+      <button type="button" role="tab" class="drawer-tab is-active" id="tab-song" data-tab="song" data-testid="tab-song" data-i18n="tabSong" aria-controls="panel-song" aria-selected="true">Song</button>
+      <button type="button" role="tab" class="drawer-tab" id="tab-tracks" data-tab="tracks" data-testid="tab-tracks" data-i18n="tabTracks" aria-controls="panel-tracks" aria-selected="false">Tracks</button>
+      <button type="button" role="tab" class="drawer-tab" id="tab-sound" data-tab="sound" data-testid="tab-sound" data-i18n="tabSound" aria-controls="panel-sound" aria-selected="false">Sound</button>
+      <button type="button" role="tab" class="drawer-tab" id="tab-mcp" data-tab="mcp" data-testid="tab-mcp" data-i18n="tabMcp" aria-controls="panel-mcp" aria-selected="false">Connect AI</button>
+      <button type="button" role="tab" class="drawer-tab" id="tab-general" data-tab="general" data-testid="tab-general" data-i18n="tabGeneral" aria-controls="panel-general" aria-selected="false">General</button>
     </nav>
 
     <div class="drawer-body">
-      <!-- Tab 1: Profiles -->
-      <section class="drawer-panel" data-panel="profiles" data-testid="panel-profiles">
+      <!-- Tab 1: Song -->
+      <section class="drawer-panel" id="panel-song" role="tabpanel" aria-labelledby="tab-song" data-panel="song" data-testid="panel-song">
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="builtinPresets">Built-in Presets</h3>
-          <div id="builtin-profiles" class="profile-list" data-testid="builtin-profiles"></div>
+          <h3 class="panel-label" data-i18n="loadSong">Load Song</h3>
+          <div class="button-grid">
+            <button type="button" id="drawer-file-btn" class="btn btn-gold btn-sm" data-testid="drawer-file-btn" data-i18n="loadLocalFile">Choose files…</button>
+            <button type="button" id="drawer-link-btn" class="btn btn-outline btn-sm" data-testid="drawer-link-btn" data-i18n="fromLink">From a link</button>
+            <button type="button" id="drawer-demo-zh-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-zh-btn" data-i18n="loadDemoZh">Demo (中文)</button>
+            <button type="button" id="drawer-demo-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-btn" data-i18n="loadDemoEn">Demo (English)</button>
+          </div>
+          <div id="room-songs" data-testid="room-songs" hidden>
+            <h3 class="panel-label" data-i18n="roomSongs">Already imported</h3>
+            <ul id="room-song-list" class="link-list"></ul>
+          </div>
         </div>
 
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="saveProfileLabel">Save Current as Profile</h3>
-          <form id="save-profile-form" class="inline-form">
-            <input type="text" id="new-profile-name" class="input" data-testid="new-profile-name" data-i18n-placeholder="newProfilePlaceholder" placeholder="e.g. Tenor Slow Study" maxlength="40" required>
-            <button type="submit" class="btn btn-gold btn-sm" data-testid="save-profile-btn" data-i18n="saveBtn">Save</button>
-          </form>
-        </div>
-
-        <div class="panel-group" id="custom-profiles-group" hidden>
-          <h3 class="panel-label" data-i18n="savedProfiles">Saved Profiles</h3>
-          <div id="custom-profiles" class="profile-list" data-testid="custom-profiles"></div>
+          <h3 class="panel-label" data-i18n="practiceLabel">Practice</h3>
+          <div class="set-list">
+            <div class="set-row">
+              <label for="click" data-i18n="metronomeClick">Metronome</label>
+              <input type="checkbox" id="click" class="switch" data-testid="click-toggle">
+            </div>
+            <div class="set-row set-loop">
+              <span data-i18n="abLoop">Repeat bars</span>
+              <input type="number" id="la" class="input" data-testid="loop-from" min="1" value="1" data-i18n-aria="fromBar" aria-label="From bar">
+              <span aria-hidden="true">–</span>
+              <input type="number" id="lb" class="input" data-testid="loop-to" min="1" value="4" data-i18n-aria="toBar" aria-label="To bar">
+              <button type="button" id="loop-apply" class="btn btn-outline btn-sm" data-testid="loop-apply" data-i18n="enableLoop">Repeat</button>
+              <button type="button" id="loop-clear" class="btn btn-outline btn-sm" data-testid="loop-clear" data-i18n="clearLoop" hidden>Stop</button>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- Tab 2: Tracks -->
-      <section class="drawer-panel" data-panel="tracks" data-testid="panel-tracks" hidden>
+      <section class="drawer-panel" id="panel-tracks" role="tabpanel" aria-labelledby="tab-tracks" data-panel="tracks" data-testid="panel-tracks" hidden>
         <div class="panel-group">
           <h3 class="panel-label" data-i18n="quickMixPresets">Quick Mix Presets</h3>
           <div class="preset-chips">
@@ -393,84 +405,43 @@
         </div>
       </section>
 
-      <!-- Tab 3: Audio & MIDI -->
-      <section class="drawer-panel" data-panel="audio" data-testid="panel-audio" hidden>
+      <!-- Tab 3: Sound -->
+      <section class="drawer-panel" id="panel-sound" role="tabpanel" aria-labelledby="tab-sound" data-panel="sound" data-testid="panel-sound" hidden>
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="soundOutput">Sound Output</h3>
-          <div class="field-row">
-            <label for="omode" data-i18n="outputMode">Output Mode</label>
-            <select id="omode" class="input" data-testid="output-mode-select">
-              <option value="auto" data-i18n="outputAuto">Auto (MIDI, fallback Built-in Audio)</option>
-              <option value="midi" data-i18n="outputMidi">MIDI Device Only</option>
-              <option value="audio" data-i18n="outputAudio">Built-in Audio (Speakers)</option>
-            </select>
+          <h3 class="panel-label" data-i18n="soundOutput">Play through</h3>
+          <div class="seg-group seg-full" data-testid="output-mode" role="group" data-i18n-aria="soundOutput" aria-label="Play through">
+            <button type="button" class="seg-btn" data-output="auto" data-testid="output-auto" data-i18n="metaAuto">Auto</button>
+            <button type="button" class="seg-btn" data-output="audio" data-testid="output-audio" data-i18n="metaSpeakers">Speakers</button>
+            <button type="button" class="seg-btn" data-output="midi" data-testid="output-midi" data-i18n="metaMidi">MIDI</button>
           </div>
           <p id="out-status" class="help-text" data-testid="output-status"></p>
-
-          <div class="field-row">
-            <label for="dev" data-i18n="midiDevice">MIDI Device</label>
-            <select id="dev" class="input" data-testid="device-select">
-              <option value="" data-i18n="noMidiDevice">(No MIDI output device found)</option>
-            </select>
+          <div class="set-list">
+            <div class="set-row" id="midi-field">
+              <label for="dev" data-i18n="midiDevice">MIDI Device</label>
+              <select id="dev" class="input" data-testid="device-select">
+                <option value="" data-i18n="noMidiDevice">None found</option>
+              </select>
+            </div>
+            <div class="set-row" id="sink-field" hidden>
+              <label for="sink" data-i18n="audioSpeaker">Speaker</label>
+              <select id="sink" class="input" data-testid="sink-select">
+                <option value="" data-i18n="systemDefault">System Default</option>
+              </select>
+            </div>
+            <div class="set-row">
+              <label for="master" data-i18n="masterVolume">Volume</label>
+              <input type="range" id="master" class="range" data-testid="master-volume" min="0" max="100" value="90">
+              <strong id="mv" data-testid="master-volume-value">90%</strong>
+            </div>
           </div>
-
-          <div class="field-row" id="sink-field" hidden>
-            <label for="sink" data-i18n="audioSpeaker">Audio Output Speaker</label>
-            <select id="sink" class="input" data-testid="sink-select">
-              <option value="" data-i18n="systemDefault">System Default</option>
-            </select>
-          </div>
-
-          <div class="field-row">
-            <label for="master"><span data-i18n="masterVolume">Master Volume</span> <strong id="mv" data-testid="master-volume-value">90%</strong></label>
-            <input type="range" id="master" class="range" data-testid="master-volume" min="0" max="100" value="90">
-          </div>
-
-          <div class="field-row field-switch">
-            <label for="click" data-i18n="metronomeClick">Metronome Click</label>
-            <input type="checkbox" id="click" class="switch" data-testid="click-toggle">
-          </div>
-
           <div class="field-actions">
             <button type="button" id="test-btn" class="btn btn-outline btn-sm" data-testid="test-btn" data-i18n="playTestNotes">Play Test Notes</button>
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <h3 class="panel-label" data-i18n="abLoop">A–B Measure Loop</h3>
-          <div class="loop-grid">
-            <label class="mini-field">
-              <span data-i18n="fromBar">From Bar</span>
-              <input type="number" id="la" class="input" data-testid="loop-from" min="1" value="1">
-            </label>
-            <label class="mini-field">
-              <span data-i18n="toBar">To Bar</span>
-              <input type="number" id="lb" class="input" data-testid="loop-to" min="1" value="4">
-            </label>
-          </div>
-          <div class="field-actions">
-            <button type="button" id="loop-apply" class="btn btn-gold btn-sm" data-testid="loop-apply" data-i18n="enableLoop">Enable Loop</button>
-            <button type="button" id="loop-clear" class="btn btn-outline btn-sm" data-testid="loop-clear" data-i18n="clearLoop">Clear Loop</button>
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <h3 class="panel-label" data-i18n="loadSong">Load Song</h3>
-          <div class="field-actions">
-            <button type="button" id="drawer-file-btn" class="btn btn-outline btn-sm" data-i18n="loadLocalFile">Load Local File…</button>
-            <button type="button" id="drawer-link-btn" class="btn btn-outline btn-sm" data-testid="drawer-link-btn" data-i18n="fromLink">From a link</button>
-            <button type="button" id="drawer-demo-zh-btn" class="btn btn-gold btn-sm" data-testid="drawer-demo-zh-btn" data-i18n="loadDemoZh">Demo (中文)</button>
-            <button type="button" id="drawer-demo-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-btn" data-i18n="loadDemoEn">Demo (English)</button>
-          </div>
-          <div id="room-songs" data-testid="room-songs" hidden>
-            <h3 class="panel-label" data-i18n="roomSongs">Already imported</h3>
-            <ul id="room-song-list" class="link-list"></ul>
           </div>
         </div>
       </section>
 
       <!-- Tab 4: Connect AI -->
-      <section class="drawer-panel" data-panel="mcp" data-testid="panel-mcp" hidden>
+      <section class="drawer-panel" id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp" data-panel="mcp" data-testid="panel-mcp" hidden>
         <div class="panel-group">
           <div class="mcp-status-card">
             <div class="mcp-status-row">
@@ -501,48 +472,63 @@
           </form>
         </div>
 
-        <div class="panel-group">
-          <h3 class="panel-label" data-i18n="recentMcpCommands">Recent MCP Commands</h3>
+        <details class="fold">
+          <summary data-i18n="recentMcpCommands">Recent MCP Commands</summary>
           <div id="mcp-log" class="mcp-log" data-testid="mcp-log">
             <div class="drawer-empty" data-i18n="mcpLogEmpty">No agent commands received yet in this session.</div>
           </div>
-        </div>
+        </details>
       </section>
 
-      <!-- Tab 5: Display -->
-      <section class="drawer-panel" data-panel="display" data-testid="panel-display" hidden>
+      <!-- Tab 5: General -->
+      <section class="drawer-panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general" data-panel="general" data-testid="panel-general" hidden>
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="languageLabel">Language / 语言</h3>
-          <div class="seg-group seg-full" data-testid="display-lang-toggle" role="group" aria-label="Language">
-            <button type="button" class="seg-btn" data-display-lang="zh" data-testid="display-lang-zh" data-i18n="langZh">中文</button>
-            <button type="button" class="seg-btn" data-display-lang="en" data-testid="display-lang-en" data-i18n="langEn">English</button>
+          <h3 class="panel-label" data-i18n="tabDisplay">Display</h3>
+          <div class="set-list">
+            <div class="set-row">
+              <span data-i18n="languageLabel">Language / 语言</span>
+              <div class="seg-group" data-testid="display-lang-toggle" role="group" aria-label="Language">
+                <button type="button" class="seg-btn" data-display-lang="zh" data-testid="display-lang-zh" data-i18n="langZh">中文</button>
+                <button type="button" class="seg-btn" data-display-lang="en" data-testid="display-lang-en" data-i18n="langEn">English</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <span data-i18n="themeLabel">Theme</span>
+              <div class="seg-group" data-testid="theme-toggle" role="group" data-i18n-aria="themeLabel" aria-label="Theme">
+                <button type="button" class="seg-btn" data-theme-btn="dark" data-testid="theme-dark" data-i18n="themeDark">Dark</button>
+                <button type="button" class="seg-btn" data-theme-btn="light" data-testid="theme-light" data-i18n="themeLight">Light</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <span data-i18n="lyricSizeLabel">Karaoke lyrics</span>
+              <div class="seg-group" data-testid="lyric-size" role="group" data-i18n-aria="lyricSizeLabel" aria-label="Karaoke lyrics">
+                <button type="button" class="seg-btn" data-lyric-size-btn="s" data-i18n="lyricSizeS">Small</button>
+                <button type="button" class="seg-btn" data-lyric-size-btn="m" data-i18n="lyricSizeM">Medium</button>
+                <button type="button" class="seg-btn" data-lyric-size-btn="l" data-i18n="lyricSizeL">Large</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <span data-i18n="windowLabel">Full screen</span>
+              <button type="button" id="fullscreen-btn" class="btn btn-outline btn-sm" data-testid="fullscreen-toggle" data-i18n="toggleFullscreen">On / off</button>
+            </div>
           </div>
         </div>
 
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="themeLabel">Theme</h3>
-          <div class="seg-group seg-full" data-testid="theme-toggle" role="group" data-i18n-aria="themeLabel" aria-label="Theme">
-            <button type="button" class="seg-btn" data-theme-btn="dark" data-testid="theme-dark" data-i18n="themeDark">Dark</button>
-            <button type="button" class="seg-btn" data-theme-btn="light" data-testid="theme-light" data-i18n="themeLight">Light</button>
+          <h3 class="panel-label" data-i18n="tabProfiles">Profiles</h3>
+          <p class="help-text" data-i18n="profilesHelp">A profile switches the view, the output and the metronome in one tap.</p>
+          <div class="set-list">
+            <div id="builtin-profiles" data-testid="builtin-profiles"></div>
+            <div id="custom-profiles" data-testid="custom-profiles"></div>
           </div>
+          <form id="save-profile-form" class="inline-form">
+            <input type="text" id="new-profile-name" class="input" data-testid="new-profile-name" data-i18n-placeholder="newProfilePlaceholder" data-i18n-aria="newProfilePlaceholder" placeholder="Name for the current settings" maxlength="40" required>
+            <button type="submit" class="btn btn-outline btn-sm" data-testid="save-profile-btn" data-i18n="saveBtn">Save</button>
+          </form>
         </div>
 
-        <div class="panel-group">
-          <h3 class="panel-label" data-i18n="lyricSizeLabel">Karaoke Lyric Size</h3>
-          <div class="seg-group seg-full" data-testid="lyric-size" role="group" aria-label="Lyric size">
-            <button type="button" class="seg-btn" data-lyric-size-btn="s" data-i18n="lyricSizeS">S · Compact</button>
-            <button type="button" class="seg-btn" data-lyric-size-btn="m" data-i18n="lyricSizeM">M · Stage</button>
-            <button type="button" class="seg-btn" data-lyric-size-btn="l" data-i18n="lyricSizeL">L · Room</button>
-          </div>
-        </div>
-
-        <div class="panel-group">
-          <h3 class="panel-label" data-i18n="windowLabel">Window</h3>
-          <button type="button" id="fullscreen-btn" class="btn btn-outline btn-sm" data-testid="fullscreen-toggle" data-i18n="toggleFullscreen">Toggle Fullscreen</button>
-        </div>
-
-        <div class="panel-group">
-          <h3 class="panel-label" data-i18n="shortcutsLabel">Keyboard Shortcuts</h3>
+        <details class="fold">
+          <summary data-i18n="shortcutsLabel">Keyboard Shortcuts</summary>
           <div class="shortcut-list">
             <div><kbd>Space</kbd> <span data-i18n="scPlayPause">Play / Pause</span></div>
             <div><kbd>1</kbd>–<kbd>9</kbd> <span data-i18n="scMute">Mute / Unmute part</span></div>
@@ -550,7 +536,7 @@
             <div><kbd>C</kbd> <span data-i18n="scMetronome">Metronome click</span></div>
             <div><kbd>Esc</kbd> <span data-i18n="scClose">Close Setup</span></div>
           </div>
-        </div>
+        </details>
       </section>
     </div>
   </aside>

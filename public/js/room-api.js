@@ -26,7 +26,6 @@ export function createRoomApi(player, mcp, onError) {
     setMute: (i, on) => (remote() ? track(i, { mute: on }) : player.setMute(i, on)),
     setVolume: (i, v) => (remote() ? track(i, { vol: v }) : player.setVolume(i, v)),
     setTimbre: (i, id) => (remote() ? track(i, { timbre: id }) : player.setTimbre(i, id)),
-    setLayer: (i, id) => (remote() ? track(i, { layer: id }) : player.setLayer(i, id)),
     setMasterVolume: (v) => (remote() ? control({ masterVol: v }) : player.setMasterVolume(v)),
     setKaraoke: (changes) => (remote() ? control(changes) : player.setKaraoke(changes)),
     setMixer: (mixer) => (remote() ? control({ mixer }) : player.setMixer(mixer).catch(onError)),

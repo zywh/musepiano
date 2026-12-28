@@ -5,7 +5,7 @@ The short version: **open the website → load a score → press play.**
 ## Getting started
 
 1. Open **https://musepiano.ca** in Chrome or Edge (needed for MIDI; other browsers work for built-in audio).
-2. Load a score: drag and drop a file onto the page, or use the file picker.
+2. Load a score: drag and drop a file onto the page, or use the file picker. Several files at once go into the karaoke queue, and the page switches to Karaoke.
    Supported formats: `.mid` / `.midi` / `.kar` / `.rmi` · `.mscz` / `.mscx` · `.musicxml` / `.mxl` / `.xml` · Guitar Pro `.gp3`–`.gp5` / `.gpx` / `.gp` · Capella `.capx` · `.abc` · `.mei` · Humdrum `.krn` · UltraStar `.txt`.
    Finale, Sibelius and Dorico: export as MusicXML first. PDFs and photos are pictures, so run them through a music scanning app.
    No file handy? Load the built-in demo piece, or try one from the `samples/` folder of the GitHub repo.
@@ -49,7 +49,7 @@ A room holds up to 30 songs, counting the one playing and the ones waiting. Song
 - **Previous song / Next song**
 - **Drums** — a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.
 - **Guide** — hums or sings the tune in a woman's or a man's voice.
-- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, the guide sound, and a mixing desk with a strip for every channel.
+- **Mixer** — main instrument, acoustic or electronic kit, rhythm, the guide sound, and a mixing desk with a strip for every channel.
 
 **The real singing voice.** In **Mixer → Guide sound**, choose **Real singing voice**. It sings the lyrics in the file, in Chinese and English, or "la" if there are none. Lyrics in other scripts are hummed.
 
@@ -73,21 +73,22 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 
 ## Main controls
 
-- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**.
+- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**. Each part starts with the instrument that the score file names; you can give it any of the 128 standard ones.
 - **Tempo − / +** — slow a hard passage down (or speed up), shown as a percentage.
 - **Key − / +** — transpose up or down by semitones; `0` is the original key.
 - **Score view** — the music is one line from left to right. It stands still while the playhead crosses it, then turns to the next page. Scroll sideways to look around; while it plays, it returns to the playhead after about 4 seconds.
 - **Jump** — click any measure in Score view to start from there.
-- **A–B loop** — set a start and end measure and the passage repeats until you clear it.
-- **Click** — turn the metronome click on or off.
-- **Profiles** (in Setup) — one-tap presets: Choir Rehearsal MIDI, Choir Practice Speakers, Karaoke Sing-Along.
-- **Theme** (Setup → Display) — Dark or Light, remembered on each device.
+- **Repeat bars** (Setup → Song) — set a start and end measure and the passage repeats until you press **Stop**.
+- **Metronome** (Setup → Song) — turn the click on or off.
+- **Profiles** (Setup → General) — one-tap presets: Choir Rehearsal MIDI, Choir Practice Speakers, Karaoke Sing-Along.
+- **Theme** (Setup → General) — Dark or Light, remembered on each device.
 
 ## Connecting a USB-MIDI piano
 
 1. Connect the piano to your computer with a USB-MIDI cable — note the plugs are crossed: cable **IN** goes to the piano's **OUT**, cable **OUT** to the piano's **IN**.
 2. Open the player in Chrome or Edge and allow the MIDI permission prompt.
-3. Output is automatic: when a MIDI device is present, the player prefers it. You can force built-in audio or MIDI in Setup.
+3. Output is automatic: when a MIDI device is present, the player prefers it. You can choose the speakers or MIDI under **Setup → Sound**.
+4. The piano is told which instrument each part plays, so a violin part sounds like a violin if the device has that sound.
 
 ## Driving it with an AI (voice control)
 

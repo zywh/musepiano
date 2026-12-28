@@ -1,5 +1,5 @@
 // The mixing desk on the page: one strip for each channel, with meters while this page makes the sound.
-import { INSTRUMENTS } from './audio.js';
+import { INSTRUMENTS } from './instruments.js';
 import { PLAYS } from './backing.js';
 import { STRIP, clamp } from './mixer.js';
 import { MIC_COLORS } from './pitch-view.js';
@@ -20,9 +20,8 @@ const el = (tag, className, text) => {
 };
 const signed = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
 
-export function fillInstruments(select, lang, none = '') {
+export function fillInstruments(select, lang) {
   select.replaceChildren();
-  if (none) select.append(new Option(none, ''));
   const groups = new Map();
   for (const [id, [label, , group]] of Object.entries(INSTRUMENTS)) {
     if (group === 'Percussion') continue; // Drums have their own controls
@@ -155,7 +154,6 @@ export function createMixerView({ api, player, strips, master, lang }) {
       return s;
     };
     if (c.kind === 'song' || c.kind === 'added') select('instrument', tr('instrument1'), (s) => fillInstruments(s, lang()));
-    if (c.kind === 'song') select('second', tr('instrument2'), (s) => fillInstruments(s, lang(), tr('mixNoSecond')));
     if (c.kind === 'added') select('plays', tr('mixPlays'), (s) => s.append(...PLAYS.map((p) => new Option(tr(`plays_${p}`), p))));
     if (c.kind === 'guide') select('instrument', tr('guide'), (s) => s.append(new Option(tr('off'), 'off'), new Option(tr('guideFemale'), 'female'), new Option(tr('guideMale'), 'male')));
     if (c.kind === 'mic') {

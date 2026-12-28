@@ -2,7 +2,7 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
-## 1.12.0 - 2026-12-28
+## 1.14.0 - 2026-12-28
 
 ### Added
 
@@ -11,6 +11,51 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - On phones, the playback bar no longer covers part of the start page. Everything fits above it, or scrolls on very small screens.
+
+## 1.13.0 - 2026-12-28
+
+### Changed
+
+- **Setup is sorted by what you want to do.** *Song* opens songs and has the metronome and repeated bars; *Tracks* has the parts; *Sound* the speakers, MIDI and volume; *Connect AI* the QR code; *General* the language, theme, lyric size and profiles. It opens on Tracks when a song is open, and on Song when none is.
+- Settings are compact rows, and only those that matter are shown: no MIDI device while playing through the speakers, no speaker while playing over MIDI.
+- Recent AI commands and keyboard shortcuts are folded away until you open them.
+
+## 1.12.0 - 2026-12-28
+
+### Changed
+
+- **Setup → Tracks is about half as tall.** Each part has its name, sound, **M** (mute) and **S** (solo) on one line, with the volume under it. Press **S** again to hear all parts.
+- The list shows only sounds that are still loading or could not be loaded, not the ones that are ready.
+
+### Removed
+
+- **Every part plays one sound.** **+ Layer** in Tracks and the second instrument in the karaoke mixer are gone, and so are `layer`, `second` and `instrument2` over MCP: an AI that still asks for one gets an error. To have another instrument play along in Karaoke, use **+ Instrument** in the mixer.
+
+### Fixed
+
+- Solo on the first or second part no longer plays Violin 1 or Violin 2 instead.
+
+## 1.11.0 - 2026-12-28
+
+### Added
+
+- **Every part plays its own instrument.** MusePiano reads which instrument a MuseScore, MusicXML, MIDI or Guitar Pro file gives each part, and has all 128 standard (General MIDI) sounds. Before, all parts but the piano and the choir voices sounded as strings. If the file does not say, the part's name decides, in English or Chinese.
+- A MIDI device is told which instrument each part plays.
+- An AI can turn a part off by its instrument in English or Chinese, whatever language the score is in.
+
+### Changed
+
+- The first use of each web instrument downloads up to 3 MB. The browser keeps it for the next visit.
+- Quiet instruments such as violin and pizzicato are brought up to the level of the choir.
+- Songs with many instruments share out the memory: some notes then use the recording of a note up to 3 semitones away.
+
+## 1.10.1 - 2026-12-28
+
+### Fixed
+
+- **Several files loaded at once all appear in the Queue.** In Score, only the first file was opened and the others were dropped. Now they all join the queue and the page switches to Karaoke. A single file still opens in Score as before.
+- Songs added in Karaoke while the page is still connecting to the room now wait for the connection and join the queue.
+- The songs now come first in the Queue panel, above the QR code and the room's access. On a laptop they were below the visible part. Files that could not be added are listed at the top with the reason.
 
 ## 1.10.0 - 2026-12-28
 

@@ -121,7 +121,7 @@ const TOOLS: McpTool[] = [
         timbre: {
           type: "string",
           description:
-            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, organ, flute, violin, cello). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
+            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, violin, trombone, …: all 128 General MIDI instruments, whose ids are in `instruments` of karaoke_mixer). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
         },
         masterVol: {
           type: "integer",
@@ -197,12 +197,7 @@ const TOOLS: McpTool[] = [
         instrument: {
           type: "string",
           description:
-            "Karaoke only: main accompaniment instrument (grand-piano, epiano, organ, accordion, strings, violin, cello, harp, guitar, flute, sax, trumpet, koto, dulcimer, pad…).",
-        },
-        instrument2: {
-          type: "string",
-          description:
-            "Karaoke only: second accompaniment instrument played along with the main one, e.g. 'violin'; 'none' for no second instrument.",
+            "Karaoke only: accompaniment instrument (grand-piano, epiano, organ, accordion, strings, violin, cello, harp, guitar, flute, sax, trumpet, koto, dulcimer, pad…).",
         },
         midiDevice: {
           type: "string",
@@ -219,7 +214,7 @@ const TOOLS: McpTool[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Instruments or voices to turn off (关掉), by name as in piano_list_tracks, e.g. ['violin', 'Flute 2']; the rest play on. A piece of a name means every part that has it: 'violin' is Violin 1 and Violin 2. If the score names its parts in another language, use its names (小提琴). 'all' is everything, so off: ['all'] with on: ['cello'] leaves only the cello. In karaoke also 'drums', 'guide' and ids from karaoke_mixer.",
+            "Instruments or voices to turn off (关掉), by name as in piano_list_tracks, e.g. ['violin', 'Flute 2']; the rest play on. A piece of a name means every part that has it: 'violin' is Violin 1 and Violin 2. The instrument that a part plays works too, in English or Chinese, whatever language the score is in. 'all' is everything, so off: ['all'] with on: ['cello'] leaves only the cello. In karaoke also 'drums', 'guide' and ids from karaoke_mixer.",
         },
         on: {
           type: "array",
@@ -238,7 +233,6 @@ const TOOLS: McpTool[] = [
               mute: { type: "boolean" },
               vol: { type: "integer", minimum: 0, maximum: 100 },
               timbre: { type: "string" },
-              layer: { type: "string", description: "Second instrument played along with the track; '' for none." },
             },
           },
         },
@@ -513,7 +507,6 @@ TOOLS.push({
             ...CHANNEL_PROPS,
             solo: { type: "boolean", description: "While any channel has solo, only those with solo are heard." },
             instrument: { type: "string", description: "Another instrument for a part or an added instrument." },
-            second: { type: "string", description: "Parts of the song: second instrument, '' for none." },
             microphone: { type: "string", description: "Microphones: use another device, by part of its name." },
             name: { type: "string", description: "Microphones: the singer's name." },
           },
