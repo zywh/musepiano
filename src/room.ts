@@ -76,7 +76,8 @@ const MAX_MESSAGES = 300;
 const MAX_CHANGES = 40;
 const CHUNK_BYTES = 1024 * 1024;
 const MAX_ROOM_BYTES = 200 * 1024 * 1024;
-const MAX_SONGS = 1000;
+/** The song playing and the ones waiting. The last few played songs are kept on top of that. */
+const MAX_SONGS = 30;
 /** Waiting songs that an agent gets to see at once. */
 const MAX_LISTED = 50;
 /** From this many songs, pages hear of added ones at most once a second. */
@@ -715,6 +716,11 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     this.songList = null;
   }
 
+  /** How many songs come before the current one. */
+  private played(): number {
+    return Math.max(0, this.songs().findIndex((s) => s.id === this.meta("current")));
+  }
+
   private upcoming(): SongRow[] {
     const songs = this.songs();
     return songs.slice(songs.findIndex((s) => s.id === this.meta("current")) + 1);
@@ -736,7 +742,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const singer = input.singer || "Guest";
     const queueWithSpace = (): SongRow[] => {
       const songs = this.songs();
-      if (songs.length >= MAX_SONGS || songs.reduce((a, s) => a + s.size, 0) + size > MAX_ROOM_BYTES) {
+      if (songs.length - this.played() >= MAX_SONGS || songs.reduce((a, s) => a + s.size, 0) + size > MAX_ROOM_BYTES) {
         throw new RoomError("room_full", "The queue is full. Remove a few songs first.");
       }
       const waiting = this.upcoming().filter((s) => s.singer.toLowerCase() === singer.toLowerCase()).length;

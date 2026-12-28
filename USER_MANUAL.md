@@ -42,7 +42,7 @@ A karaoke room is one queue of songs that several people share.
 - **Waiting songs per person** — keeps the queue fair.
 - **Connect the organiser's phone** — a separate QR code. An AI connected through it can also change these settings, so let only the organiser scan it.
 
-A room holds up to 1,000 songs. It is deleted with its songs 24 hours after it was last used, also if a page was left open in it. At most 10 karaoke rooms can be in use on the site at once.
+A room holds up to 30 songs, counting the one playing and the ones waiting. Songs that were already sung do not count. It is deleted with its songs 24 hours after it was last used, also if a page was left open in it. At most 10 karaoke rooms can be in use on the site at once.
 
 **Controls at the bottom**, in Karaoke only:
 
