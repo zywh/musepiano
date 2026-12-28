@@ -36,6 +36,21 @@ A karaoke room is one queue of songs that several people share.
 
 **One device makes the sound**: the main display. Phones are remote controls and never take over the sound by themselves. **Play on this device** moves the sound.
 
+**Play together on several devices.** Phones and computers in the same room can play one song in time, each with its own parts:
+
+1. Open the room on the other device. On a phone, scan the code and press **Open the remote**.
+2. In the queue panel, under **Play together**, press **Play along here**. Nothing sounds on a device until somebody does this on it, or asks an AI to.
+3. Tap the parts this device should play, for example only **Drums** on a phone. On a laptop with a MIDI piano, choose only the piano (**Instrument** in Karaoke), and choose the MIDI device under **Speakers, MIDI and volume**.
+
+The main device leaves those parts to the others and plays the rest. The choice stays for the next songs.
+
+- **Shared by all devices:** play, pause, position, loop, tempo, key, the song, and the mix. Whoever changes one of these changes it everywhere. A part that is muted in the mix is silent on every device.
+- **Own to each device:** which parts it plays, its output and volume, and its timing.
+- **Timing:** if a device sounds late, as Bluetooth speakers do, press − next to **Timing** until it fits.
+- The guide voice, the metronome and microphones stay on the main device.
+- Keep the page visible on a phone. If its screen turns off or it reloads, press **Play along here** again.
+- The practice link is separate: a practice page always plays only for itself.
+
 **Who can join** (organiser only): a new room is **Public**, so anyone with the code can join. Choose **Private** to set a password, or keep the six digits it suggests. People and AI agents are then asked for it. When a room turns private or its password changes, everyone's AI has to connect again: scan the code once more.
 
 **Room settings** (organiser only, that is, the first person in):
@@ -120,6 +135,7 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Sc
 | "Hum the tune in a man's voice." | Turns on the guide voice |
 | "Sing the words with a real voice." | Turns on the singing voice |
 | "Add a cello playing the bass line." | Adds an instrument to the mixer |
+| "Amy's phone plays only the drums." | Starts that phone and gives it the drums |
 | "Add a microphone for Amy." / "More reverb on Amy." | Adds and adjusts a microphone |
 
 ## iPhone note
@@ -132,4 +148,5 @@ On an iPhone, the player's built-in audio obeys the hardware **silent switch**: 
 - **MIDI piano stays silent** — swap the cable plugs (IN↔OUT crossing, above); use Chrome or Edge; re-grant the MIDI permission.
 - **The AI says no player is connected** — the player page must be open, and the room code in your AI's config must match the code shown on the page (Setup → Connect AI).
 - **A file won't load** — check that it is one of the formats listed under Getting started. Guitar Pro, Capella, MEI and Humdrum files need an internet connection the first time.
-- **I'm in the karaoke room but hear nothing** — one device makes the sound for the whole room. Press **Play on this device** in the queue panel to move it to yours.
+- **I'm in the karaoke room but hear nothing** — one device makes the sound for the whole room. Press **Play on this device** in the queue panel to move it to yours, or **Play along here** to play on both.
+- **Two devices are not quite together** — Bluetooth speakers add a delay that browsers often do not report. Change **Timing** on the device that is late.

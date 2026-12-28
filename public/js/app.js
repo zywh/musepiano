@@ -1522,7 +1522,7 @@ window.addEventListener('piano:transposed', () => {
 
 window.addEventListener('piano:statechange', () => renderState(api.state()));
 window.addEventListener('piano:playing', () => renderState(api.state()));
-window.addEventListener('piano:remote-state', () => { if (api.isRemote()) renderState(api.state()); });
+window.addEventListener('piano:remote-state', () => { if (api.isRemote() || api.isFollowing()) renderState(api.state()); });
 window.addEventListener('piano:room', () => renderState(api.state()));
 
 window.addEventListener('piano:stopped', () => {
@@ -1590,7 +1590,7 @@ window.addEventListener('resize', () => karaokeBg.resize());
 
 /* ===== Boot ===== */
 initScoreRenderer();
-karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, closeDrawer });
+karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, openDrawer, closeDrawer });
 bindEvents();
 renderMcpUi();
 renderMcpLog();

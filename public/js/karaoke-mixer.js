@@ -68,9 +68,44 @@ export class KaraokeMixer {
   }
 
   save() {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof localStorage === 'undefined' || this.player.follow) return;
     const added = this.added.map(({ instrument, plays, octave, vol, mute, strip }) => ({ instrument, plays, octave, vol, mute, ...strip }));
     localStorage.setItem(STORE_KEY, JSON.stringify({ autoBalance: this.autoBalance, pitchGuide: this.pitchGuide, strips: this.strips, added }));
+  }
+
+  /** Forget what came from the main device, and go back to this device's own mixer. */
+  restoreOwn() {
+    this.setAdded([]);
+    this.solos.clear();
+    for (const id of ['drums', 'guide']) this.strips[id] = { ...NEUTRAL_STRIP };
+    this.restore();
+  }
+
+  setAdded(list) {
+    this.added.filter((a) => !list.includes(a)).forEach((a) => {
+      this.audio.dropChannel(a.id);
+      this.balance.forget((id) => id === a.id);
+    });
+    this.added = list;
+  }
+
+  /** Take over the main device's mixer from its state. Returns whether the added instruments have other notes to play. */
+  mirror({ autoBalance, channels }) {
+    this.autoBalance = autoBalance;
+    this.solos = new Set(channels.filter((c) => c.solo).map((c) => c.id));
+    const own = new Map(this.added.map((a) => [a.id, a]));
+    const same = (a, c) => a && a.instrument === c.instrument && a.plays === c.plays && a.octave === c.octave;
+    const wanted = channels.filter((c) => c.kind === 'added');
+    const rebuild = wanted.length !== this.added.length || wanted.some((c, i) => c.id !== this.added[i].id || !same(own.get(c.id), c));
+    if (rebuild) this.setAdded(wanted.map((c) => (same(own.get(c.id), c) ? own.get(c.id) : { ...this.newInstrument(c), id: c.id })));
+    for (const c of channels) {
+      const a = this.added.find((x) => x.id === c.id);
+      const strip = a ? a.strip : c.index != null ? this.partStrip(c.index) : this.strips[c.id];
+      if (strip) Object.assign(strip, stripChanges(c));
+      if (a) Object.assign(a, { vol: c.vol, mute: c.mute });
+    }
+    this.apply();
+    return rebuild;
   }
 
   newInstrument({ instrument, plays, octave, vol, mute, ...rest }) {
@@ -114,7 +149,7 @@ export class KaraokeMixer {
   }
 
   sound(a, e, fromMs, untilMs) {
-    if (a.mute || !this.heard(a.id)) return;
+    if (a.mute || !this.heard(a.id) || !this.player.playsHere(a.id) || this.player.missed(fromMs / 1000)) return;
     const { audio } = this;
     const synth = audio.usingSynth();
     if (!synth && a.channel == null) return;
@@ -198,16 +233,16 @@ export class KaraokeMixer {
     const k = player.karaoke;
     player.tracks.forEach((tr, i) => {
       const usualPan = panFor(tr.name, i) * 100;
-      const silent = on && (tr.mute || !this.heard(`part${i + 1}`));
+      const silent = !player.playsHere(`part${i + 1}`) || (on && (tr.mute || !this.heard(`part${i + 1}`)));
       const strip = on ? this.partStrip(i) : { ...NEUTRAL_STRIP, pan: usualPan };
       audio.setStrip(i, { ...strip, usualPan: on ? Math.round(usualPan) : usualPan, gain: silent ? 0 : tr.vol, channel: player.isDrumPart(i) ? 9 : tr.channel });
     });
     if (on) {
-      const set = (bus, id, strip, vol, mute, channel) => audio.setStrip(bus, { ...strip, usualPan: 0, gain: mute || !this.heard(id) ? 0 : vol, channel });
+      const set = (bus, id, strip, vol, mute, channel) => audio.setStrip(bus, { ...strip, usualPan: 0, gain: mute || !this.heard(id) || !player.playsHere(id) ? 0 : vol, channel });
       if (!player.scoreHasDrums()) set('drum', 'drums', this.strips.drums, k.drumVol, !k.drum, 9);
-      set('guide', 'guide', this.strips.guide, k.guideVol, k.guide === 'off', player.guideChannel);
+      audio.setStrip('guide', { ...this.strips.guide, usualPan: 0, gain: k.guide === 'off' || !this.heard('guide') ? 0 : k.guideVol, channel: player.guideChannel });
       this.added.forEach((a) => set(a.id, a.id, a.strip, a.vol / 100, a.mute, a.channel));
-      this.mics.forEach((m) => set(m.id, m.id, m.strip, m.vol / 100, m.mute, null));
+      this.mics.forEach((m) => audio.setStrip(m.id, { ...m.strip, usualPan: 0, gain: m.mute || !this.heard(m.id) ? 0 : m.vol / 100, channel: null }));
     }
     this.watch();
   }

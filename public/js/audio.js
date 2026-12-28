@@ -511,6 +511,10 @@ export class AudioEngine {
     }
     if (!this.ensureContext()) return false;
     const notes = this.neededNotes(trackIdx);
+    if (!notes.length) { // Another device plays this part
+      this.onTrackLoadState?.(trackIdx, 'ready');
+      return true;
+    }
     const { bank } = this.getInstrument(trackIdx, timbre, trackName, trackVol).inst;
     try {
       if (!bank.has(notes)) {
