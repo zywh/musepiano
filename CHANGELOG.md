@@ -2,6 +2,16 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.15.0 - 2026-12-28
+
+### Added
+
+- **Close a room when the party is over.** The organiser finds **Close this room** under **Room settings**, or asks their AI, which has the new MCP tool `karaoke_close_room`. It deletes the room's songs, sends every open page on to a new empty room, and frees the room's place among the 10 karaoke rooms. The page and the AI both ask first.
+
+### Changed
+
+- A room and its songs are deleted 7 days after its last use (was 24 hours). This also applies to rooms that exist already. A room that nobody closes keeps its place among the 10 karaoke rooms until then.
+
 ## 1.14.0 - 2026-12-28
 
 ### Added

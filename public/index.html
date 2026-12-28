@@ -230,6 +230,7 @@
                 <button type="submit" class="btn btn-outline btn-sm" data-testid="join-room" data-i18n="joinRoom">Join</button>
               </form>
               <button type="button" id="new-room" class="btn btn-outline btn-sm" data-testid="new-room" data-i18n="newRoom">Start a new room</button>
+              <button type="button" id="close-room" class="btn btn-outline btn-sm btn-danger" data-testid="close-room" data-i18n="closeRoom" hidden>Close this room</button>
             </div>
           </div>
         </div>
@@ -550,6 +551,17 @@
       <div class="dialog-actions">
         <button type="button" id="lock-leave" class="btn btn-outline btn-sm" data-testid="lock-leave" data-i18n="newRoom">Start a new room</button>
         <button type="submit" class="btn btn-gold btn-sm" data-testid="lock-enter" data-i18n="enterRoom">Enter</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="close-dialog" class="dialog" data-testid="close-dialog" aria-labelledby="close-title">
+    <form method="dialog">
+      <h2 id="close-title"></h2>
+      <p id="close-text"></p>
+      <div class="dialog-actions">
+        <button type="button" id="close-cancel" class="btn btn-outline btn-sm" data-testid="close-cancel" data-i18n="closeKeep">Keep it</button>
+        <button type="button" id="close-confirm" class="btn btn-outline btn-sm btn-danger" data-testid="close-confirm" data-i18n="closeRoom">Close this room</button>
       </div>
     </form>
   </dialog>

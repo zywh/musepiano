@@ -354,6 +354,9 @@ export class McpClient {
         this.remoteState = msg.state;
         window.dispatchEvent(new CustomEvent('piano:remote-state'));
         return true;
+      case 'closed':
+        window.dispatchEvent(new CustomEvent('piano:room-closed', { detail: { by: msg.by } }));
+        return true;
       case 'notice':
         window.dispatchEvent(new CustomEvent('piano:room-notice', { detail: msg }));
         return true;

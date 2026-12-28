@@ -59,6 +59,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
 
   /** Add songs to the room's queue, one after another so that they keep their order. */
   async function addItems(items) {
+    const room = mcp.getRoom();
     const batch = items.map(({ name, load }) => ({ load, name: name.split('/').pop(), error: '' }));
     uploads = [...uploads.filter((u) => u.error), ...batch];
     openPanel();
@@ -74,11 +75,12 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
         } catch (err) {
           throw new Error(tr('fileUnreadable', { reason: err.message }));
         }
+        if (mcp.getRoom() !== room) throw Object.assign(new Error('left the room'), { code: 'left_room' });
         await mcp.uploadSong(data, { filename: u.name, title: score.title, duration: score.durationSec });
         uploads = uploads.filter((x) => x !== u);
       } catch (err) {
         u.error = errorText(err);
-        if (['over_limit', 'room_full', 'site_full', 'busy', 'offline', 'locked'].includes(err.code)) {
+        if (['over_limit', 'room_full', 'site_full', 'busy', 'offline', 'locked', 'left_room', 'room_closed'].includes(err.code)) {
           // The rest would fail for the same reason, so say it once.
           const rest = batch.slice(batch.indexOf(u) + 1);
           uploads = uploads.filter((x) => !rest.includes(x));
@@ -357,6 +359,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     $('queue-mcp').hidden = !mcp.isPhone;
     $('queue-mcp').href = mcp.getInviteUrl();
     $('organiser-btn').hidden = !mcp.isHost;
+    $('close-room').hidden = !mcp.isHost;
     if (document.activeElement !== $('singer-name')) $('singer-name').value = mcp.singer;
 
     $('room-settings').hidden = !settingsOpen;
@@ -527,6 +530,35 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       if (code) moveTo(code);
     };
     $('new-room').onclick = () => moveTo('');
+
+    // Closing the room ends it for everybody, so every page in it goes on to a new, empty one.
+    const leaveClosed = (message) => {
+      if (player.state().playing) player.stop();
+      for (const id of ['close-dialog', 'invite-dialog']) if ($(id).open) $(id).close();
+      moveTo('');
+      toast(message);
+    };
+    $('close-room').onclick = () => {
+      const room = mcp.roomState;
+      $('close-title').textContent = tr('closeTitle', { room: room.room });
+      $('close-text').textContent = tr('closeText', { songs: room.songs.length, people: room.members.length });
+      $('close-dialog').showModal();
+    };
+    $('close-cancel').onclick = () => $('close-dialog').close();
+    $('close-confirm').onclick = async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      try {
+        await mcp.request({ type: 'close' });
+        leaveClosed(tr('closeDone'));
+      } catch (err) {
+        $('close-dialog').close();
+        fail(err);
+      } finally {
+        button.disabled = false;
+      }
+    };
+    window.addEventListener('piano:room-closed', (e) => leaveClosed(tr('closedBy', { name: e.detail.by || tr('organiser') })));
 
     $('tap-to-start').onclick = () => {
       $('tap-to-start').hidden = true;

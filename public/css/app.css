@@ -1702,6 +1702,11 @@ body[data-lyric-size="l"] .ly-next {
   border-color: var(--red);
 }
 
+.btn-danger {
+  color: var(--error-ink);
+  border-color: var(--red);
+}
+
 /* Inputs & Forms */
 .inline-form {
   display: flex;

@@ -32,7 +32,7 @@ const SERVER_INSTRUCTIONS =
   "Combine voice commands into a single `piano_control` call whenever possible. " +
   "To turn single instruments or voices on or off, use its `on` and `off` with their names. " +
   "When someone asks for a new karaoke room (开一个卡拉OK房间), call `karaoke_create_room`, give them its `roomLink`, and pass the new room code with every later call. " +
-  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. " +
+  "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. `karaoke_close_room` ends a room when the person is done with it. " +
   "A private room needs its key in the URL (?key=), or the password or key in the `password` argument.";
 
 const ROOM_PROP = {
@@ -44,7 +44,7 @@ const ROOM_PROP = {
 const PASSWORD_PROP = {
   type: "string",
   description:
-    "Room password, room key, or the organiserKey from karaoke_create_room. Needed for a private room whose MCP URL does not already carry its key, and to change the settings of a room you created.",
+    "Room password, room key, or the organiserKey from karaoke_create_room. Needed for a private room whose MCP URL does not already carry its key, and to change the settings of a room you created or to close it.",
 };
 
 const THEME_PROP = {
@@ -453,6 +453,20 @@ const TOOLS: McpTool[] = [
       },
     },
   },
+  {
+    name: "karaoke_close_room",
+    description:
+      "Close a karaoke room for good (关闭/解散房间): deletes its songs for everyone, sends all open pages out of it and frees its place on the site. It cannot be undone. Organiser's agent only. First call it without `confirm` to see what would be deleted, ask the person, and call it with `confirm: true` only after they agree. To only empty the queue, use karaoke_queue `clear` instead.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        confirm: { type: "boolean", description: "true once the person has agreed to close this room." },
+        room: ROOM_PROP,
+        password: PASSWORD_PROP,
+      },
+    },
+  },
 ];
 
 const CHANNEL_PROPS = {
@@ -707,6 +721,11 @@ async function executeTool(
     }
     case "karaoke_mixer": {
       rpcMethod = "mixer";
+      rpcParams = rest;
+      break;
+    }
+    case "karaoke_close_room": {
+      rpcMethod = "close";
       rpcParams = rest;
       break;
     }
