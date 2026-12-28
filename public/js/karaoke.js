@@ -302,15 +302,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       ul.append(...rows);
       list.append(ul);
     };
-    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
-    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1 })));
-    if (next.length > rowsShown) {
-      const more = el('button', 'btn btn-outline btn-sm', tr('qMore', { n: next.length - rowsShown }));
-      more.type = 'button';
-      more.dataset.testid = 'queue-more';
-      more.onclick = () => { rowsShown += 2 * ROWS_AT_ONCE; render(); };
-      list.append(more);
-    }
+    // First, so that a file that could not be added is seen however long the queue is.
     section(tr('qUploading'), uploads.slice(0, ROWS_AT_ONCE).map((u) => {
       const row = el('li', 'q-row' + (u.error ? ' is-error' : ' is-loading'));
       row.append(el('span', 'q-num', u.error ? '!' : '…'));
@@ -326,6 +318,15 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       }
       return row;
     }));
+    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
+    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1 })));
+    if (next.length > rowsShown) {
+      const more = el('button', 'btn btn-outline btn-sm', tr('qMore', { n: next.length - rowsShown }));
+      more.type = 'button';
+      more.dataset.testid = 'queue-more';
+      more.onclick = () => { rowsShown += 2 * ROWS_AT_ONCE; render(); };
+      list.append(more);
+    }
     section(tr('qPast'), past.map((s) => songRow(s, { past: true })));
     $('queue-empty').hidden = room.songs.length + uploads.length > 0;
 

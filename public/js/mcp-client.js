@@ -254,6 +254,21 @@ export class McpClient {
     window.dispatchEvent(new CustomEvent('piano:room', { detail: next }));
   }
 
+  /** Whether this page is in the room, after waiting a moment for a connection that is still being made. */
+  whenInRoom(timeoutMs) {
+    if (this.roomState || this.locked) return Promise.resolve(!!this.roomState);
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        window.removeEventListener('piano:room', check);
+        resolve(!!this.roomState);
+      };
+      const check = () => { if (this.roomState || this.locked) done(); };
+      const timer = setTimeout(done, timeoutMs);
+      window.addEventListener('piano:room', check);
+    });
+  }
+
   /** True when another device plays the music and this page acts as its remote control. */
   isRemote() {
     return !!this.roomState && !this.roomState.isStage;

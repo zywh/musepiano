@@ -5,7 +5,7 @@ The short version: **open the website → load a score → press play.**
 ## Getting started
 
 1. Open **https://musepiano.ca** in Chrome or Edge (needed for MIDI; other browsers work for built-in audio).
-2. Load a score: drag and drop a file onto the page, or use the file picker.
+2. Load a score: drag and drop a file onto the page, or use the file picker. Several files at once go into the karaoke queue, and the page switches to Karaoke.
    Supported formats: `.mid` / `.midi` / `.kar` / `.rmi` · `.mscz` / `.mscx` · `.musicxml` / `.mxl` / `.xml` · Guitar Pro `.gp3`–`.gp5` / `.gpx` / `.gp` · Capella `.capx` · `.abc` · `.mei` · Humdrum `.krn` · UltraStar `.txt`.
    Finale, Sibelius and Dorico: export as MusicXML first. PDFs and photos are pictures, so run them through a music scanning app.
    No file handy? Load the built-in demo piece, or try one from the `samples/` folder of the GitHub repo.
