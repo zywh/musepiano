@@ -27,7 +27,7 @@ const clock = (sec) => (sec > 0 ? `${Math.floor(sec / 60)}:${String(Math.round(s
  * The karaoke room on this page: the shared queue panel, the karaoke controls under the
  * transport bar and, on the device that makes the sound, playing the queue in order.
  */
-export function createKaraoke({ api, player, mcp, toast, copyText, openDrawer, closeDrawer }) {
+export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }) {
   const lang = () => (player.state().lang === 'zh' ? 'zh' : 'en');
   const tr = (key, vars) => t(key, lang(), vars);
   const inKaraoke = () => player.state().view === 'karaoke';
@@ -549,7 +549,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, openDrawer, c
 
   createDevicesView({
     root: $('devices'), mcp, along, lang, onError: (err) => toast(err.code ? errorText(err) : err.message),
-    openSound: () => openDrawer('sound'),
   });
 
   // ===== Invitation =====

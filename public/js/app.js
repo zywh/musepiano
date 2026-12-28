@@ -1,7 +1,6 @@
 import { createPlayer } from './player.js';
 import { INSTRUMENTS } from './instruments.js';
 import { DRUM_TIMBRES } from './drums.js';
-import { listProfiles } from './profiles.js';
 import { ScoreRenderer } from './notation.js';
 import { createMcpClient, sanitizeRoom } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
@@ -14,7 +13,7 @@ import { SCORE_ACCEPT } from './formats.js';
 import { PALETTE, partColors } from './part-colors.js';
 import { MAX_NAME, isCustomized, shownParts } from './parts.js';
 import { PLAYS } from './backing.js';
-import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName, copyName, playerErrorText } from './i18n.js';
+import { t, formatKeyDisplay, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName, copyName, playerErrorText } from './i18n.js';
 
 const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,9 +45,7 @@ let toastTimer = null;
 let kbKeys = new Map();
 let kbRangeSig = '';
 let lastTrackSig = '';
-let lastMidiSig = '';
 let lastAppliedLang = '';
-let sinkInitDone = false;
 
 function currentLang(st) {
   const s = st || api.state();
@@ -132,6 +129,27 @@ function formatOutputStatus(st, lang) {
     return devName ? t('outStatusMidiConnected', lang, { name: devName }) : t('outStatusMidiNone', lang);
   }
   return devName ? t('outStatusAutoMidi', lang, { name: devName }) : t('outStatusAutoFallback', lang);
+}
+
+const OUTPUT_CYCLE = ['auto', 'midi', 'audio'];
+const outputLabel = (mode, lang) => t(mode === 'midi' ? 'metaMidi' : mode === 'audio' ? 'metaSpeakers' : 'metaAuto', lang);
+
+function renderHeaderToggles(st, lang) {
+  const view = st.view || 'score';
+  const target = view === 'karaoke' ? 'score' : 'karaoke';
+  const viewBtn = $('view-toggle');
+  const targetLabel = t(target === 'karaoke' ? 'viewKaraoke' : 'viewScore', lang);
+  viewBtn.textContent = targetLabel;
+  viewBtn.dataset.view = target;
+  viewBtn.dataset.currentView = view;
+  viewBtn.setAttribute('aria-label', t('switchToView', lang, { view: targetLabel }));
+
+  const mode = OUTPUT_CYCLE.includes(st.output) ? st.output : 'auto';
+  const outBtn = $('output-toggle');
+  outBtn.textContent = outputLabel(mode, lang);
+  outBtn.dataset.output = mode;
+  outBtn.setAttribute('aria-label', `${t('soundOutput', lang)}: ${outputLabel(mode, lang)}`);
+  outBtn.title = formatOutputStatus(st, lang);
 }
 
 /* ===== Karaoke Animated Stage Canvas ===== */
@@ -354,7 +372,6 @@ function applyLanguageChrome(lang) {
   $('empty-demo-label').textContent = t(lang === 'zh' ? 'emptyDemoZh' : 'emptyDemoEn', lang);
   $('mcp-pill').title = t('mcpTitle', lang);
   $('lang-toggle').title = t('langToggleTitle', lang);
-  $('profile-select').setAttribute('aria-label', t('profileSelectAria', lang));
   $('loop-badge-clear').title = t('clearLoopTitle', lang);
   $('stop').title = t('stopTitle', lang);
   $('drawer-close').setAttribute('aria-label', t('drawerCloseAria', lang));
@@ -370,7 +387,6 @@ function applyLanguageChrome(lang) {
 
   // Force dynamic lists to rebuild with localized labels
   lastTrackSig = '';
-  lastMidiSig = '';
   $('part-pills').dataset.sig = '';
   $('karaoke-viz').dataset.sig = '';
   renderMcpUi();
@@ -1027,95 +1043,6 @@ function renderTracks(st, lang) {
   renderPartsMenu(st, lang);
 }
 
-/* ===== Profiles UI ===== */
-function renderProfiles(activeId, lang) {
-  const all = listProfiles();
-  const builtins = all.filter(p => p.builtin);
-  const customs = all.filter(p => !p.builtin);
-
-  const select = $('profile-select');
-  select.innerHTML = '';
-  for (const p of all) {
-    select.appendChild(new Option(profileDisplayName(p, lang), p.id));
-  }
-  if (activeId && all.some(p => p.id === activeId)) {
-    select.value = activeId;
-  }
-
-  const makeCard = (p) => {
-    const card = document.createElement('div');
-    card.className = 'profile-card' + (p.id === activeId ? ' is-active' : '');
-    card.dataset.testid = `profile-card-${p.id}`;
-    card.setAttribute('role', 'button');
-    card.tabIndex = 0;
-
-    const main = document.createElement('div');
-    main.className = 'profile-card-main';
-    const nameRow = document.createElement('div');
-    nameRow.className = 'profile-card-name';
-    nameRow.textContent = profileDisplayName(p, lang);
-    if (p.id === activeId) {
-      const tag = document.createElement('span');
-      tag.className = 'profile-active-tag';
-      tag.textContent = t('activeTag', lang);
-      nameRow.appendChild(tag);
-    }
-    const meta = document.createElement('div');
-    meta.className = 'profile-card-meta';
-    const viewLbl = p.view === 'karaoke' ? t('metaKaraoke', lang) : t('metaScore', lang);
-    const outLbl = p.output === 'midi' ? t('metaMidi', lang) : p.output === 'audio' ? t('metaSpeakers', lang) : t('metaAuto', lang);
-    meta.textContent = `${viewLbl} · ${outLbl}`;
-    main.append(nameRow, meta);
-    card.appendChild(main);
-
-    const apply = () => api.applyCommand({ action: 'status', profile: p.id }, 'ui');
-    card.onclick = apply;
-    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply(); } };
-
-    if (!p.builtin) {
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'profile-del';
-      del.dataset.testid = `delete-profile-${p.id}`;
-      del.textContent = t('deleteBtn', lang);
-      del.onclick = (e) => {
-        e.stopPropagation();
-        api.deleteProfile(p.id);
-        renderProfiles(api.state().profile, currentLang());
-      };
-      card.appendChild(del);
-    }
-    return card;
-  };
-
-  const bWrap = $('builtin-profiles');
-  bWrap.innerHTML = '';
-  builtins.forEach(p => bWrap.appendChild(makeCard(p)));
-
-  const cWrap = $('custom-profiles');
-  cWrap.innerHTML = '';
-  customs.forEach(p => cWrap.appendChild(makeCard(p)));
-}
-
-/* ===== Audio Output Speaker Picker ===== */
-async function initAudioSinkPicker() {
-  if (sinkInitDone || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-  sinkInitDone = true;
-  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
-  if (!devs.length) return;
-  const sel = $('sink');
-  const lang = currentLang();
-  sel.innerHTML = `<option value="">${t('systemDefault', lang)}</option>`;
-  devs.forEach((d, i) => {
-    sel.appendChild(new Option(d.label || `${t('metaSpeakers', lang)} ${i + 1}`, d.deviceId));
-  });
-  $('sink-field').dataset.found = 'true';
-  $('sink-field').hidden = api.state().output === 'midi';
-  sel.onchange = () => {
-    api.setAudioSink(sel.value);
-  };
-}
-
 /* ===== MCP Drawer UI ===== */
 function renderMcpUi() {
   const lang = currentLang();
@@ -1175,7 +1102,6 @@ function setDrawerTab(tabName) {
   document.querySelectorAll('.drawer-panel').forEach(panel => {
     panel.hidden = panel.dataset.panel !== tabName;
   });
-  if (tabName === 'sound') initAudioSinkPicker();
   if (tabName === 'mcp') {
     renderMcpUi();
     renderMcpLog();
@@ -1246,12 +1172,7 @@ function renderState(st) {
   karaokeBg.setActive(showKaraoke);
   if (!st.playing) karaokeBg.pulseFromNotes(0, false);
 
-  // View toggle buttons
-  document.querySelectorAll('button[data-view]').forEach(btn => {
-    const active = btn.dataset.view === view;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
+  renderHeaderToggles(st, lang);
 
   // Always keep keyboard built & visible
   buildKeyboard();
@@ -1313,41 +1234,12 @@ function renderState(st) {
   $('la').max = String(totM);
   $('lb').max = String(totM);
 
-  // Sound drawer controls
-  document.querySelectorAll('[data-output]').forEach((b) => {
-    const active = b.dataset.output === (st.output || 'auto');
-    b.classList.toggle('is-active', active);
-    b.setAttribute('aria-pressed', String(active));
-  });
-  $('midi-field').hidden = st.output === 'audio';
-  $('sink-field').hidden = st.output === 'midi' || !$('sink-field').dataset.found;
-  $('out-status').textContent = formatOutputStatus(st, lang);
-
-  const midiDevices = st.midiDevices || [];
-  const midiSig = lang + '|' + midiDevices.map(d => `${d.id}:${d.name}`).join('|');
-  if (midiSig !== lastMidiSig) {
-    lastMidiSig = midiSig;
-    const devSel = $('dev');
-    devSel.innerHTML = '';
-    if (!midiDevices.length) {
-      devSel.appendChild(new Option(t('noMidiDevice', lang), ''));
-    } else {
-      for (const d of midiDevices) devSel.appendChild(new Option(d.name, d.id));
-    }
-  }
-  const midiId = st.midiDevice && typeof st.midiDevice === 'object' ? st.midiDevice.id : (st.midiDevice || '');
-  if (midiId && $('dev').value !== midiId) $('dev').value = midiId;
-
-  const mvPct = Math.round((st.masterVol != null ? (st.masterVol <= 1 ? st.masterVol * 100 : st.masterVol) : 90));
-  if (document.activeElement !== $('master')) $('master').value = String(mvPct);
-  $('mv').textContent = mvPct + '%';
   $('click').checked = !!st.click;
 
-  // Dynamic Part Pills, Tracks, Keyboard Legend & Profiles
+  // Dynamic Part Pills, Tracks & Keyboard Legend
   renderPartPills(st.tracks, lang);
   renderTracks(st, lang);
   updateKeyboardLegend(st.tracks, lang);
-  renderProfiles(st.profile, lang);
   renderKaraokeViz(st.tracks, null, lang);
 
   // Sync score renderer options, current measure & lyrics
@@ -1362,7 +1254,6 @@ function renderState(st) {
     });
   }
   renderKaraokeLyrics(st.tick || 0, st);
-  $('dev').disabled = api.isRemote();
   if (karaoke) karaoke.renderControls(st);
 }
 
@@ -1587,12 +1478,18 @@ function bindEvents() {
   $('transpose-up').onclick = () => shiftKey((api.state().transpose || 0) + 1);
   $('transpose-val').onclick = () => shiftKey(0);
 
-  // View toggle
-  document.querySelectorAll('button[data-view]').forEach(btn => {
-    btn.onclick = () => api.applyCommand({ action: 'status', view: btn.dataset.view }, 'ui');
-  });
+  // View toggle: one button flips between Karaoke and Score
+  $('view-toggle').onclick = () => {
+    api.applyCommand({ action: 'status', view: api.state().view === 'karaoke' ? 'score' : 'karaoke' }, 'ui');
+  };
 
-  // Header MCP pill, Profile selector, Setup button
+  // Sound output: one button cycles Auto -> MIDI -> Speakers -> Auto
+  $('output-toggle').onclick = () => {
+    const cur = OUTPUT_CYCLE.indexOf(api.state().output || 'auto');
+    api.applyCommand({ action: 'status', output: OUTPUT_CYCLE[(cur + 1) % OUTPUT_CYCLE.length] }, 'ui');
+  };
+
+  // Header MCP pill, Setup button
   $('mcp-pill').onclick = () => openDrawer('mcp');
   $('setup-btn').onclick = () => openDrawer();
   $('help-btn').onclick = () => openHelp(currentLang());
@@ -1601,24 +1498,10 @@ function bindEvents() {
   $('drawer-close').onclick = closeDrawer;
   $('drawer-backdrop').onclick = closeDrawer;
 
-  $('profile-select').onchange = (e) => {
-    api.applyCommand({ action: 'status', profile: e.target.value }, 'ui');
-  };
-
   // Drawer tabs
   document.querySelectorAll('.drawer-tab').forEach(btn => {
     btn.onclick = () => setDrawerTab(btn.dataset.tab);
   });
-
-  // Save custom profile
-  $('save-profile-form').onsubmit = (e) => {
-    e.preventDefault();
-    const name = $('new-profile-name').value.trim();
-    if (!name) return;
-    const saved = api.saveCurrentProfile(name);
-    $('new-profile-name').value = '';
-    renderProfiles(saved.id, currentLang());
-  };
 
   // Track preset chips
   document.querySelectorAll('[data-preset]').forEach(btn => {
@@ -1629,18 +1512,7 @@ function bindEvents() {
     };
   });
 
-  // Sound controls
-  document.querySelectorAll('[data-output]').forEach((b) => {
-    b.onclick = () => api.applyCommand({ action: 'status', output: b.dataset.output }, 'ui');
-  });
-  $('dev').onchange = (e) => api.selectMidiDevice(e.target.value);
-  $('master').oninput = (e) => {
-    const val = Number(e.target.value);
-    $('mv').textContent = val + '%';
-    api.setMasterVolume(val);
-  };
   $('click').onchange = (e) => api.applyCommand({ action: 'status', click: e.target.checked }, 'ui');
-  $('test-btn').onclick = () => api.playTestNotes();
 
   // A-B Loop controls
   $('loop-apply').onclick = () => {
@@ -1824,7 +1696,7 @@ window.addEventListener('resize', () => karaokeBg.resize());
 
 /* ===== Boot ===== */
 initScoreRenderer();
-karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, openDrawer, closeDrawer });
+karaoke = createKaraoke({ api, player: window.PlayerAPI, mcp, toast: showToast, copyText, closeDrawer });
 bindEvents();
 renderMcpUi();
 renderMcpLog();

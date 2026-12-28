@@ -13,11 +13,12 @@ The short version: **open the website → load a score → press play.**
 
 That's it. Everything below is refinement.
 
-## The three modes
+## The two views
 
-- **MIDI Output Mode** — if a MIDI piano/keyboard is connected, the music plays on the instrument itself.
-- **Practice Mode** — built-in audio through your speakers/headphones, with part-by-part practice controls (below).
-- **Karaoke Mode** — a big follow-along stage view with synced lyrics, made for singing along. Switch views with the **Karaoke / Score** toggle at the top.
+- **Score** — follow the staff notation and practise part by part (below).
+- **Karaoke** — a big follow-along stage view with synced lyrics, made for singing along.
+
+One button at the top switches between **Karaoke** and **Score**. Beside it, the output button cycles **Auto → MIDI → Speakers**: **Auto** plays on a MIDI piano/keyboard when one is connected, otherwise through your speakers/headphones.
 
 The **?** button at the top opens a short help guide in the page's language.
 
@@ -52,7 +53,7 @@ A karaoke room is one queue of songs that several people share.
 
 1. Open the room on the other device. On a phone, scan the code and press **Open the remote**.
 2. In the queue panel, under **Play together**, press **Play along here**. Nothing sounds on a device until somebody does this on it, or asks an AI to.
-3. Tap the parts this device should play, for example only **Drums** on a phone. On a laptop with a MIDI piano, choose only the piano (**Instrument** in Karaoke), and choose the MIDI device under **Speakers, MIDI and volume**.
+3. Tap the parts this device should play, for example only **Drums** on a phone. On a laptop with a MIDI piano, choose only the piano (**Instrument** in Karaoke), and set the output button at the top to **MIDI** (or leave it on **Auto**).
 
 The main device leaves those parts to the others and plays the rest. The choice stays for the next songs.
 
@@ -112,14 +113,13 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 - **Jump** — click any measure in Score view to start from there.
 - **Repeat bars** (Setup → Song) — set a start and end measure and the passage repeats until you press **Stop**.
 - **Metronome** (Setup → Song) — turn the click on or off.
-- **Profiles** (Setup → General) — one-tap presets: Choir Rehearsal MIDI, Choir Practice Speakers, Karaoke Sing-Along.
 - **Theme** (Setup → General) — Dark or Light, remembered on each device.
 
 ## Connecting a USB-MIDI piano
 
 1. Connect the piano to your computer with a USB-MIDI cable — note the plugs are crossed: cable **IN** goes to the piano's **OUT**, cable **OUT** to the piano's **IN**.
 2. Open the player in Chrome or Edge and allow the MIDI permission prompt.
-3. Output is automatic: when a MIDI device is present, the player prefers it. You can choose the speakers or MIDI under **Setup → Sound**.
+3. Output is automatic: when a MIDI device is present, the player prefers it. The output button at the top cycles **Auto → MIDI → Speakers** if you want to force one.
 4. The piano is told which instrument each part plays, so a violin part sounds like a violin if the device has that sound.
 
 ## Driving it with an AI (voice control)

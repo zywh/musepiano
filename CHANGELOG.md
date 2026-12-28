@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.22.0 - 2026-12-28
+
+### Changed
+
+- **One button switches between Karaoke and Score.** The two view buttons and the profile menu (Choir Rehearsal, Choir Practice, Karaoke Sing-Along) are gone; the button at the top names the other view.
+- **The sound output is a button at the top too.** It cycles **Auto → MIDI → Speakers** and shows where the sound goes now. **Auto** plays on a MIDI device when one is connected, otherwise through the speakers.
+
+### Removed
+
+- **Setup → Sound** and the profile cards in **Setup → General**. The first MIDI device and the system speaker are chosen automatically; the master volume stays in the Karaoke mixer, and an AI can still set the output, device, speaker and volume over MCP.
+
 ## 1.21.0 - 2026-12-28
 
 ### Fixed

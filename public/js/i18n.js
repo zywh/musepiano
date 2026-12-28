@@ -10,8 +10,6 @@ export const STRINGS = {
 
     // Header
     mcpTitle: 'Connect an AI — click for the QR code',
-    profileSelectTitle: 'Switch practice profile',
-    profileSelectAria: 'Quick profile selector',
     setupBtn: 'Setup',
     langToggleTitle: 'Switch language (中文 / English)',
 
@@ -94,7 +92,6 @@ export const STRINGS = {
     playEarlier: 'Play earlier',
     playLater: 'Play later',
     timingHelp: 'If this device sounds late, as Bluetooth speakers do, press − until it fits.',
-    deviceSound: 'Speakers, MIDI and volume',
     connectAi: 'Connect my AI',
     scanTitle: 'Scan to join',
     scanText: 'Control the room with Muse, another AI or your phone',
@@ -293,6 +290,7 @@ export const STRINGS = {
     partAllTitle: 'Turn all parts on or off',
     viewKaraoke: 'Karaoke',
     viewScore: 'Score',
+    switchToView: 'Switch to {view}',
 
     // Drawer header & tabs
     drawerTitle: 'Setup',
@@ -300,7 +298,6 @@ export const STRINGS = {
     tabSong: 'Song',
     tabProfiles: 'Profiles',
     tabTracks: 'Tracks',
-    tabSound: 'Sound',
     tabMcp: 'Connect AI',
     tabGeneral: 'General',
     tabDisplay: 'Display',
@@ -445,8 +442,6 @@ export const STRINGS = {
 
     // Header
     mcpTitle: '连接 AI — 点击显示二维码',
-    profileSelectTitle: '切换练习配置档',
-    profileSelectAria: '快捷配置档选择',
     setupBtn: '设置',
     langToggleTitle: '切换语言（中文 / English）',
 
@@ -529,7 +524,6 @@ export const STRINGS = {
     playEarlier: '提前',
     playLater: '推后',
     timingHelp: '如果这台设备听起来慢了（蓝牙音箱常会这样），按 − 直到对齐。',
-    deviceSound: '扬声器、MIDI 和音量',
     connectAi: '连接我的 AI',
     scanTitle: '扫码加入',
     scanText: '用 Muse、其他 AI 或手机控制房间',
@@ -728,6 +722,7 @@ export const STRINGS = {
     partAllTitle: '全部开启或静音',
     viewKaraoke: '卡拉OK',
     viewScore: '乐谱',
+    switchToView: '切换到{view}',
 
     // Drawer header & tabs
     drawerTitle: '设置',
@@ -735,7 +730,6 @@ export const STRINGS = {
     tabSong: '乐曲',
     tabProfiles: '配置档',
     tabTracks: '声部',
-    tabSound: '声音',
     tabMcp: '连接 AI',
     tabGeneral: '通用',
     tabDisplay: '显示',

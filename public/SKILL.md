@@ -21,7 +21,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
   - **Score view** (`view: 'score'`): live-synced staff notation with part badges, active-note highlighting, lyrics, and click-to-jump measures.
   - **Karaoke view** (`view: 'karaoke'`): atmospheric animated concert-stage background with large synced lyrics and smooth syllable sweep.
   - **Always-on live piano keyboard**: docked persistently at the bottom above the transport bar in **both** views, lighting up live as notes sound.
-  - **Profiles** (in **Setup → General**): built-in presets `choir-midi` (Choir Rehearsal MIDI), `choir-audio` (Choir Practice Speakers), and `karaoke` (Karaoke Sing-Along), plus custom saved profiles.
+  - **Profiles** (over MCP or URL hash; there is no profile picker in the page — the header has one Karaoke/Score toggle button and one Auto/MIDI/Speakers output button): built-in presets `choir-midi` (Choir Rehearsal MIDI), `choir-audio` (Choir Practice Speakers), and `karaoke` (Karaoke Sing-Along), plus custom saved profiles.
 - **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
   Supports MIDI/KAR, MuseScore, MusicXML, Guitar Pro, ABC, MEI, Humdrum and UltraStar files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
 - **Karaoke rooms**: several people can open the same room and share one song queue. One page (the stage, or main device) makes the sound; the others are remote controls, unless they play along (`karaoke_devices`). For the next or previous **song**, use `karaoke_queue`; `piano_control` `next`/`prev` change the voice **part**.

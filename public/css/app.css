@@ -280,6 +280,17 @@ button, select, input {
   border-color: var(--line-strong);
 }
 
+.view-toggle,
+.output-pill {
+  justify-content: center;
+  min-width: 92px;
+  font-weight: 600;
+}
+
+.output-pill {
+  min-width: 104px;
+}
+
 .mcp-pill {
   font-variant-numeric: tabular-nums;
 }
@@ -335,22 +346,6 @@ button, select, input {
 .lang-sep {
   color: var(--line-strong);
   font-weight: 400;
-}
-
-.profile-pill-wrap {
-  display: inline-flex;
-}
-
-.profile-pill {
-  appearance: none;
-  padding-right: 28px;
-  max-width: 195px;
-  text-overflow: ellipsis;
-  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%),
-    linear-gradient(135deg, var(--dim) 50%, transparent 50%);
-  background-position: calc(100% - 14px) 15px, calc(100% - 9px) 15px;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
 }
 
 .setup-btn {
@@ -1620,9 +1615,7 @@ body[data-lyric-size="l"] .ly-next {
   display: none;
 }
 
-.set-row + .set-row,
-.profile-card + .profile-card,
-#custom-profiles > .profile-card {
+.set-row + .set-row {
   border-top: 1px solid var(--line);
 }
 
@@ -1672,63 +1665,6 @@ body[data-lyric-size="l"] .ly-next {
 
 .fold[open] summary {
   margin-bottom: 10px;
-}
-
-/* Profiles */
-.profile-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  cursor: pointer;
-}
-
-.profile-card:hover {
-  background: var(--gold-dim);
-}
-
-.profile-card-main {
-  min-width: 0;
-  flex: 1;
-}
-
-.profile-card-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.profile-active-tag {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--gold);
-  color: var(--on-gold);
-}
-
-.profile-card-meta {
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--dim);
-}
-
-.profile-del {
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  border-radius: 7px;
-  padding: 5px 8px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.profile-del:hover {
-  color: var(--red);
-  border-color: var(--red);
 }
 
 .btn-danger {
@@ -2181,10 +2117,6 @@ kbd {
 
   .song-meta {
     display: none;
-  }
-
-  .profile-pill {
-    max-width: 128px;
   }
 
   .score-toolbar {

@@ -12,7 +12,7 @@ const el = (tag, className, props = {}) => {
   return node;
 };
 
-export function createDevicesView({ root, mcp, along, lang, onError, openSound }) {
+export function createDevicesView({ root, mcp, along, lang, onError }) {
   const tr = (key, vars) => t(key, lang(), vars);
   const open = new Set(); // Devices whose parts are being chosen
   let drawn = '';
@@ -81,7 +81,6 @@ export function createDevicesView({ root, mcp, along, lang, onError, openSound }
     timing.append(el('span', '', { textContent: tr('timing') }), step('−', tr('playEarlier'), -SHIFT_STEP_MS),
       el('strong', '', { textContent: `${device.shiftMs > 0 ? '+' : ''}${device.shiftMs} ms`, data: { testid: 'shift' } }), step('+', tr('playLater'), SHIFT_STEP_MS));
     box.append(chips, timing, el('p', 'help-text', { textContent: tr('timingHelp') }));
-    if (mine) box.append(el('button', 'btn btn-outline btn-sm', { type: 'button', textContent: tr('deviceSound'), onclick: openSound }));
     return box;
   }
 
