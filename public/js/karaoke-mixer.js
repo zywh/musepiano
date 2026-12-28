@@ -99,6 +99,8 @@ export class KaraokeMixer {
     const wanted = channels.filter((c) => c.kind === 'added');
     const rebuild = wanted.length !== this.added.length || wanted.some((c, i) => c.id !== this.added[i].id || !same(own.get(c.id), c));
     if (rebuild) this.setAdded(wanted.map((c) => (same(own.get(c.id), c) ? own.get(c.id) : { ...this.newInstrument(c), id: c.id })));
+    // Instruments that are added here later, as the main device, need ids of their own.
+    this.lastId = Math.max(this.lastId, ...wanted.map((c) => Number(c.id.replace('added', '')) || 0));
     for (const c of channels) {
       const a = this.added.find((x) => x.id === c.id);
       const strip = a ? a.strip : c.index != null ? this.partStrip(c.index) : this.strips[c.id];

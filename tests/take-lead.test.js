@@ -98,3 +98,16 @@ test('a part that is alone on the main device is a piano on all, and gets its so
   phone.all();
   assert.equal(phone.tracks[0].timbre, 'choir');
 });
+
+test('an instrument added after the lead moved gets an id of its own', async () => {
+  const main = await device('karaoke');
+  await main.applyCommand({ mixer: { add: [{ instrument: 'violin', plays: 'melody' }, { instrument: 'cello', plays: 'bass' }] } });
+  await main.applyCommand({ mixer: { remove: ['added1'] } });
+  const phone = await device('karaoke');
+  phone.mirror(main.state());
+  phone.takeLead();
+  await phone.applyCommand({ mixer: { add: [{ instrument: 'flute', plays: 'melody' }] } });
+  const ids = phone.mixer.added.map((a) => a.id);
+  assert.equal(ids.length, 2);
+  assert.equal(new Set(ids).size, 2);
+});
