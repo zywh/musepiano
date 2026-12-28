@@ -21,6 +21,18 @@ That's it. Everything below is refinement.
 
 The **?** button at the top opens a short help guide in the page's language.
 
+## Parts
+
+**Setup → Tracks** lists the parts of the open song, in Score and in Karaoke. Press a part's name to:
+
+- give it another **name** or **colour**,
+- move it **up or down**, in the list and in the score,
+- **remove** it. A removed part is neither shown nor heard. Tap it under the list to bring it back. To silence a part for a moment, press **M** instead.
+
+**+ Add a part** copies a part, so that another instrument plays the same notes: for example, a flute along with the sopranos. In Karaoke the same list has instruments that play along with the song's harmony.
+
+The song file does not change. Each browser remembers its own changes for each song; sound and volume start afresh when a song is opened, except the sound of a copy. **Undo all changes to the parts** takes everything back.
+
 ## Karaoke rooms
 
 A karaoke room is one queue of songs that several people share.

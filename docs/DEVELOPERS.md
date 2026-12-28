@@ -131,7 +131,7 @@ These routes follow the MCP standard and should work, but they are **not persona
 
 | Tool | What it does |
 |---|---|
-| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single instruments on and off by name (`on`, `off`); single tracks, MIDI device, speaker, lyric size, saved profiles |
+| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single instruments on and off by name (`on`, `off`); adding, removing, renaming, colouring and reordering parts (`parts`); single tracks, MIDI device, speaker, lyric size, saved profiles |
 | `piano_get_state` | Live player state (loaded song, position, parts, tempo, view, profile, loop, current lyric) |
 | `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
 | `piano_list_tracks` | All parts with on (heard now) / mute / solo / volume / timbre |
