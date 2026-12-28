@@ -3,7 +3,7 @@ import { INSTRUMENTS } from './instruments.js';
 import { DRUM_TIMBRES } from './drums.js';
 import { listProfiles } from './profiles.js';
 import { ScoreRenderer } from './notation.js';
-import { createMcpClient } from './mcp-client.js';
+import { createMcpClient, sanitizeRoom } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createKaraoke } from './karaoke.js';
 import { fitLyrics, followWord, writeLine, writeText } from './lyric-view.js';
@@ -993,6 +993,8 @@ function renderState(st) {
   document.querySelector('[data-i18n="emptyLoadFile"]').textContent = t(view === 'karaoke' ? 'addSongs' : 'emptyLoadFile', lang);
   const showKaraoke = !!st.loaded && view === 'karaoke';
   $('empty-state').hidden = !!st.loaded;
+  // An address with a room in it means that this page was opened to join that room.
+  $('empty-join').hidden = new URLSearchParams(location.search).has('room');
   $('view-score').hidden = !st.loaded || view !== 'score';
   $('view-karaoke').hidden = !showKaraoke;
   document.body.classList.toggle('view-karaoke', showKaraoke);
@@ -1204,6 +1206,11 @@ function bindEvents() {
 
   // Demo song loading
   $('empty-demo-btn').onclick = () => openDemo(currentLang());
+  // The room's own address decides what opens: karaoke on a computer, the page for joining on a phone.
+  $('empty-join').onsubmit = (e) => {
+    e.preventDefault();
+    location.href = `/room/${sanitizeRoom($('empty-join-code').value)}`;
+  };
   $('drawer-demo-btn').onclick = () => openDemo('en');
   $('drawer-demo-zh-btn').onclick = () => openDemo('zh');
 
