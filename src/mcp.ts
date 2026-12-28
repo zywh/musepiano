@@ -30,6 +30,7 @@ const SERVER_INSTRUCTIONS =
   "Controls the live MusePiano choir practice player at https://musepiano.ca. " +
   "Match the 4-character room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
   "Combine voice commands into a single `piano_control` call whenever possible. " +
+  "To turn single instruments or voices on or off, use its `on` and `off` with their names. " +
   "When someone asks for a new karaoke room (开一个卡拉OK房间), call `karaoke_create_room`, give them its `roomLink`, and pass the new room code with every later call. " +
   "In karaoke, several people share one room and one song queue: use `karaoke_queue` for next song, previous song, adding, moving up or removing songs, `karaoke_mixer` for added instruments, microphones and the sound of each channel, and `karaoke_room` for who is here, the invitation link, the room settings and where the sound plays. " +
   "A private room needs its key in the URL (?key=), or the password or key in the `password` argument.";
@@ -214,6 +215,17 @@ const TOOLS: McpTool[] = [
         testSound: { type: "boolean", description: "Play a few test notes through the current output." },
         lyricSize: { type: "string", enum: ["s", "m", "l"], description: "Size of the karaoke lyrics on the display." },
         theme: THEME_PROP,
+        off: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Instruments or voices to turn off (关掉), by name as in piano_list_tracks, e.g. ['violin', 'Flute 2']; the rest play on. A piece of a name means every part that has it: 'violin' is Violin 1 and Violin 2. If the score names its parts in another language, use its names (小提琴). 'all' is everything, so off: ['all'] with on: ['cello'] leaves only the cello. In karaoke also 'drums', 'guide' and ids from karaoke_mixer.",
+        },
+        on: {
+          type: "array",
+          items: { type: "string" },
+          description: "Instruments or voices to turn on again, named as in `off`. 'all' is every part of the song. Applied after `off`.",
+        },
         tracks: {
           type: "array",
           description: "Set single tracks without soloing. Get the indexes from piano_list_tracks.",
@@ -278,7 +290,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_list_tracks",
     description:
-      "List all tracks/parts (女高/女低/男高/男低/钢琴 SATB & Piano) in the currently loaded choir score with index, name, role, mute, solo, volume, and timbre.",
+      "List all tracks/parts (女高/女低/男高/男低/钢琴 SATB & Piano) in the currently loaded choir score with index, name, role, `on` (whether it is heard now), mute, solo, volume, and timbre. Turn them on or off with `on` and `off` of piano_control.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

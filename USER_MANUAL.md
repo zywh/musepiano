@@ -103,6 +103,7 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Sc
 | "Bass only." | Solos the bass part |
 | "Tenor and bass together." | Plays just those two parts |
 | "Just the piano." | Piano part only |
+| "Turn off the violins." / "Turn the cello back on." | Silences or brings back those instruments; the rest play on |
 | "Soprano and alto, no piano." | The two upper voices, piano off |
 | "A bit slower." / "Slower — 90% tempo." | Reduces the tempo |
 | "Turn on the metronome click." | Click on |

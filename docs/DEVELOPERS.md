@@ -130,10 +130,10 @@ These routes follow the MCP standard and should work, but they are **not persona
 
 | Tool | What it does |
 |---|---|
-| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single tracks, MIDI device, speaker, lyric size, saved profiles |
+| `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single instruments on and off by name (`on`, `off`); single tracks, MIDI device, speaker, lyric size, saved profiles |
 | `piano_get_state` | Live player state (loaded song, position, parts, tempo, view, profile, loop, current lyric) |
 | `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
-| `piano_list_tracks` | All parts with mute / solo / volume / timbre |
+| `piano_list_tracks` | All parts with on (heard now) / mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
 | `piano_load_song` | Load the built-in demo, or a score from a URL (Google Drive, Dropbox and GitHub file links work too), straight into the player; or open a song the room already has for practice (`song`) |
 | `karaoke_queue` | The room's shared queue: list, next, prev, play, add (file, folder or zip URL, file content or demo), browse (list the files behind a URL), top, remove, clear |
