@@ -547,7 +547,14 @@ function renderKaraokeLyrics(tick, st) {
   const prevLine = idx > 0 ? lines[idx - 1] : null;
   const nextLine = idx + 1 < lines.length ? lines[idx + 1] : null;
 
-  if (idx !== lastLyricLineIdx) {
+  // The countdown takes room on a small stage. When it goes, the lines keep their size: they are being sung.
+  const beatsLeft = (line.startTick - tick) / tpb;
+  const waiting = st.playing && beatsLeft > 0.15;
+  const cueCame = waiting && !cueEl.textContent;
+  setText(cueEl, !waiting ? '' : beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft))));
+
+  const newLine = idx !== lastLyricLineIdx;
+  if (newLine) {
     lastLyricLineIdx = idx;
     for (const [el, l] of [[prevEl, prevLine], [curEl, line], [nextEl, nextLine]]) {
       delete el.dataset.text;
@@ -557,8 +564,8 @@ function renderKaraokeLyrics(tick, st) {
     curEl.scrollTop = 0;
     scoreCur.textContent = line.text || '';
     scoreNext.textContent = nextLine ? nextLine.text : '';
-    fitStage();
   }
+  if (newLine || cueCame) fitStage();
 
   for (const s of lyricSpans) {
     const pct = Math.round(Math.max(0, Math.min(1, (tick - s.start) / (s.end - s.start))) * 100);
@@ -567,10 +574,6 @@ function renderKaraokeLyrics(tick, st) {
     s.el.style.setProperty('--p', pct + '%');
     if (pct > 0 && pct < 100) followWord(curEl, s.el);
   }
-
-  const beatsLeft = (line.startTick - tick) / tpb;
-  const waiting = st.playing && beatsLeft > 0.15;
-  setText(cueEl, !waiting ? '' : beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft))));
 }
 
 /** `sounding` lists the notes heard now; without it, the state says which parts were active. */
