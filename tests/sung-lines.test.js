@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ChoirPlayer } from '../public/js/player.js';
 import { buildDrumEvents } from '../public/js/drums.js';
-import { mergeVoices } from '../public/js/sung-lines.js';
+import { linesAt, mergeVoices } from '../public/js/sung-lines.js';
 import { lyricMidi } from './lyric-fixtures.js';
 
 /** A score in 4/4 with one note a beat. Each part is [name, words]; a word is one syllable, and "." is a rest. */
@@ -165,4 +165,15 @@ test('the drums and the guide know who sings: the first voice, and the leading p
   const alone = await open(['Tenor', '. . . . | 青 草 生 长 | . . . .']);
   assert.deepEqual(buildDrumEvents(player.score.played).slice(0, 8), buildDrumEvents(alone.score.played).slice(0, 8));
   assert.deepEqual(player.score.played.lyricLines.map((l) => l.text), ['白云飞扬']);
+});
+
+test('a shared word stays up until the last of three staggered parts has sung it', () => {
+  const line = (text, tick, endTick) => ({ text, startTick: tick, endTick, syllables: [{ text, tick, endTick }] });
+  const merged = mergeVoices([
+    { track: 0, lines: [line('hello', 0, 1), line('friend', 10, 11)] },
+    { track: 1, lines: [line('hello', 1, 2)] },
+    { track: 2, lines: [line('hello', 2, 6)] },
+  ], 1);
+  assert.deepEqual(merged.map((l) => [l.text, l.startTick, l.endTick]), [['hello', 0, 6], ['friend', 10, 11]]);
+  assert.deepEqual(linesAt(merged, 4, 1).cur.map((l) => l.text), ['hello']);
 });

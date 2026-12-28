@@ -70,12 +70,19 @@ function lateWith(own, words, used, tpb) {
  * Each line gets `voice`, the part it was taken from, and `parts`, everybody who sings all of it.
  */
 export function mergeVoices(voices, tpb) {
-  const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text), syllable: s, from: s.tick, until: s.endTick }))));
+  const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text), syllable: s, from: s.tick, until: s.endTick, leftTo: [] }))));
   // For each part, the words of other parts that stand in a line which it sings from beginning to end.
   const whole = voices.map((_, i) => voices.slice(0, i).map((other) => other.lines.flatMap((l) => {
     const all = !sharedWith(l, words[i], tpb).includes(-1);
     return l.syllables.map(() => all);
   })));
+  const wordOf = words.map((list) => new Map(list.map((w) => [w.syllable, w])));
+  // A word may have been left to another part's line itself, so the time goes on to the line that is shown.
+  const stretch = (word, from, until) => {
+    word.from = Math.min(word.from, from);
+    word.until = Math.max(word.until, until);
+    word.leftTo.forEach((w) => stretch(w, from, until));
+  };
   const out = [];
   voices.forEach((v, i) => {
     for (const line of v.lines) {
@@ -89,8 +96,8 @@ export function mergeVoices(voices, tpb) {
       const leave = (syllables, found, j) => syllables.forEach((s, k) => {
         const word = words[j][found[k]];
         if (!word || own?.syllables.includes(s)) return;
-        word.from = Math.min(word.from, s.tick);
-        word.until = Math.max(word.until, s.endTick);
+        wordOf[i].get(s).leftTo.push(word);
+        stretch(word, s.tick, s.endTick);
       });
       if (own && own !== line) {
         const late = matches.map((used, j) => lateWith(own, words[j], used, tpb));
@@ -108,10 +115,9 @@ export function mergeVoices(voices, tpb) {
     }
   });
   voices.forEach((_, i) => {
-    const wordOf = new Map(words[i].map((w) => [w.syllable, w]));
     const mine = out.filter((l) => l.voice === i);
     mine.forEach((l, k) => {
-      const sung = l.syllables.map((s) => wordOf.get(s));
+      const sung = l.syllables.map((s) => wordOf[i].get(s));
       l.endTick = Math.max(l.endTick, Math.min(Math.max(...sung.map((w) => w.until)), mine[k + 1]?.startTick ?? Infinity));
       l.startTick = Math.min(...sung.map((w) => w.from));
     });
