@@ -11,8 +11,10 @@ import { openHelp } from './help.js';
 import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
 import { SCORE_ACCEPT } from './formats.js';
-import { partColors } from './part-colors.js';
-import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName, playerErrorText } from './i18n.js';
+import { PALETTE, partColors } from './part-colors.js';
+import { MAX_NAME, isCustomized, shownParts } from './parts.js';
+import { PLAYS } from './backing.js';
+import { t, formatKeyDisplay, profileDisplayName, timbreDisplayName, timbreGroupName, trackDisplayName, scorePartName, copyName, playerErrorText } from './i18n.js';
 
 const isBlackKey = (n) => [1, 3, 6, 8, 10].includes(n % 12);
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -58,7 +60,11 @@ function currentLang(st) {
 const inKaraoke = () => document.body.dataset.view === 'karaoke';
 const partName = (track, lang) => trackDisplayName(track, lang, inKaraoke());
 
+const shorten = (name) => (name.length > 8 ? name.slice(0, 7) + '…' : name);
+
 function shortPartLabel(track, lang) {
+  if (track.label) return shorten(track.label);
+  if (track.copyNo) return copyName(track, shortPartLabel({ ...track, copyNo: 0 }, lang), lang);
   const role = (track.role || '').toLowerCase();
   if (role === 'piano' && inKaraoke()) return t('partInstrument', lang);
   if (role === 'soprano') return t('partSoprano', lang);
@@ -72,12 +78,12 @@ function shortPartLabel(track, lang) {
   if (/tenor|男高/i.test(nm)) return t('partTenor', lang);
   if (/bass|男低/i.test(nm)) return t('partBass', lang);
   if (/piano|钢琴/i.test(nm)) return t('partPiano', lang);
-  return nm.length > 8 ? nm.slice(0, 7) + '…' : nm || `P${track.index + 1}`;
+  return shorten(nm) || `P${track.index + 1}`;
 }
 
 function getActiveTrackIndices(tracks) {
-  if (!tracks || !tracks.length) return [];
-  return tracks.filter(tr => !tr.mute).map(tr => tr.index);
+  // A copy is on the same staff as the part that it was made from.
+  return [...new Set(shownParts(tracks).filter(tr => !tr.mute).map(tr => tr.copyOf ?? tr.index))];
 }
 
 /** `percussion`: true lists only the drum kits, false leaves them out, undefined lists everything. */
@@ -385,6 +391,19 @@ function initScoreRenderer() {
   });
 }
 
+/** The staves that the parts are read from: one for a part and its copies, called after the first that is on. */
+function scoreParts(tracks) {
+  const staves = new Map();
+  const allColors = partColors(tracks);
+  for (const tr of shownParts(tracks)) {
+    const index = tr.copyOf ?? tr.index;
+    const found = staves.get(index);
+    if (found && (!found.mute || tr.mute)) continue;
+    staves.set(index, { index, mute: tr.mute, label: tr.label, copyNo: tr.copyNo, color: allColors[tr.index] });
+  }
+  return [...staves.values()].map(({ mute, ...part }) => part);
+}
+
 function syncScoreOptions(st) {
   if (!scoreRenderer || !currentScore) return;
   const activeIndices = getActiveTrackIndices(st.tracks);
@@ -392,6 +411,7 @@ function syncScoreOptions(st) {
     mode: 'staff',
     trackFilter: 'active',
     activeTrackIndices: activeIndices,
+    parts: isCustomized(st.tracks) ? scoreParts(st.tracks) : null,
     showLyrics: true,
     lang: currentLang(st)
   });
@@ -460,14 +480,14 @@ function updateKeyboardLegend(tracks, lang) {
   const bar = $('kb-bar');
   const legend = $('kb-legend');
   if (!legend || !bar) return;
-  const list = tracks || [];
+  const list = shownParts(tracks);
   bar.hidden = list.length === 0;
   legend.innerHTML = '';
-  const colors = partColors(list);
-  list.forEach((tr, i) => {
+  const colors = partColors(tracks);
+  list.forEach((tr) => {
     const span = document.createElement('span');
     const dot = document.createElement('i');
-    dot.style.background = colors[i];
+    dot.style.background = colors[tr.index];
     span.append(dot, partName(tr, lang));
     legend.appendChild(span);
   });
@@ -582,38 +602,43 @@ function renderKaraokeLyrics(tick, st) {
   }
 }
 
+/** Changes when the names, colours or order of the parts do. */
+const looks = (list) => list.map((tr) => `${tr.index}:${tr.name}:${tr.color}`).join('|');
+
 /** `sounding` lists the notes heard now; without it, the state says which parts were active. */
 function renderKaraokeViz(tracks, sounding, lang) {
   const viz = $('karaoke-viz');
   if (!viz) return;
   const soundingTracks = sounding && new Set(sounding.map((e) => e.trackIdx));
-  const sig = lang + (tracks || []).map((tr) => tr.name).join('|');
+  const list = shownParts(tracks);
+  const sig = lang + looks(list);
   if (viz.dataset.sig !== sig) {
     viz.dataset.sig = sig;
     viz.innerHTML = '';
     const colors = partColors(tracks);
-    (tracks || []).forEach((tr, i) => {
+    list.forEach((tr) => {
       const chip = document.createElement('span');
       chip.className = 'viz-chip';
-      chip.dataset.trackIndex = String(tr.index ?? i);
+      chip.dataset.trackIndex = String(tr.index);
       const dot = document.createElement('i');
-      dot.style.background = colors[i];
+      dot.style.background = colors[tr.index];
       chip.append(dot, shortPartLabel(tr, lang));
       viz.appendChild(chip);
     });
   }
-  (tracks || []).forEach((tr, i) => {
+  list.forEach((tr, i) => {
     const chip = viz.children[i];
     if (!chip) return;
     chip.classList.toggle('is-muted', !!tr.mute);
-    chip.classList.toggle('is-sounding', !tr.mute && (soundingTracks ? soundingTracks.has(tr.index ?? i) : !!tr.active));
+    chip.classList.toggle('is-sounding', !tr.mute && (soundingTracks ? soundingTracks.has(tr.index) : !!tr.active));
   });
 }
 
 /* ===== Part Pills & Track Rows ===== */
 function renderPartPills(tracks, lang) {
   const wrap = $('part-pills');
-  const sig = lang + document.body.dataset.view + '|' + (tracks || []).map(tr => `${tr.index}:${tr.name}`).join('|');
+  const list = shownParts(tracks);
+  const sig = lang + document.body.dataset.view + '|' + looks(list);
   if (sig !== wrap.dataset.sig) {
     wrap.dataset.sig = sig;
     wrap.innerHTML = '';
@@ -624,18 +649,19 @@ function renderPartPills(tracks, lang) {
     allBtn.textContent = t('partAll', lang);
     allBtn.title = t('partAllTitle', lang);
     allBtn.onclick = () => {
-      const cur = api.state().tracks || [];
-      if (cur.length && cur.every(tr => !tr.mute)) cur.forEach((_, i) => api.setMute(i, true));
+      const cur = shownParts(api.state().tracks);
+      if (cur.length && cur.every(tr => !tr.mute)) cur.forEach((tr) => api.setMute(tr.index, true));
       else api.applyCommand({ action: 'status', part: 'all' }, 'ui');
     };
     wrap.appendChild(allBtn);
     const colors = partColors(tracks);
 
-    (tracks || []).forEach((tr, i) => {
+    list.forEach((tr) => {
+      const i = tr.index;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'part-pill';
-      btn.dataset.part = tr.role && tr.role !== 'other' ? tr.role : String(i + 1);
+      btn.dataset.part = tr.role && tr.role !== 'other' && !tr.copyNo ? tr.role : String(i + 1);
       btn.dataset.trackIndex = String(i);
       btn.title = t('partToggleTitle', lang, { name: partName(tr, lang) });
       const dot = document.createElement('span');
@@ -650,20 +676,22 @@ function renderPartPills(tracks, lang) {
     });
   }
 
-  const list = tracks || [];
   const allUnmuted = list.length > 0 && list.every(tr => !tr.mute);
 
   for (const btn of wrap.querySelectorAll('.part-pill')) {
     const active = btn.dataset.part === 'all'
       ? (allUnmuted || !list.length)
-      : !list[Number(btn.dataset.trackIndex)]?.mute;
+      : !tracks[Number(btn.dataset.trackIndex)]?.mute;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
   }
 }
 
-/** One line of the Tracks list. `solo` is left out for the added drums, which have none. */
-function createTrackRow({ name, color, testid, percussion, lang, onVolume, onMute, onSolo, onTimbre }) {
+/**
+ * One line of the Tracks list. `onSolo` is left out for what is not a part of the song. With `onEdit`, the name
+ * opens and closes what can be changed about the part.
+ */
+function createTrackRow({ testid, percussion, lang, onVolume, onMute, onSolo, onTimbre, onEdit }) {
   const make = (tag, className, id) => {
     const node = document.createElement(tag);
     node.className = className;
@@ -672,12 +700,17 @@ function createTrackRow({ name, color, testid, percussion, lang, onVolume, onMut
   };
   const row = make('div', 'track-row', testid);
   const dot = make('span', 'track-dot');
-  dot.style.background = color;
-  const label = make('span', 'track-name');
-  label.textContent = label.title = name;
+  const label = make(onEdit ? 'button' : 'span', 'track-name', onEdit && 'track-edit');
+  label.append(make('span', 'track-title'));
+  if (onEdit) {
+    label.type = 'button';
+    label.title = t('partEdit', lang);
+    label.setAttribute('aria-expanded', 'false');
+    label.onclick = onEdit;
+  }
 
   const timbre = make('select', 'input', 'track-timbre');
-  timbre.setAttribute('aria-label', `${t('instrument1', lang)}: ${name}`);
+  timbre.dataset.control = 'instrument1';
   fillTimbreSelect(timbre, lang, percussion);
   timbre.onchange = () => onTimbre(timbre.value);
 
@@ -686,7 +719,7 @@ function createTrackRow({ name, color, testid, percussion, lang, onVolume, onMut
     btn.type = 'button';
     btn.textContent = letter;
     btn.title = t(key, lang);
-    btn.setAttribute('aria-label', `${t(key, lang)}: ${name}`);
+    btn.dataset.control = key;
     btn.onclick = () => onClick(btn.getAttribute('aria-pressed') !== 'true');
     return btn;
   };
@@ -698,7 +731,7 @@ function createTrackRow({ name, color, testid, percussion, lang, onVolume, onMut
   vol.type = 'range';
   vol.min = '0';
   vol.max = '100';
-  vol.setAttribute('aria-label', `${t('mixVolume', lang)}: ${name}`);
+  vol.dataset.control = 'mixVolume';
   const value = make('span', 'track-vv');
   const badge = make('span', 'track-badge');
   vol.oninput = () => { value.textContent = `${vol.value}%`; onVolume(Number(vol.value), false); };
@@ -709,8 +742,11 @@ function createTrackRow({ name, color, testid, percussion, lang, onVolume, onMut
   return row;
 }
 
-function updateTrackRow(row, { pct, muted, soloed = false, timbre, loadState = '' }, lang) {
+function updateTrackRow(row, { name, color, pct, muted, soloed = false, timbre, loadState = '' }, lang) {
   const find = (id) => row.querySelector(`[data-testid="track-${id}"]`);
+  setText(row.querySelector('.track-title'), name);
+  row.querySelector('.track-dot').style.background = color;
+  row.querySelectorAll('[data-control]').forEach((node) => node.setAttribute('aria-label', `${t(node.dataset.control, lang)}: ${name}`));
   const vol = find('volume');
   if (document.activeElement !== vol) vol.value = String(pct);
   row.querySelector('.track-vv').textContent = `${vol.value}%`;
@@ -732,7 +768,7 @@ function renderDrumRow(container, k, lang) {
   if (!on) { row?.remove(); return; }
   if (!row) {
     row = createTrackRow({
-      name: t('drumsGenerated', lang), color: 'var(--gold)', testid: 'drum-row', percussion: true, lang,
+      testid: 'drum-row', percussion: true, lang,
       onVolume: (pct, last) => { if (last) api.setKaraoke({ drumVol: pct / 100 }); },
       onMute: (muted) => api.setKaraoke({ drum: !muted }),
       onTimbre: (id) => api.setKaraoke({ drumKit: DRUM_TIMBRES[id] }),
@@ -741,44 +777,158 @@ function renderDrumRow(container, k, lang) {
     container.append(row);
   }
   updateTrackRow(row, {
+    name: t('drumsGenerated', lang),
+    color: 'var(--gold)',
     pct: Math.round(k.drumVol * 100),
     muted: !k.drum,
     timbre: Object.keys(DRUM_TIMBRES).find((id) => DRUM_TIMBRES[id] === k.drumKit),
   }, lang);
 }
 
-function renderTrackRows(tracks, lang) {
+let editedPart = ''; // The part whose settings are open: 'part1', or 'added1' for an instrument that plays along
+
+function button(label, testid, onClick, control) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-outline btn-sm';
+  btn.textContent = label;
+  btn.dataset.testid = testid;
+  if (control) btn.dataset.control = control;
+  btn.onclick = onClick;
+  return btn;
+}
+
+/** What can be changed about a part of the song, under its line. */
+function createPartEditor(id, lang) {
+  const change = (what) => api.setParts({ change: [{ part: id, ...what }] });
+  const now = () => shownParts(api.state().tracks);
+  const place = () => now().findIndex((tr) => `part${tr.index + 1}` === id) + 1;
+  const editor = document.createElement('div');
+  editor.className = 'track-editor';
+  editor.dataset.testid = 'track-editor';
+
+  const name = document.createElement('input');
+  name.className = 'input';
+  name.maxLength = MAX_NAME;
+  name.dataset.testid = 'part-name';
+  name.dataset.control = 'partNameLabel';
+  name.onchange = () => change({ name: name.value });
+  name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
+
+  const swatches = document.createElement('div');
+  swatches.className = 'part-swatches';
+  swatches.setAttribute('role', 'group');
+  swatches.setAttribute('aria-label', t('partColor', lang));
+  for (const color of ['auto', ...PALETTE]) {
+    const swatch = button(color === 'auto' ? 'A' : '', 'part-color', () => change({ color }));
+    swatch.className = 'part-swatch';
+    swatch.dataset.color = color;
+    if (color !== 'auto') swatch.style.background = color;
+    swatch.title = color === 'auto' ? t('partColorAuto', lang) : color;
+    swatch.setAttribute('aria-label', `${t('partColor', lang)}: ${swatch.title}`);
+    swatches.append(swatch);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'part-actions';
+  actions.append(
+    button('↑', 'part-up', () => change({ position: Math.max(1, place() - 1) }), 'partUp'),
+    button('↓', 'part-down', () => change({ position: place() + 1 }), 'partDown'),
+    button(t('partRemove', lang), 'part-remove', () => { editedPart = ''; api.setParts({ remove: [id] }); }, 'partRemove'),
+  );
+  editor.append(name, swatches, actions);
+  editor.update = (tr, position, count) => {
+    if (document.activeElement !== name) name.value = tr.label;
+    name.placeholder = partName({ ...tr, label: '' }, lang);
+    for (const swatch of swatches.children) swatch.setAttribute('aria-pressed', String(swatch.dataset.color === (tr.color || 'auto')));
+    const [up, down, remove] = actions.children;
+    up.disabled = position === 1;
+    down.disabled = position === count;
+    remove.disabled = count === 1;
+  };
+  return editor;
+}
+
+/** An instrument that plays along has no place in the score: only what it plays can be chosen. */
+function createAddedEditor(id, lang) {
+  const editor = document.createElement('div');
+  editor.className = 'track-editor';
+  const plays = document.createElement('select');
+  plays.className = 'input';
+  plays.dataset.testid = 'part-plays';
+  plays.dataset.control = 'mixPlays';
+  plays.append(...PLAYS.map((p) => new Option(t(`plays_${p}`, lang), p)));
+  plays.onchange = () => api.setMixer({ channels: [{ channel: id, plays: plays.value }] });
+  const actions = document.createElement('div');
+  actions.className = 'part-actions';
+  actions.append(button(t('partRemove', lang), 'part-remove', () => { editedPart = ''; api.setMixer({ remove: [id] }); }, 'partRemove'));
+  editor.append(plays, actions);
+  editor.update = (channel) => { if (document.activeElement !== plays) plays.value = channel.plays; };
+  return editor;
+}
+
+function renderTrackRows(st, lang) {
   const container = $('tracks-container');
-  const list = tracks || [];
+  const list = shownParts(st.tracks);
   if (!list.length) {
     lastTrackSig = '';
     container.innerHTML = `<div class="drawer-empty" data-testid="tracks-empty">${t('tracksEmpty', lang)}</div>`;
     return;
   }
+  const added = st.view === 'karaoke' ? (st.mixer?.channels || []).filter((c) => c.kind === 'added') : [];
 
-  const sig = lang + document.body.dataset.view + '|' + list.map(tr => `${tr.index}:${tr.name}`).join('|');
+  const sig = JSON.stringify([lang, st.view, editedPart, list.map((tr) => [tr.index, tr.scoreName]), added.map((c) => c.id)]);
   if (sig !== lastTrackSig) {
     lastTrackSig = sig;
-    const colors = partColors(list);
-    container.replaceChildren(...list.map((tr, i) => {
+    // Keep the place of somebody who works with the keyboard.
+    const focused = document.activeElement?.closest?.('.track-row');
+    const focus = focused?.parentElement === container && [focused.dataset.part, document.activeElement.dataset.testid];
+    const edit = (id) => () => {
+      editedPart = editedPart === id ? '' : id;
+      renderTracks(api.state(), currentLang());
+    };
+    const finish = (row, id, editor) => {
+      row.dataset.part = id;
+      if (editedPart === id) {
+        row.append(editor(id, lang));
+        row.querySelector('.track-name').setAttribute('aria-expanded', 'true');
+      }
+      return row;
+    };
+    container.replaceChildren(...list.map((tr) => {
+      const i = tr.index;
       const row = createTrackRow({
-        name: partName(tr, lang), color: colors[i], testid: 'track-row', percussion: tr.percussionPart ? true : undefined, lang,
+        testid: 'track-row', percussion: tr.percussionPart ? true : undefined, lang,
         onVolume: (pct, last) => { if (!last) api.setVolume(i, pct); },
         onMute: (muted) => api.setMute(i, muted),
         onSolo: (on) => api.applyCommand({ action: 'status', part: on ? `part${i + 1}` : 'all' }, 'ui'),
         onTimbre: (id) => api.setTimbre(i, id),
+        onEdit: edit(`part${i + 1}`),
       });
       row.dataset.trackIndex = String(i);
-      row.dataset.trackName = tr.name;
-      return row;
+      row.dataset.trackName = tr.scoreName;
+      return finish(row, `part${i + 1}`, createPartEditor);
+    }), ...added.map(({ id }) => {
+      const send = (changes) => api.setMixer({ channels: [{ channel: id, ...changes }] });
+      return finish(createTrackRow({
+        testid: 'added-row', percussion: false, lang,
+        onVolume: (vol, last) => { if (last) send({ vol }); },
+        onMute: (mute) => send({ mute }),
+        onTimbre: (instrument) => send({ instrument }),
+        onEdit: edit(id),
+      }), id, createAddedEditor);
     }));
+    if (focus) container.querySelector(`[data-part="${focus[0]}"] [data-testid="${focus[1]}"]`)?.focus();
   }
 
   const soloCount = list.filter(tr => !tr.mute).length;
-  list.forEach((tr, i) => {
-    const row = container.children[i];
-    if (!row) return;
+  const rowOf = (id) => container.querySelector(`[data-part="${id}"]`);
+  list.forEach((tr, position) => {
+    const row = rowOf(`part${tr.index + 1}`);
+    row.querySelector('.track-editor')?.update(tr, position + 1, list.length);
     updateTrackRow(row, {
+      name: partName(tr, lang),
+      color: colors[tr.index],
       pct: Math.round((tr.vol != null ? tr.vol : 0.8) * 100),
       muted: !!tr.mute,
       soloed: list.length > 1 && soloCount === 1 && !tr.mute,
@@ -786,6 +936,69 @@ function renderTrackRows(tracks, lang) {
       loadState: tr.loadState,
     }, lang);
   });
+  for (const c of added) {
+    const row = rowOf(c.id);
+    row.querySelector('.track-editor')?.update(c);
+    updateTrackRow(row, { name: t(`plays_${c.plays}`, lang), color: 'var(--gold)', pct: c.vol, muted: c.mute, timbre: c.instrument, loadState: c.loadState }, lang);
+  }
+}
+
+/** The list of parts to add, those that were removed, and the way back to the parts as the song has them. */
+function renderPartsMenu(st, lang) {
+  const parts = shownParts(st.tracks);
+  const removed = (st.tracks || []).filter((tr) => tr.removed && tr.copyOf == null);
+  const select = $('part-add');
+  const more = $('parts-more');
+  const customized = isCustomized(st.tracks);
+  select.hidden = !parts.length;
+  more.hidden = !customized;
+  const sig = JSON.stringify([lang, st.view, customized, (st.tracks || []).map((tr) => [tr.name, tr.removed, tr.order])]);
+  if (select.dataset.sig === sig) return;
+  select.dataset.sig = sig;
+
+  const group = (label, options) => {
+    if (!options.length) return [];
+    const node = document.createElement('optgroup');
+    node.label = t(label, lang);
+    node.append(...options);
+    return [node];
+  };
+  const option = (verb) => (tr) => new Option(partName(tr, lang), `${verb}:part${tr.index + 1}`);
+  select.replaceChildren(
+    new Option(t('partAdd', lang), ''),
+    ...group('partAddBack', removed.map(option('restore'))),
+    ...group('partAddCopy', parts.filter((tr) => tr.copyOf == null && !tr.percussionPart).map(option('copy'))),
+    ...group('partAddPlayAlong', st.view === 'karaoke' ? PLAYS.map((p) => new Option(t(`plays_${p}`, lang), `play:${p}`)) : []),
+  );
+
+  more.replaceChildren();
+  if (removed.length) {
+    const chips = document.createElement('div');
+    chips.className = 'preset-chips';
+    chips.append(...removed.map((tr) => {
+      const chip = button(`+ ${partName(tr, lang)}`, 'part-restore', () => api.setParts({ restore: [`part${tr.index + 1}`] }));
+      chip.className = 'chip';
+      return chip;
+    }));
+    const note = document.createElement('p');
+    note.className = 'help-text';
+    note.textContent = t('partsRemoved', lang);
+    more.append(note, chips);
+  }
+  more.append(button(t('partsReset', lang), 'parts-reset', () => { editedPart = ''; api.setParts({ reset: true }); }));
+}
+
+function addPart(choice) {
+  const [verb, what] = choice.split(':');
+  if (verb === 'restore') api.setParts({ restore: [what] });
+  else if (verb === 'copy') api.setParts({ add: [{ copyOf: what }] });
+  else if (verb === 'play') api.setMixer({ add: [{ plays: what }] });
+}
+
+function renderTracks(st, lang) {
+  renderTrackRows(st, lang);
+  if (st.tracks?.length) renderDrumRow($('tracks-container'), st.karaoke, lang);
+  renderPartsMenu(st, lang);
 }
 
 /* ===== Profiles UI ===== */
@@ -1106,8 +1319,7 @@ function renderState(st) {
 
   // Dynamic Part Pills, Tracks, Keyboard Legend & Profiles
   renderPartPills(st.tracks, lang);
-  renderTrackRows(st.tracks, lang);
-  if (st.tracks?.length) renderDrumRow($('tracks-container'), st.karaoke, lang);
+  renderTracks(st, lang);
   updateKeyboardLegend(st.tracks, lang);
   renderProfiles(st.profile, lang);
   renderKaraokeViz(st.tracks, null, lang);
@@ -1468,6 +1680,12 @@ function bindEvents() {
     else document.documentElement.requestFullscreen();
   };
 
+  $('part-add').onchange = () => {
+    const choice = $('part-add').value;
+    $('part-add').value = '';
+    addPart(choice);
+  };
+
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
@@ -1485,9 +1703,8 @@ function bindEvents() {
       const st = api.state();
       api.applyCommand({ action: st.playing ? 'pause' : 'play' }, 'ui');
     } else if (/^[1-9]$/.test(e.key)) {
-      const idx = parseInt(e.key, 10) - 1;
-      const tr = (api.state().tracks || [])[idx];
-      if (tr) api.setMute(idx, !tr.mute);
+      const tr = shownParts(api.state().tracks)[parseInt(e.key, 10) - 1];
+      if (tr) api.setMute(tr.index, !tr.mute);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       api.applyCommand({ action: 'status', tempoPct: Math.min(160, (api.state().tempoPct || 100) + 5) }, 'ui');

@@ -2,6 +2,20 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.17.0 - 2026-12-28
+
+### Added
+
+- **Add, remove and customize parts** in **Setup → Tracks**, in Score and in Karaoke.
+  - Press a part's name to rename it, choose its colour, move it up or down, or remove it. A removed part is neither shown nor heard, and one tap brings it back.
+  - **+ Add a part** copies a part, so that another instrument plays the same notes, for example a flute along with the sopranos. In Karaoke it also adds an instrument that plays along, as **+ Instrument** in the mixer does, and those instruments are now in the Tracks list too.
+  - The song file does not change. The browser remembers the changes for each song, and **Undo all changes to the parts** takes them back.
+- An AI can do the same with `parts` in the MCP tool `piano_control`.
+
+### Fixed
+
+- Asking for a voice by name, such as "soprano", in a song that has none no longer picks another part whose name contains the letter "s".
+
 ## 1.16.0 - 2026-12-28
 
 ### Added

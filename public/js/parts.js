@@ -1,0 +1,47 @@
+// Which parts of a song are shown, in what order and under what name. The song file itself never changes.
+const STORE_KEY = 'piano.parts.v1';
+const MAX_SONGS = 100;
+
+export const MAX_COPIES = 8;
+export const MAX_NAME = 40;
+export const NOT_CUSTOMIZED = { label: '', color: '', removed: false, copyOf: null, copyNo: 0 };
+
+/** The parts that were not removed, in the order chosen for them. Each keeps its own `index`. */
+export const shownParts = (tracks) => (tracks || []).filter((tr) => !tr.removed).sort((a, b) => (a.order ?? a.index) - (b.order ?? b.index));
+
+export const isCustomized = (tracks) => (tracks || []).some((tr) => tr.removed || tr.label || tr.color || tr.copyOf != null || (tr.order ?? tr.index) !== tr.index);
+
+/** The name of a part for commands and for AI agents. The page has its own, in the reader's language. */
+export const partTitle = (tr) => tr.label || (tr.copyNo ? `${tr.name} copy${tr.copyNo > 1 ? ` ${tr.copyNo}` : ''}` : tr.name);
+
+const songKey = (score) => [score.title, ...score.tracks.map((tr) => `${tr.name}:${tr.notes.length}`)].join('|');
+
+function readStore() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What this browser remembers about a song's parts: { parts, copies, order }, or null. */
+export const savedParts = (score) => readStore().find(([key]) => key === songKey(score))?.[1] || null;
+
+export function saveParts(score, tracks) {
+  if (typeof localStorage === 'undefined') return;
+  const key = songKey(score);
+  const songs = readStore().filter(([other]) => other !== key);
+  if (isCustomized(tracks)) {
+    const kept = tracks.filter((tr) => tr.copyOf == null || !tr.removed); // A removed copy is gone for good
+    songs.push([key, {
+      parts: kept.filter((tr) => tr.copyOf == null).map(({ label, color, removed }) => ({ label, color, removed })),
+      copies: kept.filter((tr) => tr.copyOf != null).map(({ copyOf, copyNo, timbre, label, color }) => ({ copyOf, copyNo, timbre, label, color })),
+      order: [...kept].sort((a, b) => a.order - b.order).map((tr) => kept.indexOf(tr)),
+    }]);
+  }
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(songs.slice(-MAX_SONGS)));
+  } catch {} // A full store must not stop the music
+}

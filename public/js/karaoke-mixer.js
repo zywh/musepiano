@@ -5,6 +5,7 @@ import { instrumentNames } from './instruments.js';
 import { PLAYS, buildPart, findChords } from './backing.js';
 import { melodyLine } from './hum.js';
 import { AutoBalance, MAX_ADDED, MAX_MICS, NEUTRAL_STRIP, clamp, refuseSecondSound, stripChanges } from './mixer.js';
+import { partTitle, shownParts } from './parts.js';
 import { t } from './i18n.js';
 import { centsOff, detectPitch, listMicrophones, openMicrophone } from './mic.js';
 
@@ -159,11 +160,12 @@ export class KaraokeMixer {
     const { player } = this;
     const k = player.karaoke;
     const base = (id, kind, strip) => ({ id, kind, ...strip, solo: this.solos.has(id) });
-    const list = player.tracks.map((tr, index) => {
+    const list = shownParts(player.tracks).map((tr) => {
+      const { index } = tr;
       const drums = player.isDrumPart(index);
       return {
         ...base(`part${index + 1}`, drums ? 'song-drums' : 'song', this.partStrip(index)),
-        index, name: tr.name, instrument: tr.timbre,
+        index, name: partTitle(tr), instrument: tr.timbre,
         vol: Math.round(tr.vol * 100), mute: tr.mute || (drums && !k.drum), loadState: tr.loadState || '',
       };
     });
@@ -198,7 +200,7 @@ export class KaraokeMixer {
     const k = player.karaoke;
     player.tracks.forEach((tr, i) => {
       const usualPan = panFor(tr.name, i) * 100;
-      const silent = on && (tr.mute || !this.heard(`part${i + 1}`));
+      const silent = on && (tr.mute || tr.removed || !this.heard(`part${i + 1}`));
       const strip = on ? this.partStrip(i) : { ...NEUTRAL_STRIP, pan: usualPan };
       audio.setStrip(i, { ...strip, usualPan: on ? Math.round(usualPan) : usualPan, gain: silent ? 0 : tr.vol, channel: player.isDrumPart(i) ? 9 : tr.channel });
     });
@@ -218,7 +220,7 @@ export class KaraokeMixer {
     const found = list.find((c) => c.id === q) || list.find((c) => c.name.toLowerCase() === q);
     if (found) return found;
     const part = q ? this.player.findTrack(q) : -1;
-    if (part >= 0) return list[part];
+    if (part >= 0) return list.find((c) => c.index === part);
     throw new Error(`No mixer channel "${ref}". Channels: ${list.map((c) => `${c.id} (${c.name})`).join(', ')}.`);
   }
 
@@ -247,7 +249,7 @@ export class KaraokeMixer {
       const found = list.filter(rule);
       if (found.length) return found;
     }
-    throw new Error(`Nothing here is called "${ref}". There is: ${list.map((c) => `${c.id} (${c.name})`).join(', ') || 'no song yet'}.`);
+    throw new Error(`Nothing here is called "${ref}". There is: ${list.map((c) => `${c.id} (${c.name})`).join(', ') || 'no song yet'}.${player.tracks.some((tr) => tr.removed && tr.copyOf == null) ? ' Some parts were removed; piano_control brings them back with parts.restore.' : ''}`);
   }
 
   /** Silence some channels, then let others be heard; the rest stay as they are. Changes nothing if a name is unknown. */
@@ -317,7 +319,7 @@ export class KaraokeMixer {
       this.audio.dropChannel(c.id);
       this.balance.forget((id) => id === c.id);
       return true;
-    } else throw new Error(`"${c.name}" belongs to the song, so it can be muted but not removed.`);
+    } else throw new Error(`"${c.name}" belongs to the song, so the mixer only mutes it.${c.index != null ? ' To take the part away, use piano_control with parts.remove.' : ''}`);
     return false;
   }
 
