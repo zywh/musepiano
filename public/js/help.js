@@ -10,7 +10,7 @@ const HELP = {
     changes: 'What changed',
     sections: [
       ['Start here', `<ol>
-        <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>.</li>
+        <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>. Choose one part at the bottom to see several lines of its music and hear it on the piano.</li>
         <li><b>Practise several songs:</b> open several files at once in <b>Score</b>, then switch between them in the menu at the top. The room's songs are in it too.</li>
         <li><b>Choose your parts:</b> press a part's name in <b>Setup → Tracks</b> to rename it, change its colour or place, or remove it. <b>+ Add a part</b> brings a removed part back, or copies a part so that another instrument plays the same notes. Your file does not change, and this browser remembers the changes for the song.</li>
         <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
@@ -62,7 +62,7 @@ const HELP = {
     changes: '更新内容',
     sections: [
       ['从这里开始', `<ol>
-        <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。</li>
+        <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。在底部只选一个声部，就会显示这个声部的多行五线谱，并用钢琴弹出它的音。</li>
         <li><b>练多首歌：</b>在「乐谱」里可以一次打开多个文件，再用顶部的菜单切换。房间里的歌也在这个菜单里。</li>
         <li><b>调整声部：</b>在「设置 → 声部」里点声部的名称，可以改名、换颜色、调整顺序或移除。「+ 添加声部」可以恢复移除的声部，或复制一个声部，让另一种乐器演奏同样的音符。乐谱文件不会改变，这个浏览器会记住每首歌的更改。</li>
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],

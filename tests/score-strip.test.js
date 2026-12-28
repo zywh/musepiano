@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutStrip, pageStart, pageTick, playheadX, xInBar } from '../public/js/score-strip.js';
+import { breakLines, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from '../public/js/score-strip.js';
 
 const TPB = 480;
 const width = (s) => s.length * 13;
@@ -77,4 +77,33 @@ test('the page turns back for a repeat, and inside a bar that is wider than the 
   assert.ok(turns(long, [...range(0, 40 * TPB), ...range(8 * TPB, 40 * TPB)], w * 6.5).includes(long.bars[2].x));
   assert.ok(turns(long, range(0, 40 * TPB), w * 0.6).length <= 30);
   assert.ok(turns(long, range(0, 40 * TPB), w * 2.2).length <= 10);
+});
+
+test('lines hold every bar once, fill the width, and the playhead still meets every note', () => {
+  const bars = Array.from({ length: 11 }, (_, i) => bar(i * 4, 4, [[note(0), note(1), note(2.5)]], i === 5 ? 40 : 0));
+  const strip = layoutStrip(bars, TPB, width);
+  const room = strip.bars[0].width * 3.4;
+  const lines = breakLines(strip, room);
+  assert.deepEqual(lines.flatMap((l) => l.bars.map((b) => b.startTick)), bars.map((b) => b.startTick));
+  lines.slice(0, -1).forEach((l) => assert.ok(Math.abs(l.width - room) < 1e-6));
+  assert.ok(lines.at(-1).width <= room + 1e-6);
+  for (const l of lines) for (const b of l.bars) assert.ok(Math.abs(playheadX(l, b.startTick + TPB) - b.x - xInBar(b, b.startTick + TPB)) < 1e-6);
+});
+
+test('a bar that is wider than the page is made to fit its line', () => {
+  const strip = layoutStrip([bar(0, 4, [Array.from({ length: 32 }, (_, i) => note(i / 8))])], TPB, width);
+  for (const room of [strip.width * 0.8, strip.width * 0.4]) {
+    const [line] = breakLines(strip, room);
+    assert.ok(line.width * line.shrink <= room + 1e-6);
+  }
+});
+
+test('the page of lines stands still until the playhead comes to its last line', () => {
+  assert.equal(pageTop(0, 0, 3, 8), 0);
+  assert.equal(pageTop(1, 0, 3, 8), 0);
+  assert.equal(pageTop(2, 0, 3, 8), 2); // One line is always left to read ahead
+  assert.equal(pageTop(6, 4, 3, 8), 5); // The song ends at the bottom of the last page
+  assert.equal(pageTop(7, 5, 3, 8), 5);
+  assert.equal(pageTop(0, 5, 3, 8), 0); // A repeat goes back
+  assert.equal(pageTop(1, 0, 2, 2), 0);
 });

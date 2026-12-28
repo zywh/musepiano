@@ -2,7 +2,7 @@
 
 import { scorePartName } from './i18n.js';
 import { partColors } from './part-colors.js';
-import { lastAt, layoutStrip, pageStart, pageTick, playheadX, xInBar } from './score-strip.js';
+import { breakLines, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from './score-strip.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COMPACT_MAX_WIDTH = 560;
@@ -376,6 +376,7 @@ function drawStaffLines(parent, x1, x2, staffTop) {
 /**
  * The score as one strip from left to right. A playhead crosses it, and it turns page by page. Only the bars near the
  * visible part are in the page; the names, clefs and key stay at the left edge.
+ * A part that is shown alone leaves room below it, so its music continues there in more lines, as on paper.
  */
 export class ScoreRenderer {
   constructor(containerEl, { onMeasureClick } = {}) {
@@ -501,6 +502,14 @@ export class ScoreRenderer {
   // ===== Scrolling =====
   _drawPlayhead() {
     const s = this._strip;
+    if (s.lines) {
+      const n = lastAt(s.lines, 'from', lastAt(s.layout.bars, 'startTick', this._tick));
+      const line = s.lines[n], k = s.scale * line.shrink;
+      s.lineNow = n;
+      s.line.style.transform = `translate(${(s.gutterUnits + playheadX(line, this._tick)) * k}px, ${n * s.lineH}px)`;
+      s.line.style.height = `${s.lineH * line.shrink - 30}px`;
+      return;
+    }
     s.playX = playheadX(s.layout, this._tick) * s.scale;
     s.line.style.transform = `translateX(${s.gutterW + s.playX}px)`;
   }
@@ -508,6 +517,13 @@ export class ScoreRenderer {
   /** Keep the playhead in view. The music does not move until the playhead comes near the end of the page. */
   _turnPage() {
     const s = this._strip;
+    if (s.lines) {
+      const now = s.scroller.scrollTop / s.lineH;
+      const top = pageTop(s.lineNow, now, s.rowsShown, s.lines.length);
+      if (top !== now) s.scroller.scrollTop = top * s.lineH;
+      this._mount();
+      return;
+    }
     const now = s.scroller.scrollLeft;
     const start = pageStart(s.layout, this._tick, s.playX / s.scale, now / s.scale, (s.viewW - s.gutterW) / s.scale);
     const left = Math.min(s.maxScroll, Math.round(start * s.scale));
@@ -523,6 +539,7 @@ export class ScoreRenderer {
     scroller.addEventListener('pointerdown', (e) => { if (e.target === scroller) hold(); }); // The scrollbar
     scroller.addEventListener('wheel', (e) => {
       if (e.ctrlKey) return;
+      if (this._strip?.lines) { hold(); return; }
       const tall = this.container.scrollHeight > this.container.clientHeight + 1;
       if (!e.deltaX && !e.shiftKey && !tall) {
         // A plain mouse wheel moves along the score when there is nothing below to scroll to.
@@ -532,6 +549,15 @@ export class ScoreRenderer {
       hold();
     }, { passive: false });
     this.container.onkeydown = (e) => {
+      const { lines, lineH } = this._strip || {};
+      if (lines) {
+        const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        scroller.scrollTop += step * lineH;
+        hold();
+        return;
+      }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       scroller.scrollLeft += (e.key === 'ArrowRight' ? 1 : -1) * 120;
@@ -707,10 +733,19 @@ export class ScoreRenderer {
     const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - 30;
     // As large as the width suggests, but small enough to show all parts at once if that stays readable.
     const wide = Math.max(1, Math.min(1.35, viewW / 1040));
-    const scale = this.options.zoom * Math.min(wide, Math.max(0.8, viewH / s.height));
+    let scale = this.options.zoom * Math.min(wide, Math.max(0.8, viewH / s.height));
+    // One part alone fills the page with lines. A little smaller is fine when one more line fits then.
+    const linesH = viewH + 18; // Lines have no scrollbar below them
+    let rowsShown = 1;
+    if (s.tracks.length === 1) {
+      const more = Math.ceil(linesH / (s.height * scale));
+      const smaller = (linesH / more - 1) / s.height;
+      if (more > 1 && smaller >= scale * 0.85) scale = Math.min(scale, smaller);
+      rowsShown = Math.max(1, Math.floor(linesH / Math.ceil(s.height * scale)));
+    }
     // A few pixels more or less, such as a lyric in another script, must not resize the music while someone reads it.
     const sameRoom = s.viewW === viewW && s.zoom === this.options.zoom && Math.abs(s.viewH - viewH) <= 12;
-    if (sameRoom || (s.viewW === viewW && s.scale === scale)) return;
+    if (sameRoom || (s.viewW === viewW && s.scale === scale && s.rowsFit === rowsShown)) return;
 
     const isZh = this.options.lang === 'zh';
     const compact = viewW < COMPACT_MAX_WIDTH;
@@ -732,17 +767,30 @@ export class ScoreRenderer {
     const height = Math.ceil(s.height * scale);
     s.maxScroll = Math.max(0, width - viewW);
     s.gutterKey = null;
+    s.shown = new Map(); // The lines in the page: line number -> its clef and key
+    s.lineH = height;
+    s.rowsFit = rowsShown;
+    s.lines = rowsShown > 1 ? breakLines(s.layout, viewW / scale - s.gutterUnits - 2) : null;
+    s.rowsShown = Math.min(rowsShown, s.lines?.length ?? 1);
 
     s.scroller = htmlEl('div', 'score-strip');
     s.scroller.setAttribute('role', 'group');
-    s.scroller.setAttribute('aria-label', isZh ? '五线谱，从左到右' : 'Staff notation, from left to right');
+    s.scroller.setAttribute('aria-label', s.lines
+      ? (isZh ? '五线谱，分行显示' : 'Staff notation, in lines')
+      : (isZh ? '五线谱，从左到右' : 'Staff notation, from left to right'));
     s.inner = htmlEl('div', 'score-strip-inner');
     s.inner.style.width = `${width}px`;
     s.inner.style.height = `${height}px`;
     s.gutter = htmlEl('div', 'score-gutter');
     s.gutter.style.width = `${s.gutterW}px`;
     s.line = htmlEl('div', 'score-playhead');
-    s.inner.append(s.gutter, s.line);
+    if (s.lines) {
+      s.scroller.classList.add('has-lines');
+      s.scroller.style.height = `${s.rowsShown * s.lineH + 2}px`; // With its border
+      s.inner.style.width = '100%';
+      s.inner.style.height = `${s.lines.length * s.lineH}px`;
+    }
+    s.inner.append(...(s.lines ? [s.line] : [s.gutter, s.line]));
     s.scroller.append(s.inner);
     this._root.append(s.scroller);
     this._bindHands(s.scroller);
@@ -755,6 +803,7 @@ export class ScoreRenderer {
   _mount() {
     const s = this._strip;
     if (!s?.scale) return;
+    if (s.lines) { this._mountLines(); return; }
     const left = s.scroller.scrollLeft / s.scale, view = s.viewW / s.scale;
     const { bars } = s.layout;
     const from = lastAt(bars, 'x', left - view / 2), to = lastAt(bars, 'x', left + view * 1.5);
@@ -763,24 +812,51 @@ export class ScoreRenderer {
     if (s.from === from && s.to === to && this._mounted.size) return;
     s.from = from;
     s.to = to;
-    for (const [i, bar] of this._mounted) {
-      if (i >= from && i <= to) continue;
-      bar.svg.remove();
-      for (const [id, el] of bar.notes) if (this._noteEls.get(id) === el) this._noteEls.delete(id);
-      this._mounted.delete(i);
-    }
+    for (const i of [...this._mounted.keys()]) if (i < from || i > to) this._unmountBar(i);
     for (let i = from; i <= to; i++) if (!this._mounted.has(i)) this._mountBar(i);
   }
 
-  _mountBar(i) {
+  /** The same for lines: those on the page and the ones just above and below it. */
+  _mountLines() {
     const s = this._strip;
-    const bar = s.layout.bars[i];
+    const top = s.scroller.scrollTop / s.lineH;
+    const from = Math.max(0, Math.floor(top) - 1), to = Math.min(s.lines.length - 1, Math.ceil(top + s.rowsShown));
+    for (const [n, gutter] of s.shown) {
+      if (n >= from && n <= to) continue;
+      gutter.remove();
+      s.shown.delete(n);
+      const { from: first, bars } = s.lines[n];
+      bars.forEach((_, j) => this._unmountBar(first + j));
+    }
+    for (let n = from; n <= to; n++) {
+      if (s.shown.has(n)) continue;
+      const line = s.lines[n], k = s.scale * line.shrink;
+      const gutter = this._gutterSvg(s.keys[line.from], k);
+      gutter.style.top = `${n * s.lineH}px`;
+      gutter.style.left = '0';
+      s.inner.insertBefore(gutter, s.line);
+      s.shown.set(n, gutter);
+      line.bars.forEach((bar, j) => this._mountBar(line.from + j, { bar, scale: k, x: Math.round(s.gutterUnits * k), y: n * s.lineH, startsLine: j === 0 }));
+    }
+  }
+
+  _unmountBar(i) {
+    const bar = this._mounted.get(i);
+    if (!bar) return;
+    bar.svg.remove();
+    for (const [id, el] of bar.notes) if (this._noteEls.get(id) === el) this._noteEls.delete(id);
+    this._mounted.delete(i);
+  }
+
+  _mountBar(i, { bar = this._strip.layout.bars[i], scale = this._strip.scale, x = this._strip.gutterW, y = 0, startsLine = false } = {}) {
+    const s = this._strip;
     // Whole pixels, so that the staff lines of two bars meet without a seam.
-    const left = Math.round(bar.x * s.scale), right = Math.round((bar.x + bar.width) * s.scale);
-    const { svg, group, notes } = this._renderBar(i, (right - left) / s.scale);
+    const left = Math.round(bar.x * scale), right = Math.round((bar.x + bar.width) * scale);
+    const { svg, group, notes } = this._renderBar(i, (right - left) / scale, bar, startsLine);
     svg.setAttribute('width', right - left);
-    svg.setAttribute('height', s.height * s.scale);
-    svg.style.left = `${s.gutterW + left}px`;
+    svg.setAttribute('height', s.height * scale);
+    svg.style.left = `${x + left}px`;
+    svg.style.top = `${y}px`;
     const { number } = this.score.measures[i];
     group.classList.toggle('is-current', number === this._currentMeasure);
     for (const [id, el] of notes) {
@@ -788,13 +864,13 @@ export class ScoreRenderer {
       if (this._activeNoteIds.has(id)) el.classList.add('is-active');
     }
     this._mounted.set(i, { svg, group, notes, number });
-    s.inner.insertBefore(svg, s.gutter);
+    s.inner.insertBefore(svg, s.lines ? s.line : s.gutter);
   }
 
-  _renderBar(i, width) {
+  _renderBar(i, width, bar, startsLine) {
     const s = this._strip;
     const { measures } = this.score;
-    const m = measures[i], prev = measures[i - 1], bar = s.layout.bars[i];
+    const m = measures[i], prev = measures[i - 1];
     const isLast = i === measures.length - 1;
     const notes = [];
     const svg = svgEl('svg', { class: 'staff-svg', viewBox: `0 0 ${width} ${s.height}`, preserveAspectRatio: 'none' });
@@ -819,7 +895,8 @@ export class ScoreRenderer {
       let x = 8;
       if (prev && s.keys[i] !== s.keys[i - 1]) {
         const gone = s.keys[i] === 0;
-        drawKey(trackG, clef, gone ? s.keys[i - 1] : s.keys[i], x, 0, gone);
+        // The key stands beside the clef already where a line begins.
+        if (!startsLine || gone) drawKey(trackG, clef, gone ? s.keys[i - 1] : s.keys[i], x, 0, gone);
         x += Math.abs(s.keys[i] || s.keys[i - 1]) * 9.5 + 10;
       }
       if (!prev || prev.num !== m.num || prev.den !== m.den) {
@@ -850,9 +927,14 @@ export class ScoreRenderer {
 
   /** The left edge that stays: part names, clefs and the key at this place of the score. */
   _drawGutter(fifths) {
+    this._strip.gutterKey = fifths;
+    this._strip.gutter.replaceChildren(this._gutterSvg(fifths));
+  }
+
+  _gutterSvg(fifths, scale = this._strip.scale) {
     const s = this._strip;
-    s.gutterKey = fifths;
-    const svg = svgEl('svg', { class: 'staff-svg', viewBox: `0 0 ${s.gutterW / s.scale} ${s.height}`, width: s.gutterW, height: s.height * s.scale });
+    const width = Math.round(s.gutterUnits * scale);
+    const svg = svgEl('svg', { class: 'staff-svg', viewBox: `0 0 ${width / scale} ${s.height}`, width, height: s.height * scale });
     if (s.rows.length > 1) {
       const x = s.staffX, y1 = s.rows[0].staffTop, y2 = s.rows[s.rows.length - 1].staffTop + 40;
       svg.appendChild(svgEl('line', { x1: x, y1, x2: x, y2, class: 'staff-system-barline' }));
@@ -871,13 +953,13 @@ export class ScoreRenderer {
           x: 4 + s.pillW / 2, y: staffTop + 24, 'text-anchor': 'middle', class: 'staff-part-label', style: `font-size: ${label.size}px`,
         }, label.text));
       }
-      drawStaffLines(g, s.staffX, s.gutterW / s.scale, staffTop);
+      drawStaffLines(g, s.staffX, width / scale, staffTop);
       g.appendChild(svgEl('line', { x1: s.staffX, y1: staffTop, x2: s.staffX, y2: staffTop + 40, class: 'staff-barline' }));
       drawClef(g, clef, s.staffX + 4, staffTop);
       drawKey(g, clef, fifths, s.staffX + 36, staffTop);
       svg.appendChild(g);
     });
-    s.gutter.replaceChildren(svg);
+    return svg;
   }
 
   /** Draws the notes of one part in one bar. Without a parent it only finds how far they reach up and down. */
