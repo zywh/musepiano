@@ -185,6 +185,12 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   async alarm(): Promise<void> {
+    // Other requests wait, so that nobody can queue a song in a room that is being deleted.
+    await this.ctx.blockConcurrencyWhile(() => this.expire());
+  }
+
+  /** Delete the room when nobody has used it for a day; otherwise look again when that day is over. */
+  private async expire(): Promise<void> {
     if (!this.exists()) return;
     await this.ready(true);
     const open = this.getOpenSockets();
@@ -740,8 +746,9 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return songs;
     };
     queueWithSpace();
-    await this.takePlace();
+    // The upload is counted first: a refused one must not leave an empty room holding a place.
     if (size && !(await allowUpload(this.env, input.ip ?? "unknown", size))) throw busy();
+    await this.takePlace();
     // Looked at again, because other songs may have arrived during the wait.
     const songs = queueWithSpace();
 
