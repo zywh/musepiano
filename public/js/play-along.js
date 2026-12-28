@@ -6,6 +6,7 @@ import { RoomClock } from './room-clock.js';
 const STORE_KEY = 'piano.along.v1';
 const LEAD_SEC = 0.6; // The main device starts this much later, so that the others can start with it
 const LOST_MS = 10_000; // Without news from the main device for this long, the music stops here too
+const RETRY_MS = 5000;
 const LATENCY_STEP_SEC = 0.004;
 const REPORT_MS = 250;
 const MAX_PARTS = 40;
@@ -250,7 +251,11 @@ export class PlayAlong {
       this.failed = '';
     } catch {
       this.failed = id;
-      setTimeout(() => { if (this.failed === id) this.failed = ''; }, 5000);
+      setTimeout(() => {
+        if (this.failed !== id) return;
+        this.failed = '';
+        this.update(); // A main device that is paused sends no news that would cause another try
+      }, RETRY_MS);
     } finally {
       if (this.loading === id) this.loading = '';
     }
