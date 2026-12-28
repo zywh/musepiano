@@ -25,7 +25,7 @@ test('the volume of a device is a percentage', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const asked = [];
   const audio = { outputMode: 'audio', usingSynth: () => false, midiDevice: null };
-  const player = { playing: false, follow: null, audio, state: () => ({}), applyCommand: async (cmd) => asked.push(cmd.masterVol) };
+  const player = { playing: false, follow: null, audio, mixer: { apply() {} }, loadSounds() {}, state: () => ({}), applyCommand: async (cmd) => asked.push(cmd.masterVol) };
   const along = new PlayAlong({ player, mcp: { roomState: null, request: async () => {} }, openSong: async () => true });
   await along.change({ volume: 1 });
   await along.change({ volume: 80 });
