@@ -49,7 +49,7 @@ A room holds up to 30 songs, counting the one playing and the ones waiting. Song
 - **Previous song / Next song**
 - **Drums** — a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.
 - **Guide** — hums or sings the tune in a woman's or a man's voice.
-- **Mixer** — main and second instrument, acoustic or electronic kit, rhythm, the guide sound, and a mixing desk with a strip for every channel.
+- **Mixer** — main instrument, acoustic or electronic kit, rhythm, the guide sound, and a mixing desk with a strip for every channel.
 
 **The real singing voice.** In **Mixer → Guide sound**, choose **Real singing voice**. It sings the lyrics in the file, in Chinese and English, or "la" if there are none. Lyrics in other scripts are hummed.
 

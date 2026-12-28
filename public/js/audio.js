@@ -11,15 +11,6 @@ Object.entries(INSTRUMENTS).forEach(([id, [label, gm]]) => {
   if (gm) GM_PROGRAMS[id] = gm;
 });
 
-// The instruments differ by up to 20 dB, so an added layer is levelled against its part's main instrument;
-// otherwise e.g. violin is inaudible under grand piano.
-const LAYER_BLEND = 0.8; // layer sits just under the main instrument
-
-export function layerGain(timbre, layer) {
-  const diff = (LEVEL_DB[timbre] ?? -30) - (LEVEL_DB[layer] ?? -30);
-  return Math.max(0.15, Math.min(5, LAYER_BLEND * Math.pow(10, diff / 20)));
-}
-
 /** Evens out the instruments for a channel of its own, so that equal faders sound about equally loud. */
 export const evenGain = (timbre) => Math.max(0.3, Math.min(3, Math.pow(10, (-28 - (LEVEL_DB[timbre] ?? -30)) / 20)));
 
@@ -31,11 +22,11 @@ export const partGain = (timbre) => {
 
 export const MIXES = {
   choir: { label: 'Choir + piano', voices: ['choir'], piano: 'grand-piano' },
-  strings: { label: 'String ensemble', voices: ['violin', 'viola', 'cello'], piano: 'grand-piano', pianoLayer: 'strings' },
-  orchestra: { label: 'Orchestra', voices: ['flute', 'oboe', 'clarinet', 'horn'], voiceLayer: 'strings', piano: 'harp', pianoLayer: 'strings' },
-  band: { label: 'Soft band', voices: ['sax', 'clarinet'], piano: 'epiano', pianoLayer: 'guitar' },
-  eastern: { label: 'East Asian', voices: ['shakuhachi', 'violin'], piano: 'koto', pianoLayer: 'dulcimer' },
-  dreamy: { label: 'Dreamy', voices: ['oohs'], voiceLayer: 'pad', piano: 'musicbox', pianoLayer: 'pad' },
+  strings: { label: 'String ensemble', voices: ['violin', 'viola', 'cello'], piano: 'grand-piano' },
+  orchestra: { label: 'Orchestra', voices: ['flute', 'oboe', 'clarinet', 'horn'], piano: 'harp' },
+  band: { label: 'Soft band', voices: ['sax', 'clarinet'], piano: 'epiano' },
+  eastern: { label: 'East Asian', voices: ['shakuhachi', 'violin'], piano: 'koto' },
+  dreamy: { label: 'Dreamy', voices: ['oohs'], piano: 'musicbox' },
 };
 
 export function isPianoName(name) {
@@ -513,18 +504,18 @@ export class AudioEngine {
     return trackIdx == null ? TEST_NOTES : this.notesOf(trackIdx);
   }
 
-  async preloadTrack(trackIdx, timbre, layer = '', trackName = '', trackVol = 0.8) {
+  async preloadTrack(trackIdx, timbre, trackName = '', trackVol = 0.8) {
     if (DRUM_TIMBRES[timbre]) { // Synthesised, so there is nothing to download
       this.onTrackLoadState?.(trackIdx, 'ready');
       return true;
     }
     if (!this.ensureContext()) return false;
     const notes = this.neededNotes(trackIdx);
-    const banks = [timbre, layer].filter(Boolean).map((t) => this.getInstrument(trackIdx, t, trackName, trackVol).inst.bank);
+    const { bank } = this.getInstrument(trackIdx, timbre, trackName, trackVol).inst;
     try {
-      if (!banks.every((b) => b.has(notes))) {
+      if (!bank.has(notes)) {
         this.onTrackLoadState?.(trackIdx, 'loading');
-        await Promise.all(banks.map((b) => b.load(notes)));
+        await bank.load(notes);
       }
       this.onTrackLoadState?.(trackIdx, 'ready');
       return true;
@@ -541,11 +532,11 @@ export class AudioEngine {
       if (!notes.has(timbre)) notes.set(timbre, []);
       for (const n of this.neededNotes(id)) notes.get(timbre).push(n);
     };
-    tracks.forEach((tr, i) => [tr.timbre, tr.layer].filter(Boolean).forEach((t) => want(t, i)));
+    tracks.forEach((tr, i) => want(tr.timbre, i));
     this.instruments.forEach((rec, key) => {
       const [id, timbre] = key.split('|');
       const tr = tracks[id];
-      if (/^\d+$/.test(id) && timbre !== tr?.timbre && timbre !== tr?.layer) {
+      if (/^\d+$/.test(id) && timbre !== tr?.timbre) {
         this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
         this.instruments.delete(key);
       } else if (!tr && id !== 'test') want(timbre, id);
@@ -566,7 +557,7 @@ export class AudioEngine {
     if (!this.ensureContext()) return false;
     this.configureTracks(tracks);
     this.freeUnused(tracks);
-    const loaded = await Promise.all(tracks.map((tr, i) => this.preloadTrack(i, tr.timbre, tr.layer, tr.name, tr.vol)));
+    const loaded = await Promise.all(tracks.map((tr, i) => this.preloadTrack(i, tr.timbre, tr.name, tr.vol)));
     return loaded.every(Boolean);
   }
 
@@ -694,7 +685,7 @@ export class AudioEngine {
     }
   }
 
-  emit(msg, whenMs, trackIdx = null, timbre = 'grand-piano', layer = '', meta = null) {
+  emit(msg, whenMs, trackIdx = null, timbre = 'grand-piano', meta = null) {
     const cmd = msg[0] & 0xf0;
     const ch = msg[0] & 15;
     const pitch = msg[1];
@@ -728,13 +719,6 @@ export class AudioEngine {
         // Until its recording is here, a note is played with a simple tone. Its end goes to both.
         const played = !!rec && this.sendToInstrument(rec, msg, ts);
         if (!played) this.oscSend(msg, ts, trackIdx);
-        if (layer && layer !== timbre && trackIdx != null) {
-          const layRec = this.instruments.get(`${trackIdx}|${layer}`);
-          if (layRec) {
-            this.setInstrumentGain(layRec, layerGain(timbre, layer) * partGain(timbre));
-            this.sendToInstrument(layRec, msg, ts);
-          }
-        }
       } else {
         this.oscSend(msg, ts, trackIdx);
       }

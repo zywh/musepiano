@@ -1721,48 +1721,32 @@ body[data-lyric-size="l"] .ly-next {
 }
 
 .tracks-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.track-row {
-  padding: 12px;
   border-radius: 11px;
   background: var(--surface);
   border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
 }
 
-.track-row.muted {
+/* Name, sound, mute and solo on one line, and the volume under them. */
+.track-row {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) minmax(0, 148px) 28px 28px;
+  align-items: center;
+  gap: 3px 6px;
+  padding: 7px 10px 5px;
+}
+
+.track-row + .track-row {
+  border-top: 1px solid var(--line);
+}
+
+.track-row.muted > :not(.strip-btn) {
   opacity: 0.48;
-}
-
-.track-row.soloed {
-  border-color: var(--gold);
-}
-
-.track-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.track-id {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 .track-dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  flex: none;
 }
 
 .track-name {
@@ -1774,76 +1758,66 @@ body[data-lyric-size="l"] .ly-next {
   text-overflow: ellipsis;
 }
 
-.track-badge {
-  font-size: 11px;
-  color: var(--muted);
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--well);
+.track-row select {
+  height: 28px;
+  min-width: 0;
+  font-size: 12px;
+  padding: 0 6px;
 }
 
-.track-badge[data-state="ready"] {
-  color: var(--green);
-}
-
-.track-badge[data-state="loading"] {
-  color: var(--amber);
-}
-
-.track-controls {
+.track-level {
+  grid-column: 2 / -1;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.track-controls input[type="range"] {
+.track-level input[type="range"] {
   flex: 1;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
   accent-color: var(--gold);
 }
 
 .track-vv {
-  width: 36px;
+  width: 34px;
   text-align: right;
   font-size: 12px;
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 
-.track-mute-lbl {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--dim);
-  cursor: pointer;
+.track-badge {
+  font-size: 11px;
+  color: var(--muted);
 }
 
-.track-solo-btn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--gold-bright);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
+.track-badge:empty {
+  display: none;
 }
 
-.track-solo-btn:hover {
-  background: var(--gold-dim);
+.track-badge[data-state="loading"] {
+  color: var(--amber);
 }
 
-.track-timbres {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
+@media (max-width: 820px) {
+  .track-row {
+    grid-template-columns: 9px minmax(0, 1fr) minmax(0, 136px) 38px 38px;
+  }
 
-.track-timbres select {
-  height: 30px;
-  font-size: 12px;
-  padding: 0 8px;
+  .track-row select,
+  .track-row .strip-btn {
+    height: 36px;
+  }
+
+  .track-row select {
+    font-size: 16px;
+  }
+
+  .track-level input[type="range"] {
+    height: 26px;
+  }
 }
 
 /* MCP Agent Tab */

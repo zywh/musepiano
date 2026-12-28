@@ -4,7 +4,7 @@ import { DRUM_TIMBRES } from './drums.js';
 import { instrumentNames } from './instruments.js';
 import { PLAYS, buildPart, findChords } from './backing.js';
 import { melodyLine } from './hum.js';
-import { AutoBalance, MAX_ADDED, MAX_MICS, NEUTRAL_STRIP, clamp, stripChanges } from './mixer.js';
+import { AutoBalance, MAX_ADDED, MAX_MICS, NEUTRAL_STRIP, clamp, refuseSecondSound, stripChanges } from './mixer.js';
 import { t } from './i18n.js';
 import { centsOff, detectPitch, listMicrophones, openMicrophone } from './mic.js';
 
@@ -121,8 +121,8 @@ export class KaraokeMixer {
     const channel = a.channel ?? 15; // The built-in sound keeps instruments apart by itself
     const vel = clamp(Math.round(synth ? e.vel : (e.vel * a.vol) / 100), 1, 127);
     const meta = { gain: evenGain(a.instrument) };
-    audio.emit([0x90 | channel, e.pitch, vel], fromMs, a.id, a.instrument, '', meta);
-    audio.emit([0x80 | channel, e.pitch, 0], Math.max(fromMs + 50, untilMs - 15), a.id, a.instrument, '', meta);
+    audio.emit([0x90 | channel, e.pitch, vel], fromMs, a.id, a.instrument, meta);
+    audio.emit([0x80 | channel, e.pitch, 0], Math.max(fromMs + 50, untilMs - 15), a.id, a.instrument, meta);
   }
 
   schedule(ahead) {
@@ -151,7 +151,7 @@ export class KaraokeMixer {
 
   async preload() {
     if (!this.player.inKaraoke || !this.audio.usingSynth()) return;
-    await Promise.all(this.added.map((a) => this.audio.preloadTrack(a.id, a.instrument, '', '', a.vol / 100).catch(() => {})));
+    await Promise.all(this.added.map((a) => this.audio.preloadTrack(a.id, a.instrument, '', a.vol / 100).catch(() => {})));
   }
 
   // ===== Channels =====
@@ -163,7 +163,7 @@ export class KaraokeMixer {
       const drums = player.isDrumPart(index);
       return {
         ...base(`part${index + 1}`, drums ? 'song-drums' : 'song', this.partStrip(index)),
-        index, name: tr.name, instrument: tr.timbre, second: tr.layer || '',
+        index, name: tr.name, instrument: tr.timbre,
         vol: Math.round(tr.vol * 100), mute: tr.mute || (drums && !k.drum), loadState: tr.loadState || '',
       };
     });
@@ -329,6 +329,7 @@ export class KaraokeMixer {
 
   /** Returns whether an added instrument now has other notes to play. */
   async changeChannel(c, to) {
+    refuseSecondSound(to.second);
     const { player } = this;
     const strip = stripChanges(to);
     const vol = given(to.vol) ? percent(to.vol) : null;
@@ -349,7 +350,6 @@ export class KaraokeMixer {
         player.setMute(c.index, mute);
       }
       if (to.instrument && !player.setTimbre(c.index, to.instrument)) throw new Error(`"${c.name}" cannot play as "${to.instrument}".`);
-      if (to.second != null && !player.setLayer(c.index, to.second)) throw new Error(`"${c.name}" cannot have "${to.second}" as a second instrument.`);
     } else if (c.id === 'drums') {
       Object.assign(this.strips.drums, strip);
       const drumKit = DRUM_TIMBRES[to.instrument] || to.instrument;

@@ -410,7 +410,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     if (l === mixerLang) return;
     mixerLang = l;
     fillInstruments($('mix-inst1'), l);
-    fillInstruments($('mix-inst2'), l, tr('noSecondInstrument'));
     $('mix-style').replaceChildren(...DRUM_STYLES.map((s) => new Option(tr('style_' + s), s)));
   }
 
@@ -430,7 +429,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     document.querySelectorAll('[data-kit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kit === k.drumKit)));
     const put = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
     put('mix-inst1', k.instrument);
-    put('mix-inst2', k.instrument2);
     put('mix-style', k.drumStyle);
     put('mix-guide-style', k.guideStyle || 'hum');
     const s = k.singing;
@@ -474,7 +472,6 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     document.querySelectorAll('[data-kit]').forEach((b) => { b.onclick = () => api.setKaraoke({ drumKit: b.dataset.kit }); });
     const change = (id, key) => { $(id).onchange = () => api.setKaraoke({ [key]: $(id).value }); };
     change('mix-inst1', 'instrument');
-    change('mix-inst2', 'instrument2');
     change('mix-style', 'drumStyle');
     change('mix-guide-style', 'guideStyle');
     $('mix-add-instrument').onclick = () => api.setMixer({ add: [{}] });

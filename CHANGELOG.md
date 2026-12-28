@@ -2,6 +2,21 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.12.0 - 2026-12-28
+
+### Changed
+
+- **Setup → Tracks is about half as tall.** Each part has its name, sound, **M** (mute) and **S** (solo) on one line, with the volume under it. Press **S** again to hear all parts.
+- The list shows only sounds that are still loading or could not be loaded, not the ones that are ready.
+
+### Removed
+
+- **Every part plays one sound.** **+ Layer** in Tracks and the second instrument in the karaoke mixer are gone, and so are `layer`, `second` and `instrument2` over MCP: an AI that still asks for one gets an error. To have another instrument play along in Karaoke, use **+ Instrument** in the mixer.
+
+### Fixed
+
+- Solo on the first or second part no longer plays Violin 1 or Violin 2 instead.
+
 ## 1.11.0 - 2026-12-28
 
 ### Added
