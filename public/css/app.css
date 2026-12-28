@@ -1836,7 +1836,7 @@ body[data-lyric-size="l"] .ly-next {
   border-top: 1px solid var(--line);
 }
 
-.track-row.muted > :not(.strip-btn) {
+.track-row.muted > :not(.strip-btn, .track-editor) {
   opacity: 0.48;
 }
 
@@ -1850,9 +1850,102 @@ body[data-lyric-size="l"] .ly-next {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--ink);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.track-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+button.track-name {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.track-name::after {
+  content: "▾";
+  flex: none;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+button.track-name[aria-expanded="true"]::after {
+  transform: scaleY(-1);
+}
+
+.track-editor {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+}
+
+.track-row .track-editor > .input {
+  flex: 1 1 130px;
+  height: 32px;
+}
+
+.part-swatches,
+.part-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.part-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.part-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.part-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.parts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.parts-head select {
+  width: auto;
+  max-width: 180px;
+  height: 32px;
+  padding: 0 6px;
+  font-size: 12.5px;
+}
+
+.parts-more {
+  margin-top: 10px;
+}
+
+.parts-more .preset-chips {
+  margin: 6px 0 10px;
 }
 
 .track-row select {
@@ -1914,6 +2007,22 @@ body[data-lyric-size="l"] .ly-next {
 
   .track-level input[type="range"] {
     height: 26px;
+  }
+
+  .track-row .track-editor > .input,
+  .parts-head select {
+    height: 38px;
+    font-size: 16px;
+  }
+
+  .part-swatch {
+    width: 32px;
+    height: 32px;
+  }
+
+  .part-actions button {
+    min-width: 40px;
+    min-height: 38px;
   }
 }
 

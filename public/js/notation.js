@@ -426,6 +426,7 @@ export class ScoreRenderer {
       this._currentMeasure = null;
       this._tick = 0;
       this._handsOffUntil = 0;
+      this.options.parts = null;
     }
     this.score = scoreData || null;
     this._render();
@@ -436,6 +437,7 @@ export class ScoreRenderer {
     const next = {
       trackFilter: opts.trackFilter !== undefined ? opts.trackFilter : prev.trackFilter,
       activeTrackIndices: opts.activeTrackIndices !== undefined ? opts.activeTrackIndices : prev.activeTrackIndices,
+      parts: opts.parts !== undefined ? opts.parts : prev.parts,
       showLyrics: opts.showLyrics !== undefined ? Boolean(opts.showLyrics) : prev.showLyrics,
       zoom: opts.zoom !== undefined ? Number(opts.zoom) || 1 : prev.zoom,
       lang: opts.lang !== undefined ? (opts.lang === 'zh' ? 'zh' : 'en') : prev.lang,
@@ -447,6 +449,7 @@ export class ScoreRenderer {
     const needsRender =
       prev.trackFilter !== next.trackFilter ||
       prev.lang !== next.lang ||
+      JSON.stringify(prev.parts) !== JSON.stringify(next.parts) ||
       !indicesSame;
 
     this.options = next;
@@ -537,7 +540,10 @@ export class ScoreRenderer {
   }
 
   _selectVisibleTracks() {
-    const allTracks = (this.score?.tracks || []).filter(t => t.notes && t.notes.length > 0);
+    const scoreTracks = this.score?.tracks || [];
+    // `parts` says which parts to show, in what order, and what somebody changed about them.
+    const allTracks = (this.options.parts?.map((part) => scoreTracks[part.index] && { ...scoreTracks[part.index], ...part }) || scoreTracks)
+      .filter(t => t?.notes && t.notes.length > 0);
     if (!allTracks.length) return [];
 
     const { trackFilter, activeTrackIndices } = this.options;
@@ -687,8 +693,7 @@ export class ScoreRenderer {
   }
 
   _partColor(track) {
-    const all = this.score.tracks;
-    return partColors(all)[all.indexOf(track)];
+    return track.color || partColors(this.score.tracks)[track.index];
   }
 
   /** Choose the size for the space there is, and build the strip at that size. */

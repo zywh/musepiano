@@ -8,6 +8,7 @@ import { GUIDE_VOICES, buildGuideEvents } from './hum.js';
 import { planPhrases } from './sing-plan.js';
 import { Singer } from './singer.js';
 import { KaraokeMixer } from './karaoke-mixer.js';
+import { MAX_COPIES, MAX_NAME, NOT_CUSTOMIZED, partTitle, savedParts, saveParts, shownParts } from './parts.js';
 import { createTempoMap } from './tempo-map.js';
 import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
 
@@ -151,7 +152,7 @@ export class ChoirPlayer {
   /** Whether a part of the song is to be heard now. */
   partSounds(i) {
     const tr = this.tracks[i];
-    if (!tr || tr.mute) return false;
+    if (!tr || tr.mute || tr.removed) return false;
     return !this.inKaraoke || (this.mixer.heard(`part${i + 1}`) && (this.karaoke.drum || !isDrums(tr)));
   }
 
@@ -159,9 +160,14 @@ export class ChoirPlayer {
     return !!this.score && this.tracks.some(isDrums);
   }
 
+  /** Somebody removed the song's own drums. Generated ones must not take their place. */
+  drumsRemoved() {
+    return this.scoreHasDrums() && this.tracks.every((tr) => !isDrums(tr) || tr.removed);
+  }
+
   /** Tracks that the karaoke Instrument choice applies to: the piano part, or whatever accompanies. */
   accompanimentTracks() {
-    const idx = (test) => this.tracks.map((_, i) => i).filter((i) => !isDrums(this.tracks[i]) && test(this.tracks[i]));
+    const idx = (test) => this.tracks.map((_, i) => i).filter((i) => !isDrums(this.tracks[i]) && this.tracks[i].copyOf == null && test(this.tracks[i]));
     const piano = idx((t) => t.role === 'piano' || isPianoName(t.name));
     if (piano.length) return piano;
     const other = idx((t) => t.role === 'other');
@@ -172,6 +178,10 @@ export class ChoirPlayer {
     const k = this.karaoke;
     const vol = (v, old) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n > 1 ? n / 100 : n)) : old; };
     if (changes.drum != null) k.drum = !!changes.drum;
+    if (changes.drum && this.drumsRemoved()) {
+      this.tracks.forEach((tr) => { if (isDrums(tr)) tr.removed = false; });
+      saveParts(this.score, this.tracks);
+    }
     if (changes.drumKit in DRUM_KITS) k.drumKit = changes.drumKit;
     if (DRUM_STYLES.includes(changes.drumStyle)) k.drumStyle = changes.drumStyle;
     if (GUIDE_VOICES.includes(changes.guide)) k.guide = changes.guide;
@@ -218,6 +228,7 @@ export class ChoirPlayer {
     return {
       ...this.karaoke,
       instrument: first?.timbre || this.karaoke.instrument || 'grand-piano',
+      drum: this.karaoke.drum && !this.drumsRemoved(),
       songHasDrums: this.scoreHasDrums(),
       singing: this.singer.state(),
     };
@@ -374,8 +385,10 @@ export class ChoirPlayer {
     this.score = score;
     this.tempoMap = createTempoMap(score.played.tempos, score.tpb);
     this.transpose = 0;
-    this.tracks = score.tracks.map((t) => ({
+    this.tracks = score.tracks.map((t, order) => ({
       ...t,
+      ...NOT_CUSTOMIZED,
+      order,
       mute: false,
       vol: 0.8,
       timbre: instrumentFor(t),
@@ -398,6 +411,7 @@ export class ChoirPlayer {
       });
     });
     this.flatEvents.sort((a, b) => a.tick - b.tick);
+    this.restoreParts();
 
     this.fromMeasure = 1;
     this.fromPass = 1;
@@ -604,6 +618,7 @@ export class ChoirPlayer {
       : Math.max(1, Math.min(127, Math.round(ev.vel * tr.vol)));
     const drums = isDrums(tr);
     const ch = drums ? 9 : ev.ch;
+    if (ch == null && !this.audio.usingSynth()) return; // The built-in sound keeps parts apart by itself
     // Drum notes name a sound, so changing the key must not move them.
     const pitch = drums ? ev.basePitch : ev.pitch;
     const offMs = onMs + Math.max(0.05, durSec) * 1000;
@@ -762,22 +777,159 @@ export class ChoirPlayer {
   }
 
   // ===== Track & Mixer controls =====
-  findTrack(q) {
+  /** The position of the part that a name means, or -1. A part that was removed is not found, unless `among` allows it. */
+  findTrack(q, among = (tr) => !tr.removed) {
     const s = String(q ?? '');
+    const find = (test) => this.tracks.findIndex((tr) => among(tr) && test(tr));
     const id = /^part(\d+)$/.exec(s); // As in the mixer. A bare number can also be in a name, such as "Violin 1"
-    if (id && this.tracks[id[1] - 1]) return id[1] - 1;
+    if (id && this.tracks[id[1] - 1]) return among(this.tracks[id[1] - 1]) ? id[1] - 1 : -1;
     const nq = norm(s);
     const num = parseInt(s, 10);
-    for (let i = 0; i < this.tracks.length; i++) if (norm(this.tracks[i].name) === nq) return i;
-    for (let i = 0; i < this.tracks.length; i++) if (this.tracks[i].role === nq) return i;
+    for (const test of [(tr) => norm(partTitle(tr)) === nq, (tr) => norm(tr.name) === nq, (tr) => tr.role === nq]) {
+      if (find(test) >= 0) return find(test);
+    }
     for (const role in PART_KEYS) {
       if (PART_KEYS[role].some((a) => norm(a) === nq)) {
-        const idx = this.tracks.findIndex((t) => t.role === role || PART_KEYS[role].some((a) => norm(t.name).includes(norm(a))));
+        // One letter, such as the "s" for soprano, is in too many other names.
+        const idx = find((t) => t.role === role || PART_KEYS[role].some((a) => a.length > 1 && norm(t.name).includes(norm(a))));
         if (idx >= 0) return idx;
       }
     }
-    for (let i = 0; i < this.tracks.length; i++) if (nq && norm(this.tracks[i].name).includes(nq)) return i;
-    return !Number.isNaN(num) && String(num) === s.trim() && num >= 1 && num <= this.tracks.length ? num - 1 : -1;
+    const partly = nq && !/^[a-z]$/.test(nq) ? find((tr) => norm(partTitle(tr)).includes(nq) || norm(tr.name).includes(nq)) : -1;
+    if (partly >= 0) return partly;
+    return String(num) === s.trim() && this.tracks[num - 1] && among(this.tracks[num - 1]) ? num - 1 : -1;
+  }
+
+  // ===== Adding, removing and customizing parts =====
+  /**
+   * Change which parts there are and how they look: { reset, remove, restore, add, change }. The song file stays as
+   * it is, and this browser remembers the changes for the song. Throws, and changes nothing, when a request is wrong.
+   */
+  changeParts({ reset, remove, restore, add, change } = {}) {
+    if (!this.score) throw new Error('No song is open.');
+    const list = (x) => (x == null ? [] : [x].flat());
+    const named = (ref, among, problem) => {
+      const i = this.findTrack(ref, among);
+      if (i < 0) throw new Error(`${problem} "${ref}". ${this.partsText()}`);
+      return i;
+    };
+    const present = (tr) => reset ? tr.copyOf == null : !tr.removed;
+    const look = ({ name, color }) => {
+      if (color && color !== 'auto' && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error(`"${color}" is not a colour. Use one such as #38bdf8, or "auto".`);
+      return {
+        ...(name != null && { label: String(name).trim().slice(0, MAX_NAME) }),
+        ...(color != null && { color: color === 'auto' ? '' : String(color).toLowerCase() }),
+      };
+    };
+    const gone = list(remove).map((ref) => named(ref, present, 'There is no part'));
+    const back = list(restore).map((ref) => named(ref, (tr) => tr.removed && tr.copyOf == null, 'There is no removed part'));
+    const changes = list(change).map((c) => ({ index: named(c.part, (tr) => present(tr) || back.includes(tr.index), 'There is no part'), look: look(c), position: c.position }));
+    const copies = list(add).map((c) => {
+      const source = named(c.copyOf, (tr) => tr.copyOf == null, 'There is no part to copy');
+      if (this.tracks[source].percussion) throw new Error('Drum parts cannot be copied.');
+      if (c.timbre && (!TIMBRES[c.timbre] || DRUM_TIMBRES[c.timbre])) throw new Error(`Unknown instrument "${c.timbre}".`);
+      return { source, timbre: c.timbre, ...look(c) };
+    });
+    const stays = this.tracks.filter((tr) => (present(tr) || back.includes(tr.index)) && !gone.includes(tr.index));
+    if (stays.length + copies.length === 0) throw new Error('At least one part has to stay.');
+    if (stays.filter((tr) => tr.copyOf != null).length + copies.length > MAX_COPIES) throw new Error(`A song can have at most ${MAX_COPIES} copied parts.`);
+
+    const heard = shownParts(this.tracks).some((tr) => !tr.mute);
+    if (reset) {
+      this.tracks.forEach((tr, i) => {
+        if (tr.copyOf == null) Object.assign(tr, NOT_CUSTOMIZED, { order: i });
+        else this.dropPart(i);
+      });
+    }
+    gone.forEach((i) => this.dropPart(i));
+    back.forEach((i) => { this.tracks[i].removed = false; });
+    copies.forEach((c) => this.addCopy(c));
+    for (const c of changes) {
+      Object.assign(this.tracks[c.index], c.look);
+      if (c.position != null) this.movePart(c.index, c.position);
+    }
+    // Copies that were removed leave no gap at the end.
+    while (this.tracks.at(-1).copyOf != null && this.tracks.at(-1).removed) this.audio.dropChannel(this.tracks.pop().index);
+    // Removing the only part that is on would leave silence.
+    if (heard && shownParts(this.tracks).every((tr) => tr.mute)) shownParts(this.tracks).forEach((tr) => { tr.mute = false; });
+
+    saveParts(this.score, this.tracks);
+    if (copies.length || reset) this.buildExtras(); // Copies take MIDI channels
+    this.dispatch('piano:statechange');
+    return this.state().tracks;
+  }
+
+  /** The parts there are, for a message to somebody who named another one. */
+  partsText() {
+    const names = (list) => list.map((tr) => `part${tr.index + 1} (${partTitle(tr)})`).join(', ');
+    const removed = this.tracks.filter((tr) => tr.removed && tr.copyOf == null);
+    return `Parts: ${names(shownParts(this.tracks))}.${removed.length ? ` Removed: ${names(removed)}.` : ''}`;
+  }
+
+  dropPart(i) {
+    this.tracks[i].removed = true;
+    this.mixer.solos.delete(`part${i + 1}`);
+    this.audio.stopTimbre(i, this.tracks[i].timbre);
+    const channelOf = (tr) => (isDrums(tr) ? 9 : tr.channel);
+    const channel = channelOf(this.tracks[i]);
+    if (!shownParts(this.tracks).some((tr) => channelOf(tr) === channel)) this.audio.silenceMidi(channel);
+    if (this.tracks[i].copyOf != null) this.replaceEvents(this.flatEvents.filter((e) => e.track !== i));
+  }
+
+  /** Other notes to play, going on from the same moment if the music is playing. */
+  replaceEvents(events) {
+    const next = this.flatEvents[this.nextIdx]?.tick ?? Infinity;
+    this.flatEvents = events.sort((a, b) => a.tick - b.tick);
+    const from = this.flatEvents.findIndex((e) => e.tick >= next);
+    this.nextIdx = from < 0 ? this.flatEvents.length : from;
+  }
+
+  /** A second part with the same notes, to play them with another sound. */
+  addCopy({ source, timbre, label = '', color = '', copyNo }) {
+    const src = this.tracks[source];
+    const free = this.tracks.findIndex((tr) => tr.copyOf != null && tr.removed);
+    const index = free < 0 ? this.tracks.length : free;
+    const others = this.tracks.filter((tr) => tr.index !== index);
+    const numbers = others.filter((tr) => tr.copyOf === source && !tr.removed).map((tr) => tr.copyNo);
+    const used = new Set(others.filter((tr) => !tr.removed || tr.copyOf == null).map((tr) => tr.channel));
+    const freeChannels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].filter((c) => !used.has(c));
+    // Two sounds on one channel would change each other. The last free one is for the guide voice.
+    const channel = freeChannels.length > 1 ? freeChannels[0] : null;
+    if (free >= 0) this.audio.dropChannel(index);
+    this.tracks[index] = {
+      ...src, ...NOT_CUSTOMIZED, index, channel, label, color,
+      copyOf: source,
+      copyNo: copyNo || [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !numbers.includes(n)),
+      timbre: timbre || (src.timbre === 'grand-piano' ? 'strings' : 'grand-piano'),
+      mute: false, vol: 0.8, strip: null, loadState: '', lastOn: 0,
+    };
+    // Beside the part that it was made from.
+    const order = [...others].sort((a, b) => a.order - b.order);
+    order.splice(order.indexOf(src) + 1, 0, this.tracks[index]);
+    order.forEach((tr, i) => { tr.order = i; });
+
+    this.replaceEvents([...this.flatEvents, ...this.flatEvents.filter((e) => e.track === source).map((e) => ({ ...e, ch: channel, track: index }))]);
+    if (this.audio.ctx && this.audio.usingSynth()) this.audio.preloadTrack(index, this.tracks[index].timbre, src.name, 0.8).catch(() => {});
+    return index;
+  }
+
+  /** Puts a part at a place, from 1, among those shown. Removed parts keep theirs for when they come back. */
+  movePart(i, position) {
+    const all = [...this.tracks].sort((a, b) => a.order - b.order);
+    const shown = all.filter((tr) => !tr.removed && tr.index !== i);
+    shown.splice(Math.max(0, Math.round(Number(position)) - 1 || 0), 0, this.tracks[i]);
+    all.forEach((tr, order) => { (tr.removed ? tr : shown.shift()).order = order; });
+  }
+
+  /** Brings back what this browser remembers about the parts of the song that was just opened. */
+  restoreParts() {
+    const saved = savedParts(this.score);
+    if (saved?.parts?.length !== this.tracks.length) return;
+    saved.parts.forEach(({ label, color, removed }, i) => Object.assign(this.tracks[i], { label, color, removed }));
+    for (const { copyOf, ...copy } of saved.copies) {
+      if (this.tracks[copyOf]) this.addCopy({ ...copy, source: copyOf, timbre: TIMBRES[copy.timbre] ? copy.timbre : '' });
+    }
+    if (saved.order.length === this.tracks.length) saved.order.forEach((i, order) => { if (this.tracks[i]) this.tracks[i].order = order; });
   }
 
   /** The voice part that a name such as "tenor" or "男高" stands for, or undefined. */
@@ -790,7 +942,7 @@ export class ChoirPlayer {
     if (i < 0) { this.setStatus(`Part not found: ${q}`); return false; }
     this.mixer.solos.clear();
     this.tracks.forEach((tr, j) => { tr.mute = j !== i; });
-    this.setStatus(`Solo: ${this.tracks[i].name}`);
+    this.setStatus(`Solo: ${partTitle(this.tracks[i])}`);
     this.dispatch('piano:statechange');
     return true;
   }
@@ -808,7 +960,7 @@ export class ChoirPlayer {
     const tr = this.tracks[idx];
     if (!tr) return false;
     tr.mute = !tr.mute;
-    this.setStatus(`${tr.name} ${tr.mute ? 'muted' : 'unmuted'}`);
+    this.setStatus(`${partTitle(tr)} ${tr.mute ? 'muted' : 'unmuted'}`);
     this.dispatch('piano:statechange');
     return true;
   }
@@ -817,7 +969,7 @@ export class ChoirPlayer {
     const i = typeof q === 'number' ? q : this.findTrack(q);
     if (i < 0 || !this.tracks[i]) return false;
     this.tracks[i].mute = !!on;
-    this.setStatus(`${this.tracks[i].name} ${this.tracks[i].mute ? 'muted' : 'unmuted'}`);
+    this.setStatus(`${partTitle(this.tracks[i])} ${this.tracks[i].mute ? 'muted' : 'unmuted'}`);
     this.dispatch('piano:statechange');
     return true;
   }
@@ -850,6 +1002,7 @@ export class ChoirPlayer {
       this.audio.setDrumKit(kit);
       this.saveKaraoke();
     }
+    if (tr.copyOf != null) saveParts(this.score, this.tracks);
     if (isDrums(tr) !== wasDrums) { // The generated drums give way to the song's own
       this.buildExtras();
       this.dispatch('piano:statechange');
@@ -904,11 +1057,12 @@ export class ChoirPlayer {
 
   nextPart(step = 1) {
     if (!this.tracks.length) return false;
-    const cur = this.tracks.findIndex((t, i) => !t.mute && this.tracks.every((o, j) => j === i || o.mute));
-    const next = ((cur < 0 ? (step > 0 ? -1 : 0) : cur) + step + this.tracks.length) % this.tracks.length;
+    const shown = shownParts(this.tracks);
+    const cur = shown.findIndex((t) => !t.mute && shown.every((o) => o === t || o.mute));
+    const next = shown[((cur < 0 ? (step > 0 ? -1 : 0) : cur) + step + shown.length) % shown.length].index;
     this.mixer.solos.clear();
     this.tracks.forEach((tr, j) => { tr.mute = j !== next; });
-    this.setStatus(`Solo: ${this.tracks[next].name}`);
+    this.setStatus(`Solo: ${partTitle(this.tracks[next])}`);
     this.dispatch('piano:statechange');
     return true;
   }
@@ -1202,6 +1356,10 @@ export class ChoirPlayer {
       this.setLoop(cmd.loopStart ?? this.loopStart, cmd.loopEnd ?? this.loopEnd, true);
       parts.push(zh ? `循环 ${this.loopStart}-${this.loopEnd}` : `Loop ${this.loopStart}-${this.loopEnd}`);
     }
+    if (cmd.parts != null) {
+      this.changeParts(cmd.parts);
+      parts.push(zh ? '声部' : 'Parts');
+    }
     for (const tr of Array.isArray(cmd.tracks) ? cmd.tracks : []) {
       if (!this.tracks[tr.index]) throw new Error(`There is no track ${tr.index}. The song has ${this.tracks.length}, counted from 0.`);
       if (tr.mute != null) this.setMute(tr.index, !!tr.mute);
@@ -1221,7 +1379,7 @@ export class ChoirPlayer {
       else if (this.solo(rawP)) {
         const idx = this.findTrack(rawP);
         const tr = idx >= 0 ? this.tracks[idx] : null;
-        parts.push(tr ? (zh && ROLE_ZH[tr.role] ? ROLE_ZH[tr.role] : tr.name) : rawP);
+        parts.push(tr ? (zh && ROLE_ZH[tr.role] && !tr.label && !tr.copyNo ? ROLE_ZH[tr.role] : partTitle(tr)) : rawP);
       }
     }
 
@@ -1343,8 +1501,9 @@ export class ChoirPlayer {
     const ks = curM ? keySignatureLabel(curM.fifths, curM.mode) : keySignatureLabel(0, 'major');
     const timeSig = curM ? `${curM.num}/${curM.den}` : '4/4';
     const { current: curLy, next: nextLy } = this.currentLyrics(tick);
-    const unmuted = this.tracks.filter((t) => !t.mute);
-    const soloIdx = unmuted.length === 1 && this.tracks.length > 1 ? unmuted[0].index : -1;
+    const shown = shownParts(this.tracks);
+    const unmuted = shown.filter((t) => !t.mute);
+    const soloIdx = unmuted.length === 1 && shown.length > 1 ? unmuted[0].index : -1;
     const now = performance.now();
 
     return {
@@ -1380,7 +1539,14 @@ export class ChoirPlayer {
       masterVol: Math.round(this.audio.masterVol * 100) / 100,
       tracks: this.tracks.map((t) => ({
         index: t.index,
-        name: t.name,
+        name: partTitle(t),
+        scoreName: t.name,
+        label: t.label,
+        color: t.color,
+        removed: t.removed,
+        order: t.order,
+        copyOf: t.copyOf,
+        copyNo: t.copyNo,
         guessed: t.guessed,
         role: t.role,
         mute: t.mute,
@@ -1390,7 +1556,7 @@ export class ChoirPlayer {
         timbre: t.timbre,
         percussion: isDrums(t),
         percussionPart: t.percussion,
-        loadState: t.loadState || '',
+        loadState: t.channel == null && !this.audio.usingSynth() ? 'no-channel' : t.loadState || '',
         notes: t.notes.length,
         lyrics: t.lyrics.length,
         active: this.playing && t.lastOn > 0 && now - t.lastOn < 350,
@@ -1478,6 +1644,7 @@ export class ChoirPlayer {
       setVolume: (q, v) => this.setVolume(q, v),
       setTimbre: (q, t) => this.setTimbre(q, t),
       setMix: (id) => this.setMix(id),
+      setParts: async (changes) => this.changeParts(changes),
       setKaraoke: (changes) => this.setKaraoke(changes),
       setMixer: (changes) => this.mixer.change(changes),
       karaokeLevels: () => this.karaokeLevels(),
@@ -1516,7 +1683,7 @@ export class ChoirPlayer {
       help: () => ({
         version: 4,
         methods: Object.keys(api).filter((k) => typeof api[k] === 'function'),
-        voice: 'PlayerAPI.applyCommand({action:"play|stop|pause|next|prev|status", part, measure, tempoPct, transpose, click, output, timbre, view:"score|karaoke", lang:"zh|en", profile, loopStart, loopEnd, clearLoop, on:[names], off:[names], loadDemo, fileUrl})',
+        voice: 'PlayerAPI.applyCommand({action:"play|stop|pause|next|prev|status", part, measure, tempoPct, transpose, click, output, timbre, view:"score|karaoke", lang:"zh|en", profile, loopStart, loopEnd, clearLoop, on:[names], off:[names], parts:{remove, restore, add, change, reset}, loadDemo, fileUrl})',
         timbres: Object.keys(TIMBRES),
         events: ['piano:loaded', 'piano:playing', 'piano:stopped', 'piano:statechange', 'piano:transposed', 'piano:tick', 'piano:command'],
       }),
