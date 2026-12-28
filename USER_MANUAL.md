@@ -21,6 +21,18 @@ That's it. Everything below is refinement.
 
 The **?** button at the top opens a short help guide in the page's language.
 
+## Parts
+
+**Setup → Tracks** lists the parts of the open song, in Score and in Karaoke. Press a part's name to:
+
+- give it another **name** or **colour**,
+- move it **up or down**, in the list and in the score,
+- **remove** it. A removed part is neither shown nor heard. Tap it under the list to bring it back. To silence a part for a moment, press **M** instead.
+
+**+ Add a part** copies a part, so that another instrument plays the same notes: for example, a flute along with the sopranos. In Karaoke the same list has instruments that play along with the song's harmony.
+
+The song file does not change. Each browser remembers its own changes for each song; sound and volume start afresh when a song is opened, except the sound of a copy. **Undo all changes to the parts** takes everything back.
+
 ## Karaoke rooms
 
 A karaoke room is one queue of songs that several people share.
@@ -91,10 +103,10 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 
 ## Main controls
 
-- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**. Each part starts with the instrument that the score file names; you can give it any of the 128 standard ones.
+- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**. Each part starts with the instrument that the score file names; you can give it any of the 128 standard ones. In Score, a part that is on alone plays as a piano, so that its notes are easy to pick out; with other parts it has its own sound again.
 - **Tempo − / +** — slow a hard passage down (or speed up), shown as a percentage.
 - **Key − / +** — transpose up or down by semitones; `0` is the original key.
-- **Score view** — the music is one line from left to right. It stands still while the playhead crosses it, then turns to the next page. Scroll sideways to look around; while it plays, it returns to the playhead after about 4 seconds.
+- **Score view** — the music is one line from left to right. It stands still while the playhead crosses it, then turns to the next page. Scroll sideways to look around; while it plays, it returns to the playhead after about 4 seconds. A part shown alone goes on in more lines below, as many as fit; scroll up and down to look around.
 - **Jump** — click any measure in Score view to start from there.
 - **Repeat bars** (Setup → Song) — set a start and end measure and the passage repeats until you press **Stop**.
 - **Metronome** (Setup → Song) — turn the click on or off.

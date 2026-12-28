@@ -52,3 +52,49 @@ test('a device that stops playing along gets its own mix back', async () => {
   phone.unfollow();
   assert.deepEqual(mix(phone), own);
 });
+
+test('a device that plays along has the parts of the main device, and its own again afterwards', async (t) => {
+  const saved = {};
+  const old = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = old; });
+  globalThis.localStorage = { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; }, removeItem: (k) => { delete saved[k]; } };
+  const phone = await device('karaoke');
+  await phone.applyCommand({ parts: { add: [{ copyOf: 'soprano', timbre: 'cello' }], change: [{ part: 'part1', name: 'Mine' }] } });
+  const store = saved['piano.parts.v1'];
+  const list = (player) => player.state().tracks.map(({ index, name, removed, order, copyOf, color, timbre }) => [index, name, removed, order, copyOf, color, timbre]);
+  const own = list(phone);
+
+  globalThis.localStorage = undefined;
+  const main = await device('karaoke');
+  await main.applyCommand({ parts: { add: [{ copyOf: 'soprano', timbre: 'flute' }, { copyOf: 'piano', timbre: 'violin' }] } });
+  await main.applyCommand({ parts: { remove: ['part3'], change: [{ part: 'part2', name: 'Band', color: '#38bdf8', position: 1 }] } });
+  globalThis.localStorage = { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; }, removeItem: (k) => { delete saved[k]; } };
+
+  phone.mirror(main.state());
+  const live = (l) => l.filter((tr) => !tr[2]);
+  assert.deepEqual(live(list(phone)), live(list(main)));
+  assert.equal(phone.flatEvents.length, main.flatEvents.length);
+  const browser = globalThis.localStorage;
+  globalThis.localStorage = undefined; // The main device is another browser
+  await main.applyCommand({ parts: { remove: ['part1'] } });
+  globalThis.localStorage = browser;
+  phone.mirror(main.state());
+  assert.deepEqual(live(list(phone)), live(list(main)));
+  assert.equal(saved['piano.parts.v1'], store, 'the room does not change what this browser remembers');
+  phone.unfollow();
+  assert.deepEqual(list(phone), own);
+});
+
+test('a part that is alone on the main device is a piano on all, and gets its sound back when the lead moves', async () => {
+  const main = await device('score');
+  main.setTimbre(0, 'choir');
+  main.solo('soprano');
+  const phone = await device('score');
+  phone.mirror(main.state());
+  phone.mirror(main.state());
+  assert.equal(phone.tracks[0].timbre, 'grand-piano');
+  phone.takeLead();
+  assert.equal(phone.tracks[0].timbre, 'grand-piano');
+  phone.all();
+  assert.equal(phone.tracks[0].timbre, 'choir');
+});

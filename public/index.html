@@ -404,10 +404,14 @@
         </div>
 
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="partsAndInstruments">Parts &amp; Instruments</h3>
+          <div class="parts-head">
+            <h3 class="panel-label" data-i18n="partsAndInstruments">Parts &amp; Instruments</h3>
+            <select id="part-add" class="input" data-testid="part-add" data-i18n-aria="partAdd" aria-label="+ Add a part…" hidden></select>
+          </div>
           <div id="tracks-container" class="tracks-list" data-testid="tracks-container">
             <div class="drawer-empty" data-testid="tracks-empty" data-i18n="tracksEmpty">Load a song to adjust per-track volume, mute, solo, and timbres.</div>
           </div>
+          <div id="parts-more" class="parts-more" data-testid="parts-more" hidden></div>
         </div>
       </section>
 

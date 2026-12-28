@@ -53,6 +53,11 @@ const THEME_PROP = {
   description: "Colour theme of the page on the main display.",
 };
 
+const PART_LOOK_PROPS = {
+  name: { type: "string", description: "Name to show, up to 40 characters. '' is the usual name again." },
+  color: { type: "string", description: "Colour such as '#38bdf8', or 'auto' for the usual one." },
+};
+
 const LANG_PROP = {
   type: "string",
   enum: ["zh", "en"],
@@ -121,7 +126,7 @@ const TOOLS: McpTool[] = [
         timbre: {
           type: "string",
           description:
-            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, violin, trombone, …: all 128 General MIDI instruments, whose ids are in `instruments` of karaoke_mixer). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
+            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, violin, trombone, …: all 128 General MIDI instruments, whose ids are in `instruments` of karaoke_mixer). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part. In the score view a part that is on alone plays as grand-piano by itself, and gets its own sound back with other parts; a timbre sent for it wins.",
         },
         masterVol: {
           type: "integer",
@@ -236,6 +241,45 @@ const TOOLS: McpTool[] = [
             },
           },
         },
+        parts: {
+          type: "object",
+          additionalProperties: false,
+          description:
+            "Add, remove and customize the song's parts (声部). The song file does not change, and the page remembers this for the song. Parts are named as in piano_list_tracks: 'part2', or a name. A part that was removed is neither shown nor heard; use `off` to silence one that should stay in the list. For an instrument that plays its own accompaniment in karaoke, use karaoke_mixer.",
+          properties: {
+            remove: { type: "array", items: { type: "string" }, description: "Parts to take away. At least one has to stay." },
+            restore: { type: "array", items: { type: "string" }, description: "Removed parts to bring back." },
+            add: {
+              type: "array",
+              description: "Copies of parts, to play the same notes with another sound, e.g. [{ copyOf: 'soprano', timbre: 'flute' }]. At most 8.",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["copyOf"],
+                properties: {
+                  copyOf: { type: "string", description: "The part to copy." },
+                  timbre: { type: "string", description: "Its sound: an instrument id, from `instruments` of karaoke_mixer." },
+                  ...PART_LOOK_PROPS,
+                },
+              },
+            },
+            change: {
+              type: "array",
+              description: "New name, colour or place for parts. For sound and volume, use `tracks`.",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["part"],
+                properties: {
+                  part: { type: "string" },
+                  ...PART_LOOK_PROPS,
+                  position: { type: "integer", minimum: 1, description: "Place in the list and in the score, 1 = first." },
+                },
+              },
+            },
+            reset: { type: "boolean", description: "Undo every change to the parts of this song, before anything else in this call." },
+          },
+        },
         saveProfile: { type: "string", description: "Save the current view, output and click as a profile with this name." },
         deleteProfile: { type: "string", description: "ID of a saved profile to delete." },
         room: ROOM_PROP,
@@ -284,7 +328,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_list_tracks",
     description:
-      "List all tracks/parts (女高/女低/男高/男低/钢琴 SATB & Piano) in the currently loaded choir score with index, name, role, `on` (whether it is heard now), mute, solo, volume, and timbre. Turn them on or off with `on` and `off` of piano_control.",
+      "List all tracks/parts (女高/女低/男高/男低/钢琴 SATB & Piano) in the currently loaded choir score with index, name, role, `on` (whether it is heard now), mute, solo, volume, and timbre. Turn them on or off with `on` and `off` of piano_control; add, remove, rename or reorder them with its `parts`. A part with `removed: true` was taken away and can be brought back.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

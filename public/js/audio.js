@@ -582,6 +582,17 @@ export class AudioEngine {
   stopTimbre(trackIdx, timbre) {
     const rec = this.instruments.get(`${trackIdx}|${timbre}`);
     if (rec) this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
+    // The simple tones that stand in for a recording
+    this.oscVoices.forEach((v, key) => {
+      if (!key.startsWith(`${trackIdx}:`)) return;
+      this.oscVoices.delete(key);
+      this.releaseOscVoice(v, this.ctx.currentTime);
+    });
+  }
+
+  /** Ends the notes that a MIDI device is holding on a channel. */
+  silenceMidi(channel) {
+    if (channel != null && this.midiOut && !this.usingSynth()) this.midiOut.send([0xb0 | channel, 123, 0]);
   }
 
   setInstrumentGain(rec, gain) {

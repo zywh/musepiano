@@ -323,6 +323,21 @@ export const STRINGS = {
     presetPiano: 'Piano Only',
     presetKaraoke: 'Quiet Guide',
     partsAndInstruments: 'Parts & Instruments',
+    partAdd: '+ Add a part…',
+    partAddCopy: 'Copy a part, for a second sound',
+    partAddBack: 'Bring back',
+    partAddPlayAlong: 'New instrument that plays along',
+    partCopy: '{name} copy',
+    partCopyN: '{name} copy {n}',
+    partEdit: 'Name, colour, order, remove',
+    partNameLabel: 'Name',
+    partColor: 'Colour',
+    partColorAuto: 'Usual colour',
+    partUp: 'Move up',
+    partDown: 'Move down',
+    partRemove: 'Remove',
+    partsRemoved: 'Removed. Tap to bring back:',
+    partsReset: 'Undo all changes to the parts',
     tracksEmpty: 'Load a song to adjust per-track volume, mute, solo, and timbres.',
     mute: 'Mute',
     solo: 'Solo',
@@ -739,6 +754,21 @@ export const STRINGS = {
     presetPiano: '仅钢琴',
     presetKaraoke: '轻声引导',
     partsAndInstruments: '声部与音色',
+    partAdd: '+ 添加声部…',
+    partAddCopy: '复制一个声部，换另一种音色',
+    partAddBack: '恢复',
+    partAddPlayAlong: '新的伴奏乐器',
+    partCopy: '{name} 副本',
+    partCopyN: '{name} 副本 {n}',
+    partEdit: '名称、颜色、顺序、移除',
+    partNameLabel: '名称',
+    partColor: '颜色',
+    partColorAuto: '默认颜色',
+    partUp: '上移',
+    partDown: '下移',
+    partRemove: '移除',
+    partsRemoved: '已移除，点一下恢复：',
+    partsReset: '撤销对声部的所有更改',
     tracksEmpty: '加载乐谱后，可分别调节各声部音量、静音、独奏与音色。',
     mute: '静音',
     solo: '独奏',
@@ -877,20 +907,24 @@ export function timbreGroupName(group, lang = 'en') {
 
 /** What the score calls a part, or the voice it was taken for when the score gives no name. */
 export function scorePartName(track, lang = 'en') {
-  return track.guessed ? t(track.guessed === 'female' ? 'partFemale' : 'partMale', lang) : track.name;
+  if (track.label) return track.label;
+  return copyName(track, track.guessed ? t(track.guessed === 'female' ? 'partFemale' : 'partMale', lang) : track.scoreName ?? track.name, lang);
+}
+
+/** Marks the name of a part that somebody made as a copy of another. */
+export function copyName(track, name, lang = 'en') {
+  return track.copyNo ? t(track.copyNo > 1 ? 'partCopyN' : 'partCopy', lang, { name, n: track.copyNo }) : name;
 }
 
 export function trackDisplayName(track, lang = 'en', karaoke = false) {
   if (!track) return '';
+  if (track.label) return track.label;
   // In karaoke the piano part is whichever instruments the singers picked.
-  if (karaoke && track.role === 'piano') return t('partInstrument', lang);
+  if (karaoke && track.role === 'piano') return copyName(track, t('partInstrument', lang), lang);
   if (lang !== 'zh') return track.name || '';
   const role = (track.role || '').toLowerCase();
-  if (role === 'soprano') return '女高音';
-  if (role === 'alto') return '女低音';
-  if (role === 'tenor') return '男高音';
-  if (role === 'bass') return '男低音';
-  if (role === 'piano') return '钢琴';
+  const voice = { soprano: '女高音', alto: '女低音', tenor: '男高音', bass: '男低音', piano: '钢琴' }[role];
+  if (voice) return copyName(track, voice, lang);
   return scorePartName(track, lang) || '';
 }
 

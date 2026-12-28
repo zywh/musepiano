@@ -44,6 +44,7 @@ export function createRoomApi(player, mcp, onError) {
     setMasterVolume: (v) => (remote() && !following() ? control({ masterVol: v }) : player.setMasterVolume(v)),
     setKaraoke: (changes) => (remote() ? control(changes) : player.setKaraoke(changes)),
     setMixer: (mixer) => (remote() ? control({ mixer }) : player.setMixer(mixer).catch(onError)),
+    setParts: (parts) => (remote() ? control({ parts }) : player.setParts(parts).catch(onError)),
     karaokeLevels: () => (remote() ? control({ karaoke: true }) : player.karaokeLevels()),
   };
   return { ...player, ...overrides };

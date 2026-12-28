@@ -142,6 +142,17 @@
   top: 0;
 }
 
+/* One part alone: its music goes on in more lines below. */
+.score-strip.has-lines {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.score-strip.has-lines .score-playhead {
+  bottom: auto;
+}
+
 /* Part names, clefs and the key stay in view; the music passes behind them. */
 .score-gutter {
   position: sticky;

@@ -226,7 +226,7 @@ export class PlayAlong {
     }
     const { player } = this;
     // While the main device opens another song, its state still shows the last one.
-    if (st.tracks.length !== player.tracks.length || sync.ticks !== player.timeline().ticks) {
+    if (st.tracks.filter((tr) => tr.copyOf == null).length !== player.score?.tracks.length || sync.ticks !== player.timeline().ticks) {
       if (player.playing) player.stop();
       return;
     }
