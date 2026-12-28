@@ -1,6 +1,7 @@
 import { PLAYS } from './backing.js';
 import { melodicInstruments } from './karaoke-mixer.js';
 import { t } from './i18n.js';
+import { patientFetch } from './patient-fetch.js';
 
 const ROOM_STORAGE_KEY = 'piano.mcp.room';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -291,7 +292,7 @@ export class McpClient {
 
   async uploadSong(data, { filename, title, duration }) {
     const q = new URLSearchParams({ name: filename, title, duration: String(duration || 0), singer: this.singer });
-    const res = await fetch(`/api/rooms/${encodeURIComponent(this.room)}/songs?${q}`, {
+    const res = await patientFetch(`/api/rooms/${encodeURIComponent(this.room)}/songs?${q}`, {
       method: 'POST',
       headers: { 'X-Room-Key': this._secrets().key || '', 'Content-Type': 'application/octet-stream' },
       body: data,

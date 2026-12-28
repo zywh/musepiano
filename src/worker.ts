@@ -15,7 +15,7 @@ export default {
     // Everything below that does work on the server, before any of it is done.
     if (/^\/(mcp|ws|api)(\/|$)/.test(path) && request.method !== "OPTIONS" && !(await allowRequest(env, request))) {
       const { code, message } = busy();
-      return Response.json({ ok: false, code, error: message }, { status: 429, headers: { ...CORS_HEADERS, "Retry-After": "60" } });
+      return Response.json({ ok: false, code, error: message }, { status: 429, headers: { ...CORS_HEADERS, "Retry-After": "15" } });
     }
 
     if (path === "/mcp" || path === "/mcp/") {

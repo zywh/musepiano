@@ -17,7 +17,7 @@ MusePiano is a static web app plus a small Cloudflare Worker:
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
 - **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_mixer`).
 
-There is no account system. A room's queue, songs (at most 60, 5 MB each and 60 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 24 hours after the room was last used.
+There is no account system. A room's queue, songs (at most 1,000, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 24 hours after the room was last used.
 
 ### How a karaoke room plays
 
@@ -81,7 +81,7 @@ You only need this if you want your own instance — the hosted one at musepiano
 `src/guard.ts` limits what one network address and the whole site can use. The defaults keep new rooms and uploads inside Cloudflare's free daily allowance, so that a flood of new rooms cannot stop the rooms in use.
 
 - `ratelimits` in `wrangler.jsonc`: requests, and new rooms, per minute and address. Cloudflare counts these per location, approximately.
-- `vars` in `wrangler.jsonc`: `MAX_ROOMS_PER_DAY` and `MAX_UPLOAD_MB_PER_DAY` for the whole site. Every first visit opens a room, so raise them if your site gets busy and you have a paid plan.
+- `vars` in `wrangler.jsonc`: `MAX_OPEN_ROOMS` is how many karaoke rooms can exist at once. A room takes a place with its first song, or when an agent creates it, and gives it back when it is deleted, 24 hours after its last use. `MAX_ROOMS_PER_DAY` and `MAX_UPLOAD_MB_PER_DAY` for the whole site. Every first visit opens a room, so raise them if your site gets busy and you have a paid plan.
 - Refused requests still reach the Worker and count towards its daily requests. To stop a flood before that, add a rate limiting rule in the Cloudflare dashboard (Security → Security rules) for the paths `/mcp`, `/ws` and `/api/`. On the paid Workers plan, also set a spending limit.
 
 ## MCP integration

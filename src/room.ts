@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { RoomError } from "./errors";
-import { allowNewRoom, allowUpload, busy, type GuardEnv } from "./guard";
+import { allowNewRoom, allowUpload, busy, keepPlace, leavePlace, siteFull, takePlace, type GuardEnv } from "./guard";
 import { fetchLink, isScoreName, listLink, MAX_FORM_BYTES, MAX_SONG_BYTES, readJson, readUpTo, unzipScores, type LinkFile } from "./links";
 
 export interface PianoEnv extends GuardEnv {
@@ -64,10 +64,10 @@ interface SongRow extends Record<string, SqlStorageValue> {
 
 const RPC_TIMEOUT_MS = 8000;
 const HOUR_MS = 60 * 60 * 1000;
-/** A room is deleted 24 hours after its last use. Use is noted at most once an hour, hence the extra hour. */
-const ROOM_TTL_MS = 25 * HOUR_MS;
-/** A page left open keeps its room, but not for ever. */
-const MAX_IDLE_OPEN_MS = 3 * 24 * HOUR_MS;
+/** Use is noted at most this often, to write less. */
+const NOTE_USE_MS = HOUR_MS / 6;
+/** A room is deleted 24 hours after its last use, also if a page was left open in it. */
+const ROOM_TTL_MS = 24 * HOUR_MS + NOTE_USE_MS;
 const MAX_SOCKETS = 100;
 const MAX_MESSAGE_CHARS = 512 * 1024;
 /** Messages that one page may send in 10 seconds: all of them, and those that change the room. */
@@ -75,8 +75,12 @@ const MESSAGE_WINDOW_MS = 10_000;
 const MAX_MESSAGES = 300;
 const MAX_CHANGES = 40;
 const CHUNK_BYTES = 1024 * 1024;
-const MAX_ROOM_BYTES = 60 * 1024 * 1024;
-const MAX_SONGS = 60;
+const MAX_ROOM_BYTES = 200 * 1024 * 1024;
+const MAX_SONGS = 1000;
+/** Waiting songs that an agent gets to see at once. */
+const MAX_LISTED = 50;
+/** From this many songs, pages hear of added ones at most once a second. */
+const MANY_SONGS = 50;
 const KEEP_PLAYED = 10;
 const MAX_BAD_PASSWORDS = 8;
 const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
@@ -130,6 +134,9 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private pending = new Map<string, PendingRpc>();
   private schemaReady = false;
   private lastUse = 0;
+  /** The songs as stored, so that a long queue is not read again for every step. */
+  private songList: SongRow[] | null = null;
+  private announcing = false;
   /** Settles when the request that is opening this room has been let in or refused. */
   private opening: Promise<unknown> | null = null;
   private traffic = new WeakMap<WebSocket, { since: number; messages: number; changes: number }>();
@@ -148,7 +155,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     );
   }
 
-  private async ready(): Promise<void> {
+  private async ready(expiring = false): Promise<void> {
     if (!this.schemaReady) {
       const sql = this.ctx.storage.sql;
       sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
@@ -163,32 +170,37 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       this.schemaReady = true;
       this.roomCode = this.meta("code") || this.roomCode;
       this.lastUse = Number(this.meta("lastUse")) || 0;
-      if ((await this.ctx.storage.getAlarm()) == null) await this.touch(true);
+      // While the alarm itself runs, none is set. That must not count as use.
+      if (!expiring && (await this.ctx.storage.getAlarm()) == null) await this.touch(true);
     }
   }
 
   /** Push the room's expiry back; an unused room and its uploads are deleted after 24 hours. */
   private async touch(always = false): Promise<void> {
-    if (!always && Date.now() - this.lastUse < HOUR_MS) return;
+    if (!always && Date.now() - this.lastUse < NOTE_USE_MS) return;
     this.lastUse = Date.now();
     this.setMeta("lastUse", String(this.lastUse));
+    if (this.meta("place") || this.songs().length) await this.keepPlace();
     await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
   }
 
   async alarm(): Promise<void> {
+    if (!this.exists()) return;
+    await this.ready(true);
     const open = this.getOpenSockets();
-    if (open.length > 0) {
-      await this.ready();
-      if (!this.lastUse) await this.touch(true);
-      if (Date.now() - this.lastUse < MAX_IDLE_OPEN_MS) {
-        await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
-        return;
-      }
-      for (const ws of open) ws.close(1000, "This room was not used for three days.");
+    // A room from before use was noted: its day starts now if somebody has it open.
+    if (!this.lastUse && open.length) await this.touch(true);
+    const due = this.lastUse + ROOM_TTL_MS;
+    if (due > Date.now()) {
+      await this.ctx.storage.setAlarm(due);
+      return;
     }
+    for (const ws of open) ws.close(1000, "This room was not used for 24 hours.");
+    if (this.meta("place")) await leavePlace(this.env, this.roomCode);
     await this.ctx.storage.deleteAll();
     this.schemaReady = false;
     this.lastUse = 0;
+    this.songList = null;
     this.latestState = null;
   }
 
@@ -209,7 +221,20 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   private songs(): SongRow[] {
-    return this.ctx.storage.sql.exec<SongRow>("SELECT * FROM songs ORDER BY pos").toArray();
+    return (this.songList ??= this.ctx.storage.sql.exec<SongRow>("SELECT * FROM songs ORDER BY pos").toArray());
+  }
+
+  /** A room becomes a karaoke room, and takes one of the site's places, when an agent creates it or it gets its first song. */
+  private async takePlace(): Promise<void> {
+    if (this.meta("place")) return;
+    if (this.songs().length) return this.keepPlace();
+    if (!(await takePlace(this.env, this.roomCode))) throw siteFull(this.env.MAX_OPEN_ROOMS);
+    this.setMeta("place", "1");
+  }
+
+  private async keepPlace(): Promise<void> {
+    await keepPlace(this.env, this.roomCode);
+    if (!this.meta("place")) this.setMeta("place", "1");
   }
 
   private get isPrivate(): boolean {
@@ -388,7 +413,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       }
     } catch (err) {
       if (!(err instanceof RoomError)) throw err;
-      const status = err.code === "locked" || err.code === "bad_password" ? 401 : err.code === "too_many_tries" || err.code === "busy" ? 429 : err.code === "not_found" ? 404 : 400;
+      const status = err.code === "locked" || err.code === "bad_password" ? 401 : err.code === "too_many_tries" || err.code === "busy" || err.code === "site_full" ? 429 : err.code === "not_found" ? 404 : 400;
       return Response.json({ ok: false, connected: true, room: this.roomCode, code: err.code, error: err.message }, { status });
     }
 
@@ -455,7 +480,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (["hello", "auth", "ended", "rename", "stage", "queue", "settings"].includes(String(msg.type))) {
       const t = this.traffic.get(ws);
       if (t && ++t.changes > MAX_CHANGES) throw busy();
-      if (msg.type !== "hello") await this.touch();
+      await this.touch();
     }
 
     if (msg.type === "hello") {
@@ -499,6 +524,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     switch (msg.type) {
       case "state":
         if (!att.stage) return;
+        if ((msg.state as { playing?: unknown } | null)?.playing) await this.touch();
         this.latestState = msg.state;
         this.broadcast({ type: "now", state: msg.state }, ws);
         return;
@@ -680,6 +706,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private deleteSong(id: string): void {
     this.ctx.storage.sql.exec("DELETE FROM chunks WHERE song = ?", id);
     this.ctx.storage.sql.exec("DELETE FROM songs WHERE id = ?", id);
+    this.songList = null;
   }
 
   private upcoming(): SongRow[] {
@@ -713,6 +740,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return songs;
     };
     queueWithSpace();
+    await this.takePlace();
     if (size && !(await allowUpload(this.env, input.ip ?? "unknown", size))) throw busy();
     // Looked at again, because other songs may have arrived during the wait.
     const songs = queueWithSpace();
@@ -737,10 +765,12 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         sql.exec("INSERT INTO chunks (song, i, data) VALUES (?, ?, ?)", song.id, i, input.data.slice(i * CHUNK_BYTES, (i + 1) * CHUNK_BYTES));
       }
     });
+    songs.push(song);
     const nothingOn = !this.meta("current") || this.meta("idle") === "1";
     if (nothingOn && (this.autoplay || !this.meta("current"))) this.setCurrent(song.id);
     await this.touch();
-    this.changed();
+    if (songs.length < MANY_SONGS) this.changed();
+    else this.changedSoon();
     return song;
   }
 
@@ -772,6 +802,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         const before = at >= 0 ? rest[at].pos : (rest[0]?.pos ?? 1) - 1;
         const after = rest[at + 1]?.pos ?? before + 2;
         this.ctx.storage.sql.exec("UPDATE songs SET pos = ? WHERE id = ?", (before + after) / 2, id);
+        this.songList = null;
         break;
       }
       case "remove":
@@ -835,7 +866,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
           } catch (err) {
             if (!(err instanceof RoomError)) throw err;
             problems.push(`${filename}: ${err.message}`);
-            if (err.code === "over_limit" || err.code === "room_full" || err.code === "busy") {
+            if (err.code === "over_limit" || ["room_full", "busy", "site_full"].includes(err.code)) {
               problems.push(`${files.length - added - 1} more not added for the same reason`);
               break;
             }
@@ -861,12 +892,16 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const songs = this.songs();
     const brief = (s: SongRow) => ({ title: s.title, singer: s.singer });
     const now = songs.find((s) => s.id === this.meta("current"));
+    const upcoming = this.upcoming();
     const stage = this.stageSocket();
     return {
       ...report,
       room: this.roomCode,
       current: now ? { ...brief(now), finished: this.meta("idle") === "1" } : null,
-      upNext: this.upcoming().map((s, i) => ({ number: i + 1, ...brief(s) })),
+      upNext: upcoming.slice(0, MAX_LISTED).map((s, i) => ({ number: i + 1, ...brief(s) })),
+      ...(upcoming.length > MAX_LISTED
+        ? { waiting: upcoming.length, note: `upNext shows the first ${MAX_LISTED}. The other songs can be named by title or number too.` }
+        : {}),
       autoplay: this.autoplay,
       songsPerPerson: this.limit || "unlimited",
       singersInRoom: this.members().map((ws) => this.att(ws).name || "Guest"),
@@ -889,6 +924,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const hostKey = randomKey();
     this.setMeta("hostKey", hostKey);
     try {
+      await this.takePlace();
       await this.changeSettings({
         autoplay: params.autoplay,
         limit: params.songsPerPerson,
@@ -896,6 +932,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       });
     } catch (err) {
       this.setMeta("hostKey", "");
+      if (this.meta("place")) {
+        await leavePlace(this.env, this.roomCode);
+        this.setMeta("place", "");
+      }
       throw err;
     }
     this.setMeta("awaitsDisplay", "1");
@@ -1041,7 +1081,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (!found) {
       throw new RoomError(
         "not_found",
-        `No song matches "${q}". Waiting: ${upcoming.map((s, i) => `${i + 1}. ${s.title}`).join("; ") || "(empty)"}.`
+        `No song matches "${q}". Waiting: ${upcoming.slice(0, MAX_LISTED).map((s, i) => `${i + 1}. ${s.title}`).join("; ") || "(empty)"}${upcoming.length > MAX_LISTED ? `; and ${upcoming.length - MAX_LISTED} more` : ""}.`
       );
     }
     return found;
@@ -1067,6 +1107,16 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
   private broadcast(payload: unknown, exclude?: WebSocket): void {
     for (const ws of this.members(exclude)) this.send(ws, payload);
+  }
+
+  /** While many songs come in, one message for all that arrived within a second. */
+  private changedSoon(): void {
+    if (this.announcing) return;
+    this.announcing = true;
+    setTimeout(() => {
+      this.announcing = false;
+      this.changed();
+    }, 1000);
   }
 
   /** Send the room as it now stands to every member. */
@@ -1108,7 +1158,6 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       this.failPending();
     }
     this.changed(ws);
-    await this.touch();
   }
 
   private getOpenSockets(exclude?: WebSocket): WebSocket[] {

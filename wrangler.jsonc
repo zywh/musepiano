@@ -46,6 +46,7 @@
   ],
   // For the whole site. Chosen to stay inside Cloudflare's free allowance; raise them on a paid plan.
   "vars": {
+    "MAX_OPEN_ROOMS": 10,
     "MAX_ROOMS_PER_DAY": 2500,
     "MAX_UPLOAD_MB_PER_DAY": 1500
   },
