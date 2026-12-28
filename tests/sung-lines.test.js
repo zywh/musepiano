@@ -177,3 +177,14 @@ test('a shared word stays up until the last of three staggered parts has sung it
   assert.deepEqual(merged.map((l) => [l.text, l.startTick, l.endTick]), [['hello', 0, 6], ['friend', 10, 11]]);
   assert.deepEqual(linesAt(merged, 4, 1).cur.map((l) => l.text), ['hello']);
 });
+
+test('an early entry has its row beside a line that a third part holds', () => {
+  const line = (text, tick, endTick) => ({ text, startTick: tick, endTick, syllables: [{ text, tick, endTick }] });
+  const merged = mergeVoices([
+    { track: 0, lines: [line('long', 0, 8)] },
+    { track: 1, lines: [line('intro', 0, 4), line('hello', 4, 6)] },
+    { track: 2, lines: [line('hello', 3, 6)] },
+  ], 1);
+  assert.deepEqual(linesAt(merged, 3, 1).cur.map((l) => l.text), ['long', 'intro', 'hello']);
+  assert.deepEqual(linesAt(merged, 5, 1).cur.map((l) => l.text), ['long', 'hello']);
+});

@@ -147,8 +147,8 @@ export function linesAt(lines, tick, tpb) {
     // A part that comes in as a line ends is the next line, not a second one.
     if (l.startTick >= main.endTick - tpb * 0.25) break;
     // Two lines of one part are up together only if another part begins the second one well before the first ends.
-    const early = l.voice === main.voice && l !== main && l.startTick <= main.endTick - tpb * 0.5;
-    if (l.endTick > now && (early || !cur.some((c) => c.voice === l.voice))) cur.push(l);
+    const before = cur.findLast((c) => c.voice === l.voice);
+    if (l !== main && l.endTick > now && (!before || l.startTick <= before.endTick - tpb * 0.5)) cur.push(l);
   }
   cur.sort((a, b) => a.voice - b.voice || a.index - b.index);
   const prev = lines.filter((l) => !cur.includes(l) && l.endTick <= now).pop() || null;
