@@ -292,6 +292,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, openDrawer, c
     renderSongMenu();
     if (!ownLoad) mcp.sendState();
   });
+  window.addEventListener('piano:along', renderSongMenu);
   window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
   window.addEventListener('piano:playing', hideIntro);
   window.addEventListener('piano:ended', () => {
