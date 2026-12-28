@@ -892,7 +892,9 @@ export class ChoirPlayer {
     const others = this.tracks.filter((tr) => tr.index !== index);
     const numbers = others.filter((tr) => tr.copyOf === source && !tr.removed).map((tr) => tr.copyNo);
     const used = new Set(others.filter((tr) => !tr.removed || tr.copyOf == null).map((tr) => tr.channel));
-    const channel = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].find((c) => !used.has(c)) ?? null; // Two sounds on one channel would change each other
+    const freeChannels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].filter((c) => !used.has(c));
+    // Two sounds on one channel would change each other. The last free one is for the guide voice.
+    const channel = freeChannels.length > 1 ? freeChannels[0] : null;
     if (free >= 0) this.audio.dropChannel(index);
     this.tracks[index] = {
       ...src, ...NOT_CUSTOMIZED, index, channel, label, color,

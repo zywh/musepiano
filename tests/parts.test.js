@@ -193,3 +193,12 @@ test('removing a part ends the simple tones that stand in for its recording, and
   assert.deepEqual(ended, ['alto']);
   assert.equal(player.audio.oscVoices.size, 2);
 });
+
+test('copies leave a MIDI channel for the guide voice', async () => {
+  const player = await open({ view: 'karaoke' });
+  player.tracks.push(...Array.from({ length: 9 }, (_, i) => ({ ...player.tracks[0], index: 4 + i, order: 4 + i, name: `P${i}` })));
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13].forEach((c, i) => { player.tracks[i].channel = c; });
+  await parts(player, { add: [{ copyOf: 'alto' }, { copyOf: 'alto' }] });
+  assert.deepEqual(player.tracks.slice(-2).map((tr) => tr.channel), [14, null]);
+  assert.equal(player.guideChannel, 15);
+});
