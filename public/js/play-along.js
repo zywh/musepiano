@@ -102,7 +102,7 @@ export class PlayAlong {
     if (shiftMs != null && Number.isFinite(Number(shiftMs))) this.shiftMs = Math.max(-MAX_SHIFT_MS, Math.min(MAX_SHIFT_MS, Math.round(Number(shiftMs))));
     this.parts = wanted;
     this.save();
-    const own = { ...(output && { output: output === 'speakers' ? 'audio' : output }), ...(midiDevice && { midiDevice, output: 'midi' }), ...(volume != null && { masterVol: Number(volume) }) };
+    const own = { ...(output && { output: output === 'speakers' ? 'audio' : output }), ...(midiDevice && { midiDevice, output: 'midi' }), ...(volume != null && { masterVol: Number(volume) / 100 }) };
     if (Object.keys(own).length) await this.player.applyCommand({ action: 'status', ...own }, 'ui');
     if (this.active && this.player.audio.outputMode !== 'audio') await this.player.audio.initMidi();
     this.shareParts();

@@ -14,6 +14,10 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 - **Several files opened at once in Score stay in Score**, and the menu switches between them. Before, they joined the queue and the page went to Karaoke. In Karaoke, files still join the queue.
 - In Score, **From a link** can open several songs at once.
 
+### Fixed
+
+- Setting a device to 1% volume with `karaoke_devices` no longer sets full volume.
+
 ## 1.19.0 - 2026-12-28
 
 ### Added

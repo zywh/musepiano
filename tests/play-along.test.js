@@ -20,3 +20,14 @@ test('a song that could not be opened is tried again, also while the main device
   assert.deepEqual(tries, ['s1', 's1']);
   assert.equal(along.song, 's1');
 });
+
+test('the volume of a device is a percentage', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const asked = [];
+  const audio = { outputMode: 'audio', usingSynth: () => false, midiDevice: null };
+  const player = { playing: false, follow: null, audio, state: () => ({}), applyCommand: async (cmd) => asked.push(cmd.masterVol) };
+  const along = new PlayAlong({ player, mcp: { roomState: null, request: async () => {} }, openSong: async () => true });
+  await along.change({ volume: 1 });
+  await along.change({ volume: 80 });
+  assert.deepEqual(asked, [0.01, 0.8]);
+});
