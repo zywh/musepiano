@@ -23,7 +23,7 @@ const HELP = {
         <li>A room holds up to 30 songs. It is deleted with its songs 24 hours after it was last used. At most 10 karaoke rooms can be in use at once.</li></ul>`],
       ['Control it with Muse or another AI', `<ol>
         <li>Open this page in Karaoke on the computer connected to your sound system. It is the main display: it shows the lyrics and makes the sound.</li>
-        <li>Everyone else scans the QR code in the queue panel with their phone.</li>
+        <li>Everyone else scans the QR code in the queue panel with their phone. Without a camera, they open <code>musepiano.ca</code> and type the room code there.</li>
         <li>The page that opens has a ready message for Muse, a prompt for any other AI, and steps for Claude, ChatGPT, Codex and Gemini. Or use the phone itself as a remote.</li>
         <li>Talk or type: “next song”, “put Amazing Grace first”, “what's in the queue?”, “drums off”, “add a violin”, “hum the tune with a man's voice”, “down two semitones”.</li></ol>
         <p><b>Let Muse open the room:</b> once Muse is connected to <code>https://musepiano.ca/mcp</code>, say “create a karaoke room”. It gives you an address such as <code>musepiano.ca/room/K7PM</code>. Open it on the computer connected to your sound system, and send the same address to your friends: everyone is in the same room as Muse. On a phone it opens the page for joining. You can also type the address yourself, with any room code.</p>
@@ -71,7 +71,7 @@ const HELP = {
         <li>每个房间最多 30 首歌。24 小时没有人用，房间和歌曲会自动删除。全站最多同时开 10 个点歌房。</li></ul>`],
       ['用 Muse 或其他 AI 控制', `<ol>
         <li>在连接音响的电脑上打开这个页面，选「卡拉OK」。这台电脑就是主屏幕，负责显示歌词和出声。</li>
-        <li>其他人用手机扫点歌面板里的二维码。</li>
+        <li>其他人用手机扫点歌面板里的二维码。不能扫码的话，打开 <code>musepiano.ca</code>，输入房间号。</li>
         <li>手机上会打开设置页面：有现成的话可以发给 Muse，有提示词可以粘贴给其他 AI，也有 Claude、ChatGPT、Codex、Gemini 的步骤。不用 AI 的话，手机本身就能当遥控器。</li>
         <li>直接说话或打字：「下一首」「把奇异恩典置顶」「队列里有什么歌」「关掉鼓」「加小提琴」「用男声哼旋律」「降两个半音」。</li></ol>
         <p><b>让 Muse 开房间：</b>Muse 连接 <code>https://musepiano.ca/mcp</code> 之后，说「帮我开一个卡拉OK房间」，它会给您一个网址，例如 <code>musepiano.ca/room/K7PM</code>。在连接音响的电脑上打开，再把同一个网址发给朋友，大家就和 Muse 在同一个房间了。手机打开时会先进加入页面。您也可以自己输入这个网址，房间号随意。</p>

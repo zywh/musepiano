@@ -19,6 +19,7 @@ export const STRINGS = {
     emptyDemoEn: 'Try a demo song',
     emptyDemoZh: 'Demo: 奇异恩典 (中文)',
     emptyLoadFile: 'Open your own song',
+    emptyJoin: 'Have a room code? Join a karaoke room',
     emptyHintPrefix: 'Works with ',
     emptyHintSuffix: ' files. You can also drop one here.',
 
@@ -399,6 +400,7 @@ export const STRINGS = {
     emptyDemoEn: '英文示例（Amazing Grace）',
     emptyDemoZh: '试唱示例（奇异恩典）',
     emptyLoadFile: '打开我的乐谱',
+    emptyJoin: '有房间号？加入点歌房',
     emptyHintPrefix: '支持 ',
     emptyHintSuffix: ' 文件，也可以直接拖到这里。',
 

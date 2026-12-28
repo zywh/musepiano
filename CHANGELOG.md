@@ -2,6 +2,16 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.12.0 - 2026-12-28
+
+### Added
+
+- **Join a karaoke room from the start page.** Type the room code under the two song buttons and press **Join**. A computer goes straight to karaoke in that room; a phone opens the page for joining. A private room asks for its password.
+
+### Fixed
+
+- On phones, the playback bar no longer covers part of the start page. Everything fits above it, or scrolls on very small screens.
+
 ## 1.10.0 - 2026-12-28
 
 ### Added
