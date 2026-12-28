@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
-import { INSTRUMENTS } from '../public/js/audio.js';
+import { INSTRUMENTS } from '../public/js/instruments.js';
 import { SoundBank, addLoop, isRecorded, parseSoundfont, pickSample, samplesFor } from '../public/js/sampler.js';
 
 const sounds = new URL('../public/sounds/', import.meta.url);

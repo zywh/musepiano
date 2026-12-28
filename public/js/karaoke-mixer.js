@@ -1,6 +1,7 @@
 // The karaoke mixing desk: added instruments, microphones, and the settings of every channel.
-import { TIMBRES, GM_NUMBERS, evenGain, panFor } from './audio.js';
+import { TIMBRES, evenGain, panFor } from './audio.js';
 import { DRUM_TIMBRES } from './drums.js';
+import { instrumentNames } from './instruments.js';
 import { PLAYS, buildPart, findChords } from './backing.js';
 import { melodyLine } from './hum.js';
 import { AutoBalance, MAX_ADDED, MAX_MICS, NEUTRAL_STRIP, clamp, stripChanges } from './mixer.js';
@@ -118,7 +119,6 @@ export class KaraokeMixer {
     const synth = audio.usingSynth();
     if (!synth && a.channel == null) return;
     const channel = a.channel ?? 15; // The built-in sound keeps instruments apart by itself
-    if (!synth && audio.midiOut) audio.sendProgram(channel, GM_NUMBERS[a.instrument] ?? 0, fromMs);
     const vel = clamp(Math.round(synth ? e.vel : (e.vel * a.vol) / 100), 1, 127);
     const meta = { gain: evenGain(a.instrument) };
     audio.emit([0x90 | channel, e.pitch, vel], fromMs, a.id, a.instrument, '', meta);
@@ -233,13 +233,14 @@ export class KaraokeMixer {
     const list = this.channels().filter((c) => c.kind !== 'master' && (player.inKaraoke || c.index != null));
     if (ALL_NAMES.includes(q)) return list.filter((c) => c.index != null || (extras && c.kind !== 'mic'));
     const role = player.roleNamed(q);
+    const plays = (c) => instrumentNames(c.instrument).some((name) => plain(name) === q);
     const rules = [
       (c) => c.id === q || (DRUM_NAMES.includes(q) && /drums$/.test(c.kind)),
-      // "violin" is Violin 1 and Violin II too, also beside an added instrument that is called just that.
-      (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q),
+      // "violin" is Violin 1, Violin II and any other part that plays one. "bass" is the voice before the instrument.
+      (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q) || (!role && plays(c)),
       (c) => role && c.index != null && player.tracks[c.index].role === role,
       (c) => plain(c.name).includes(q),
-      (c) => c.instrument === String(ref).trim().toLowerCase(),
+      plays,
       (c) => c.index != null && String(c.index + 1) === q,
     ];
     for (const rule of q ? rules : []) {

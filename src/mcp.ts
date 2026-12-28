@@ -121,7 +121,7 @@ const TOOLS: McpTool[] = [
         timbre: {
           type: "string",
           description:
-            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, organ, flute, violin, cello). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
+            "Built-in audio timbre: '<part>:<timbre>' (e.g. 'tenor:strings') or a bare timbre for all parts (grand-piano, choir, strings, violin, trombone, …: all 128 General MIDI instruments, whose ids are in `instruments` of karaoke_mixer). Percussion: 'drum-kit' or 'electronic-drums'; without a part they apply to the song's drum part.",
         },
         masterVol: {
           type: "integer",
@@ -219,7 +219,7 @@ const TOOLS: McpTool[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Instruments or voices to turn off (关掉), by name as in piano_list_tracks, e.g. ['violin', 'Flute 2']; the rest play on. A piece of a name means every part that has it: 'violin' is Violin 1 and Violin 2. If the score names its parts in another language, use its names (小提琴). 'all' is everything, so off: ['all'] with on: ['cello'] leaves only the cello. In karaoke also 'drums', 'guide' and ids from karaoke_mixer.",
+            "Instruments or voices to turn off (关掉), by name as in piano_list_tracks, e.g. ['violin', 'Flute 2']; the rest play on. A piece of a name means every part that has it: 'violin' is Violin 1 and Violin 2. The instrument that a part plays works too, in English or Chinese, whatever language the score is in. 'all' is everything, so off: ['all'] with on: ['cello'] leaves only the cello. In karaoke also 'drums', 'guide' and ids from karaoke_mixer.",
         },
         on: {
           type: "array",

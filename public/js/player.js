@@ -1,5 +1,6 @@
 import { parseScoreBuffer, keySignatureLabel, transposeFifths, joinSyllables } from './parser.js';
-import { AudioEngine, TIMBRES, MIXES, defaultTimbreFor, isPianoName } from './audio.js';
+import { AudioEngine, TIMBRES, MIXES, isPianoName } from './audio.js';
+import { instrumentFor } from './instruments.js';
 import { createDemoScoreBuffer } from './sample-song.js';
 import { DRUM_KITS, DRUM_STYLES, DRUM_TIMBRES, buildDrumEvents } from './drums.js';
 import { GUIDE_VOICES, buildGuideEvents } from './hum.js';
@@ -234,7 +235,6 @@ export class ChoirPlayer {
     const free = [15, 14, 13, 12, 11, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0].filter((c) => !used.has(c));
     this.guideChannel = free[0] ?? 15;
     this.mixer.build(on ? this.score.played : null, free.slice(1));
-    used.forEach((c) => { if (c !== 9) this.audio.resetProgram(c); });
     // Pick up after what has already been scheduled, so a change mid-song never doubles a hit.
     this.seekExtras(this.playing ? this.tickAt(performance.now() / 1000 + 0.15) : 0);
   }
@@ -380,7 +380,7 @@ export class ChoirPlayer {
       ...t,
       mute: false,
       vol: 0.8,
-      timbre: t.percussion ? 'drum-kit' : defaultTimbreFor(t.name),
+      timbre: instrumentFor(t),
       layer: '',
       loadState: '',
       lastOn: 0,

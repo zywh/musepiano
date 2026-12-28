@@ -1,5 +1,5 @@
 import { createPlayer } from './player.js';
-import { INSTRUMENTS } from './audio.js';
+import { INSTRUMENTS } from './instruments.js';
 import { DRUM_TIMBRES } from './drums.js';
 import { listProfiles } from './profiles.js';
 import { ScoreRenderer } from './notation.js';
