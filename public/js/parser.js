@@ -1038,18 +1038,16 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
   const durationSec = Math.round(createTempoMap(played.tempos, tpb).secAt(played.totalTicks) * 100) / 100;
   const playedMeasureAt = (tick) => findMeasure(played.measures, tick);
 
-  // Pick best lyric source for Karaoke lyricLines (prefer soprano/vocal track with lyrics, else looseLyrics)
-  const primaryTrack =
-    played.tracks.find((t) => t.role === 'soprano' && t.lyrics.length) ||
-    played.tracks.find((t) => t.role !== 'piano' && t.lyrics.length) ||
-    played.tracks.find((t) => t.lyrics.length);
-  let lyricLines = [];
-  if (primaryTrack) {
-    const src = primaryTrack.lyrics.map((l) => ({ t: l.tick, d: Math.max(1, l.endTick - l.tick), s: l.text, v: l.verse, join: l.join, brk: l.brk, space: l.space }));
-    lyricLines = buildLyricLines(src, primaryTrack.notes, tpb, playedMeasureAt);
-  } else if (looseLyrics && looseLyrics.length) {
-    lyricLines = buildLyricLines(looseLyrics, null, tpb, measureAt);
-  }
+  // The words of each sung part, the leading part first. An instrument has words only in a file that gives them to nobody else.
+  const withWords = played.tracks.filter((t) => t.lyrics.some((l) => !l.verse));
+  const sung = withWords.some((t) => t.role !== 'piano') ? withWords.filter((t) => t.role !== 'piano') : withWords.slice(0, 1);
+  const lead = sung.find((t) => t.role === 'soprano') || sung[0];
+  const voices = [lead, ...sung.filter((t) => t !== lead)].filter(Boolean).map((t) => {
+    const src = t.lyrics.map((l) => ({ t: l.tick, d: Math.max(1, l.endTick - l.tick), s: l.text, v: l.verse, join: l.join, brk: l.brk, space: l.space }));
+    return { track: t.index, lines: buildLyricLines(src, t.notes, tpb, playedMeasureAt) };
+  });
+  if (!voices.length && looseLyrics?.length) voices.push({ track: null, lines: buildLyricLines(looseLyrics, null, tpb, measureAt) });
+  const lyricLines = voices[0]?.lines || []; // The guide voice sings the leading part
 
   return {
     title,
@@ -1063,7 +1061,8 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
     measures,
     tracks,
     lyricLines,
-    played: { ...played, tpb, lyricLines, straight },
+    voices,
+    played: { ...played, tpb, lyricLines, voices, straight },
   };
 }
 

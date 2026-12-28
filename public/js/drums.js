@@ -40,8 +40,8 @@ export function buildDrumEvents(score, styleName = 'auto') {
   const style = PATTERNS[styleName] || styleName === 'swing' ? styleName : pickDrumStyle(score);
   const tpb = score.tpb;
   const measures = score.measures;
-  const firstLyric = score.lyricLines && score.lyricLines[0];
-  const singFrom = firstLyric ? Math.max(0, measures.findIndex((m) => m.endTick > firstLyric.startTick)) : 0;
+  const firstWord = Math.min(...(score.voices || []).map((v) => v.lines[0]?.startTick ?? Infinity)); // Whoever sings first
+  const singFrom = firstWord < Infinity ? Math.max(0, measures.findIndex((m) => m.endTick > firstWord)) : 0;
   const events = [];
   const hit = (tick, pitch, vel) => events.push({ tick: Math.round(tick), pitch, vel: Math.round(vel) });
 

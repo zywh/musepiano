@@ -6,7 +6,7 @@ import { ScoreRenderer } from './notation.js';
 import { createMcpClient, sanitizeRoom } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createKaraoke } from './karaoke.js';
-import { fitLyrics, followWord, writeLine, writeText } from './lyric-view.js';
+import { fitLyrics, followWord, whoLabel, writeLine, writeRows, writeText } from './lyric-view.js';
 import { openHelp } from './help.js';
 import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
@@ -40,7 +40,7 @@ let scoreRenderer = null;
 let currentScore = null;
 let shown = null; // The state that the page was last drawn from
 let colors = []; // The parts' colours, in that state
-let lastLyricLineIdx = -2;
+let lastLyrics = ''; // What the stage was last drawn with
 let lyricSpans = [];
 let toastTimer = null;
 let kbKeys = new Map();
@@ -540,56 +540,81 @@ function updateKeyboardNotes(sounding) {
 /* ===== Synced Karaoke & Score Lyrics ===== */
 const fitStage = () => fitLyrics($('karaoke-lyrics'), $('ly-cur'));
 
+/** The part on the page that sings the words of a part in the file: that part, or a copy if it was removed. */
+const singerTrack = (tracks, i) => tracks.find((tr) => tr.index === i && !tr.removed) || tracks.find((tr) => tr.copyOf === i && !tr.removed) || tracks[i];
+
+/** Who sings a line, in the names that the parts have on the page. */
+function lyricSinger(line, tracks, lang) {
+  const word = { everyone: 'partEveryone', female: 'partFemale', male: 'partMale' }[line.group];
+  if (word) return t(word, lang);
+  return line.parts.map((i) => singerTrack(tracks, i)).filter(Boolean).map((tr) => shortPartLabel(tr, lang)).join(lang === 'zh' ? '、' : ', ');
+}
+
+/** The colour of the part, or gold for parts that have no name together. */
+const singerColor = (line) => ((line.parts.length === 1 || /male/.test(line.group)) && colors[singerTrack(shown?.tracks || [], line.parts[0])?.index]) || 'var(--gold)';
+
 function renderKaraokeLyrics(tick, st) {
   const lang = currentLang(st);
-  const lines = (!api.isRemote() && currentScore && currentScore.lyricLines) || [];
+  const at = !api.isRemote() && currentScore ? api.lyricsAt(tick) : { cur: [] };
   const prevEl = $('ly-prev');
   const curEl = $('ly-cur');
   const nextEl = $('ly-next');
   const cueEl = $('ly-cue');
   const scoreCur = $('score-lyric-cur');
   const scoreNext = $('score-lyric-next');
+  const who = (l) => lyricSinger(l, st.tracks || [], lang);
+  const named = (list) => list.map((l) => (list.length > 1 ? `${who(l)}: ${l.text}` : l.text)).join('  /  ');
 
-  if (!lines.length) {
-    lastLyricLineIdx = -1;
+  if (!at.cur.length) {
+    const rows = st.currentLyricLines || []; // Of the device that plays
+    if (rows.length > 1) {
+      const sig = `remote|${named(rows)}`;
+      const changed = lastLyrics !== sig;
+      if (changed) {
+        lastLyrics = sig;
+        delete curEl.dataset.text;
+        writeRows(curEl, rows.map((l) => ({ syllables: l.syllables, who: who(l), color: singerColor(l) })));
+      }
+      if ([changed, writeText(prevEl, ''), writeText(nextEl, st.nextLyric || '')].includes(true)) fitStage();
+    } else {
+      if (lastLyrics) delete curEl.dataset.text;
+      lastLyrics = '';
+      curEl.classList.remove('is-shared');
+      const changed = [
+        writeText(prevEl, ''),
+        writeText(curEl, st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : '')),
+        writeText(nextEl, st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : '')),
+      ];
+      if (changed.includes(true)) fitStage();
+    }
     lyricSpans = [];
-    const changed = [
-      writeText(prevEl, ''),
-      writeText(curEl, st.currentLyric || (st.loaded ? t('instrumentalCur', lang, { cur: st.measure || 1, total: st.totalMeasures || 1 }) : '')),
-      writeText(nextEl, st.nextLyric || (st.loaded ? t('instrumentalNext', lang) : '')),
-    ];
-    if (changed.includes(true)) fitStage();
     setText(cueEl, '');
-    setText(scoreCur, st.currentLyric || '');
+    setText(scoreCur, rows.length > 1 ? named(rows) : st.currentLyric || '');
     setText(scoreNext, st.nextLyric || '');
     return;
   }
 
   const tpb = currentScore.tpb || 480;
-  let idx = lines.findIndex(l => l.endTick > tick - tpb * 0.25);
-  if (idx < 0) idx = lines.length - 1;
-
-  const line = lines[idx];
-  const prevLine = idx > 0 ? lines[idx - 1] : null;
-  const nextLine = idx + 1 < lines.length ? lines[idx + 1] : null;
+  const { prev, cur, next } = at;
 
   // The countdown takes room on a small stage. When it goes, the lines keep their size: they are being sung.
-  const beatsLeft = (line.startTick - tick) / tpb;
+  const beatsLeft = (Math.min(...cur.map((l) => l.startTick)) - tick) / tpb;
   const waiting = st.playing && beatsLeft > 0.15;
   const cueCame = waiting && !cueEl.textContent;
   setText(cueEl, !waiting ? '' : beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft))));
 
-  const newLine = idx !== lastLyricLineIdx;
+  const sig = [prev, ...cur, next].map((l) => (l ? `${l.index} ${l.text}` : '')).join('|') + (cur.length > 1 ? named(cur) + cur.map(singerColor) : '');
+  const newLine = sig !== lastLyrics;
   if (newLine) {
-    lastLyricLineIdx = idx;
-    for (const [el, l] of [[prevEl, prevLine], [curEl, line], [nextEl, nextLine]]) {
-      delete el.dataset.text;
-      const spans = writeLine(el, l ? l.syllables : [], el === curEl);
-      if (el === curEl) lyricSpans = spans;
-    }
+    lastLyrics = sig;
+    for (const el of [prevEl, curEl, nextEl]) delete el.dataset.text;
+    writeLine(prevEl, prev ? prev.syllables : []);
+    lyricSpans = writeRows(curEl, cur.map((l) => ({ syllables: l.syllables, who: who(l), color: singerColor(l) })));
+    writeLine(nextEl, next ? next.syllables : []);
+    if (next && cur.length > 1) nextEl.prepend(whoLabel(who(next), singerColor(next)));
     curEl.scrollTop = 0;
-    scoreCur.textContent = line.text || '';
-    scoreNext.textContent = nextLine ? nextLine.text : '';
+    scoreCur.textContent = named(cur);
+    scoreNext.textContent = next ? next.text : '';
   }
   if (newLine || cueCame) fitStage();
 
@@ -1722,7 +1747,7 @@ function bindEvents() {
 /* ===== Player & MCP Event Listeners ===== */
 window.addEventListener('piano:loaded', () => {
   currentScore = api.getScore();
-  lastLyricLineIdx = -2;
+  lastLyrics = '';
   const st = api.state();
   if (scoreRenderer && currentScore) {
     scoreRenderer.setScore(currentScore);

@@ -45,6 +45,34 @@ export function writeLine(el, syllables, timed = false) {
   return spans;
 }
 
+/**
+ * Write what is sung now. `rows` is [{ syllables, who, color }]: a single row is the line itself; several
+ * are one under another, each after the name of who sings it. Returns the timed pieces of all of them.
+ */
+export function writeRows(el, rows) {
+  el.classList.toggle('is-shared', rows.length > 1);
+  if (rows.length < 2) return writeLine(el, rows[0]?.syllables || [], true);
+  const spans = [];
+  el.replaceChildren(...rows.map(({ syllables, who, color }) => {
+    const row = document.createElement('div');
+    row.className = 'ly-voice';
+    const text = document.createElement('span');
+    spans.push(...writeLine(text, syllables, true));
+    row.append(whoLabel(who, color), text);
+    return row;
+  }));
+  return spans;
+}
+
+/** The name in front of a line, with the colour of the part. */
+export function whoLabel(who, color) {
+  const label = document.createElement('span');
+  label.className = 'ly-who';
+  label.style.setProperty('--who', color);
+  label.textContent = who;
+  return label;
+}
+
 /** Write a line that has no timing. It is left alone if it already says this. */
 export function writeText(el, text) {
   if (el.dataset.text === text) return false;
@@ -60,7 +88,12 @@ export function writeText(el, text) {
 export function fitLyrics(box, cur) {
   if (!box.clientHeight) return;
   const lines = [...box.children];
-  const rows = () => Math.round(cur.offsetHeight / parseFloat(getComputedStyle(cur).lineHeight));
+  // Each part that sings its own words may take the rows of one line.
+  const rows = () => {
+    const height = parseFloat(getComputedStyle(cur).lineHeight);
+    const voices = cur.querySelectorAll('.ly-voice');
+    return Math.max(...[...(voices.length ? voices : [cur])].map((el) => Math.round(el.offsetHeight / height)));
+  };
   const fits = (maxRows) => {
     const shown = lines.filter((l) => l.offsetHeight);
     const top = shown[0].getBoundingClientRect().top;

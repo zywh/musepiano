@@ -8,6 +8,7 @@ import { GUIDE_VOICES, buildGuideEvents } from './hum.js';
 import { planPhrases } from './sing-plan.js';
 import { Singer } from './singer.js';
 import { KaraokeMixer } from './karaoke-mixer.js';
+import { groupOf, linesAt, presentVoices, sungLines } from './sung-lines.js';
 import { MAX_COPIES, MAX_NAME, NOT_CUSTOMIZED, partTitle, savedParts, saveParts, shownParts } from './parts.js';
 import { createTempoMap } from './tempo-map.js';
 import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
@@ -527,13 +528,22 @@ export class ChoirPlayer {
     return Math.round((1 + Math.max(0, tick - m.startTick) / beatTicks) * 100) / 100;
   }
 
-  currentLyrics(tick) {
-    if (!this.score || !this.score.lyricLines.length) return { current: null, next: null };
-    const lines = this.score.lyricLines;
-    const tol = this.score.tpb * 0.25;
-    let idx = lines.findIndex((l) => l.endTick > tick - tol);
-    if (idx < 0) idx = lines.length - 1;
-    return { current: lines[idx] || null, next: lines[idx + 1] || null };
+  /** The lyrics of all sung parts that are there, worked out again when a part is removed, copied or renamed. */
+  lyricLines() {
+    if (!this.score) return [];
+    const key = this.tracks.map((tr) => [tr.removed, tr.copyOf, tr.label].join()).join('|');
+    if (this.sung?.score !== this.score || this.sung.key !== key) {
+      const lines = sungLines(this.score, this.tracks);
+      const singers = [...new Set(lines.flatMap((l) => l.parts))];
+      for (const l of lines) l.group = groupOf(l.parts, singers, this.tracks);
+      this.sung = { score: this.score, key, lines };
+    }
+    return this.sung.lines;
+  }
+
+  /** The lines to show at a moment: { prev, cur: [one for each part that sings its own words], next }. */
+  lyricsAt(tick) {
+    return linesAt(this.lyricLines(), tick, this.score?.tpb);
   }
 
   getMeasures(start, end) {
@@ -541,26 +551,23 @@ export class ChoirPlayer {
     const total = this.score.measures.length;
     const s = Math.max(1, parseInt(start, 10) || 1);
     const e = Math.min(total, parseInt(end, 10) || total);
-    const vocalTrack =
-      this.tracks.find((t) => t.role === 'soprano' && t.lyrics.length) ||
-      this.tracks.find((t) => t.role !== 'piano' && t.lyrics.length) ||
-      this.tracks.find((t) => t.lyrics.length);
-
-    const byBar = new Map();
-    if (vocalTrack) {
-      for (const l of vocalTrack.lyrics) {
+    const byBar = presentVoices(this.score.voices, this.tracks).filter((v) => v.track != null).map((v) => {
+      const bars = new Map();
+      for (const l of this.tracks[v.track].lyrics) {
         if ((l.verse || 0) !== 0) continue;
-        if (!byBar.has(l.measure)) byBar.set(l.measure, []);
-        byBar.get(l.measure).push(l);
+        if (!bars.has(l.measure)) bars.set(l.measure, []);
+        bars.get(l.measure).push(l);
       }
-    }
+      return bars;
+    });
 
     const list = [];
     for (let i = s - 1; i < e; i++) {
       const m = this.score.measures[i];
       const ks = keySignatureLabel(m.fifths, m.mode);
-      const syls = byBar.get(m.number) || [];
-      const lyrics = joinSyllables(syls);
+      // Parts that sing other words in this bar follow after a slash.
+      const texts = byBar.map((bars) => joinSyllables(bars.get(m.number) || [])).filter(Boolean);
+      const lyrics = texts.filter((x, k) => !texts.some((y, j) => (j < k ? y.includes(x) : j > k && y !== x && y.includes(x)))).join(' / ');
       list.push({
         number: m.number,
         timeSig: `${m.num}/${m.den}`,
@@ -1500,7 +1507,7 @@ export class ChoirPlayer {
     const bpm = Math.round(baseBpm * (this.tempoPct / 100) * 10) / 10;
     const ks = curM ? keySignatureLabel(curM.fifths, curM.mode) : keySignatureLabel(0, 'major');
     const timeSig = curM ? `${curM.num}/${curM.den}` : '4/4';
-    const { current: curLy, next: nextLy } = this.currentLyrics(tick);
+    const { cur: curLy, next: nextLy } = this.lyricsAt(tick);
     const shown = shownParts(this.tracks);
     const unmuted = shown.filter((t) => !t.mute);
     const soloIdx = unmuted.length === 1 && shown.length > 1 ? unmuted[0].index : -1;
@@ -1576,9 +1583,9 @@ export class ChoirPlayer {
       keyLabel: ks.name,
       keyName: ks.name,
       timeSig,
-      currentLyric: curLy ? curLy.text : '',
+      currentLyric: curLy.map((l) => l.text).join(' / '),
       nextLyric: nextLy ? nextLy.text : '',
-      currentLyricLine: curLy,
+      currentLyricLines: curLy,
       nextLyricLine: nextLy,
       position: { measure, tick },
       from: this.fromMeasure,
@@ -1674,6 +1681,7 @@ export class ChoirPlayer {
       loadFile: (file) => this.loadFile(file),
       loadDemo: (variant) => this.loadDemo(variant),
       getScore: () => this.getScore(),
+      lyricsAt: (tick) => this.lyricsAt(tick),
       getMeasures: (start, end) => this.getMeasures(start, end),
       listTracks: () => this.state().tracks,
       currentMeasure: () => this.currentMeasure(),

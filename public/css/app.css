@@ -1071,6 +1071,35 @@ body[data-playing="true"] .stage-beam {
   text-shadow: 0 2px 14px var(--lyric-shadow);
 }
 
+/* Parts that sing different words at the same time: a line for each, after who sings it. */
+.ly-cur.is-shared {
+  font-size: max(16px, calc(var(--ly-size) * 0.72 * var(--ly-fit, 1)));
+}
+
+.ly-voice + .ly-voice {
+  margin-top: 0.2em;
+}
+
+.ly-who {
+  display: inline-block;
+  margin-right: 0.8em;
+  padding: 0.2em 0.7em;
+  border: 1px solid var(--who);
+  border-radius: 999px;
+  background: var(--stage-chip);
+  color: var(--ink);
+  font-size: max(12px, 0.4em);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-shadow: none;
+  vertical-align: middle;
+}
+
+.ly-next .ly-who {
+  font-size: 12px;
+}
+
 body[data-lyric-size="s"] .ly-cur {
   --ly-size: clamp(24px, 3.6vw, 42px);
 }
