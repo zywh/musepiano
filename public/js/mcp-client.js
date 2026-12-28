@@ -531,6 +531,7 @@ export class McpClient {
     const { id, method, params } = msg;
     try {
       const { result, summary } = await this._dispatchRpcMethod(method, params);
+      delete result?.timbres; // Long, and karaoke_mixer lists them for whoever needs them
       this._recordLog(method, summary, true);
       this._send({ type: 'response', id, ok: true, result });
     } catch (err) {
@@ -573,8 +574,7 @@ export class McpClient {
             drumStyle: { type: 'string', enum: ['auto', 'ballad', 'pop', 'rock', 'disco', 'bossa', 'swing'] },
             guide: { type: 'string', enum: ['off', 'female', 'male'], description: 'Karaoke guide voice.' },
             guideStyle: { type: 'string', enum: ['hum', 'sing'], description: "'sing' is a realistic voice that sings the lyrics; the first use downloads about 450 MB." },
-            instrument: { type: 'string', description: 'Karaoke main accompaniment instrument.' },
-            instrument2: { type: 'string', description: "Karaoke second instrument, or 'none'." }
+            instrument: { type: 'string', description: 'Karaoke main accompaniment instrument.' }
           }
         },
         execute: async (params) => (await this._dispatchRpcMethod('applyCommand', params)).result

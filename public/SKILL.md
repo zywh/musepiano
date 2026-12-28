@@ -21,7 +21,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
   - **Score view** (`view: 'score'`): live-synced staff notation with part badges, active-note highlighting, lyrics, and click-to-jump measures.
   - **Karaoke view** (`view: 'karaoke'`): atmospheric animated concert-stage background with large synced lyrics and smooth syllable sweep.
   - **Always-on live piano keyboard**: docked persistently at the bottom above the transport bar in **both** views, lighting up live as notes sound.
-  - **Profiles** (in **Setup → Profiles**): built-in presets `choir-midi` (Choir Rehearsal MIDI), `choir-audio` (Choir Practice Speakers), and `karaoke` (Karaoke Sing-Along), plus custom saved profiles.
+  - **Profiles** (in **Setup → General**): built-in presets `choir-midi` (Choir Rehearsal MIDI), `choir-audio` (Choir Practice Speakers), and `karaoke` (Karaoke Sing-Along), plus custom saved profiles.
 - **Audio output**: defaults to MIDI device (`output: 'auto'` prefers MIDI, falls back to built-in audio). For laptop speakers / built-in audio, set `output: 'audio'`.
   Supports MIDI/KAR, MuseScore, MusicXML, Guitar Pro, ABC, MEI, Humdrum and UltraStar files and built-in 4-part SATB demos (`piano_load_song` with `demo: true`, optional `lang: 'zh'|'en'`).
 - **Karaoke rooms**: several people can open the same room and share one song queue. One page (the stage) makes the sound; the others are remote controls. For the next or previous **song**, use `karaoke_queue`; `piano_control` `next`/`prev` change the voice **part**.
@@ -59,15 +59,15 @@ Available MCP tools:
    - `transpose`: `-12–12` semitones from the original key (`0` = original)
    - `click`: `boolean`
    - `output`: `'auto' | 'midi' | 'audio'`
-   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part
+   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`, or any other of the 128 General MIDI instruments: ids in `instruments` of `karaoke_mixer`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part
    - `masterVol`: `0–100`
    - `view`: `'karaoke' | 'score'`
    - `lang`: `'zh' | 'en'` (switch UI language)
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
-   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (guide voice: `'off' | 'female' | 'male'`), `guideStyle` (`'hum'`, or `'sing'` for a realistic voice that sings the lyrics; its first use downloads about 450 MB to the computer that makes the sound, so say so before you turn it on; `karaoke.singing` in the state shows the progress), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
-   - `off`, `on`: turn single instruments or voices off and on, by the names in `piano_list_tracks`: `off: ['violin']` (all violins), `off: ['all'], on: ['cello']` (only the cello). The rest stay as they are. Use the score's own names, such as `小提琴`. In Karaoke also `'drums'` and `'guide'`.
-   - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
+   - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (guide voice: `'off' | 'female' | 'male'`), `guideStyle` (`'hum'`, or `'sing'` for a realistic voice that sings the lyrics; its first use downloads about 450 MB to the computer that makes the sound, so say so before you turn it on; `karaoke.singing` in the state shows the progress), `guideVol` (`0–100`), `instrument` (timbre)
+   - `off`, `on`: turn single instruments or voices off and on, by the names in `piano_list_tracks`: `off: ['violin']` (all violins), `off: ['all'], on: ['cello']` (only the cello). The rest stay as they are. The instrument that a part plays works too, in English or Chinese. In Karaoke also `'drums'` and `'guide'`.
+   - `tracks`: `[{ index, mute, vol, timbre }]` changes single tracks (each part plays one sound); `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
    - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).
 3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), `theme` (`dark` | `light`), or `profile` without restarting playback.
@@ -140,7 +140,7 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | close the room / 关闭房间 | `karaoke_close_room({})`, ask, then `karaoke_close_room({ confirm: true })` |
 | how do others join / 怎么邀请 | `karaoke_room({})`, then share `roomLink` |
 | drums off / 关掉鼓 | `piano_control({ action: 'status', drum: false })` |
-| add a violin / 加小提琴 | `piano_control({ action: 'status', instrument2: 'violin' })` |
+| add a violin / 加小提琴 | `karaoke_mixer({ add: [{ instrument: 'violin' }] })` |
 | hum the tune, man's voice / 男声导唱 | `piano_control({ action: 'status', guide: 'male', guideStyle: 'hum' })` |
 | sing the words with a real voice / 用真人声唱 | `piano_control({ action: 'status', guide: 'female', guideStyle: 'sing' })` |
 | add a cello bass line / 加大提琴低音 | `karaoke_mixer({ add: [{ instrument: 'cello', plays: 'bass' }] })` |

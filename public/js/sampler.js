@@ -137,7 +137,7 @@ export function parseSoundfont(text) {
   });
 }
 const soundfontSource = (name, loops) => ({
-  gain: 5 * WEB_GAIN, release: 0.2, linear: true, loops, // These recordings are quiet, and last 3 seconds
+  gain: 5 * WEB_GAIN, release: 0.2, linear: true, loops, chromatic: true, // These recordings are quiet, and last 3 seconds
   samples: async () => {
     const url = `https://gleitz.github.io/midi-js-soundfonts/MusyngKite/${name}-${playsOgg() ? 'ogg' : 'mp3'}.js`;
     const samples = parseSoundfont(await (await fetchFromWeb(url)).text());
@@ -147,11 +147,20 @@ const soundfontSource = (name, loops) => ({
   bytes: async (s) => Uint8Array.from(atob(s.data), (c) => c.charCodeAt(0)).buffer,
 });
 
+const MAX_RECORDINGS = 130; // About 1.2 MB each once decoded
+
+/** How far apart the recordings have to be so that all instruments together, given their pitches, fit in memory. */
+export function spacingFor(pitches) {
+  const count = (gap) => pitches.reduce((sum, list) => sum + new Set(list.map((p) => Math.round(p / gap))).size, 0);
+  return [1, 2, 3, 4, 5].find((gap) => count(gap) <= MAX_RECORDINGS) ?? 6;
+}
+
 /** The recordings of one instrument, shared by all the parts that play it. */
 export class SoundBank {
   constructor(ctx, sources) {
     this.ctx = ctx;
     this.sources = sources; // The first one that works is used
+    this.spacing = 1;
     this.reset();
   }
 
@@ -170,16 +179,23 @@ export class SoundBank {
     this.ready = new Map(); // sample -> { buffer, loop }
   }
 
+  /** With a spacing of 3, a source that has every semitone uses each third one, and plays its neighbours with it. */
+  get usable() {
+    if (!this.source.chromatic || this.spacing === 1) return this.samples;
+    return this.samples.filter((s) => s.pitch % this.spacing === 0);
+  }
+
   /** The recordings that some notes, given as [pitch, velocity], are played with. */
   needed(notes) {
-    return new Set(notes.map(([note, velocity]) => pickSample(this.samples, note, velocity, this.source.loudnessFirst)));
+    const { usable } = this;
+    return new Set(notes.map(([note, velocity]) => pickSample(usable, note, velocity, this.source.loudnessFirst)));
   }
 
   /** What to play a note with now: its own recording, or a close one while that is loading. */
   find(note, velocity) {
     if (!this.samples) return null;
     const pick = (list) => pickSample(list, note, velocity, this.source.loudnessFirst);
-    const best = pick(this.samples);
+    const best = pick(this.usable);
     if (this.ready.has(best)) return best;
     const near = pick(this.ready.keys());
     return near && Math.abs(near.pitch - best.pitch) <= 4 ? near : null;

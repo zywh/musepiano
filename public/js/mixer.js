@@ -66,3 +66,10 @@ export class AutoBalance {
     return trims;
   }
 }
+
+/** Every part plays one sound. Older clients may still ask for a second one, and must hear that it was not added. */
+export function refuseSecondSound(...wanted) {
+  if (wanted.some((id) => id && !/(^|:)(none)?$/.test(String(id)))) {
+    throw new Error('Each part plays one sound. To have another instrument play along in Karaoke, add it with karaoke_mixer.');
+  }
+}

@@ -1,38 +1,8 @@
 import { DrumSynth, DRUM_KITS, DRUM_TIMBRES } from './drums.js';
 import { HumVoice } from './hum.js';
-import { SampledInstrument, SoundBank } from './sampler.js';
+import { SampledInstrument, SoundBank, isRecorded, spacingFor } from './sampler.js';
 import { NEUTRAL_STRIP } from './mixer.js';
-
-export const INSTRUMENTS = {
-  'grand-piano': ['Grand Piano', '', 'Keys'],
-  epiano: ['Electric Piano', 'electric_piano_1', 'Keys'],
-  organ: ['Church Organ', 'church_organ', 'Keys'],
-  accordion: ['Accordion', 'accordion', 'Keys'],
-  musicbox: ['Music Box', 'music_box', 'Keys'],
-  vibraphone: ['Vibraphone', 'vibraphone', 'Keys'],
-  choir: ['Choir Aahs', 'choir_aahs', 'Voices'],
-  oohs: ['Voice Oohs', 'voice_oohs', 'Voices'],
-  strings: ['Strings', 'string_ensemble_1', 'Strings'],
-  violin: ['Violin', 'violin', 'Strings'],
-  viola: ['Viola', 'viola', 'Strings'],
-  cello: ['Cello', 'cello', 'Strings'],
-  pizzicato: ['Pizzicato', 'pizzicato_strings', 'Strings'],
-  harp: ['Harp', 'orchestral_harp', 'Strings'],
-  guitar: ['Nylon Guitar', 'acoustic_guitar_nylon', 'Strings'],
-  bass: ['Acoustic Bass', 'acoustic_bass', 'Strings'],
-  flute: ['Flute', 'flute', 'Winds'],
-  clarinet: ['Clarinet', 'clarinet', 'Winds'],
-  oboe: ['Oboe', 'oboe', 'Winds'],
-  sax: ['Alto Sax', 'alto_sax', 'Winds'],
-  trumpet: ['Trumpet', 'trumpet', 'Winds'],
-  horn: ['French Horn', 'french_horn', 'Winds'],
-  shakuhachi: ['Bamboo Flute (shakuhachi)', 'shakuhachi', 'East Asian'],
-  koto: ['Zither (koto)', 'koto', 'East Asian'],
-  dulcimer: ['Dulcimer', 'dulcimer', 'East Asian'],
-  pad: ['Warm Pad', 'pad_2_warm', 'Synth'],
-  'drum-kit': ['Acoustic Drum Kit', '', 'Percussion'],
-  'electronic-drums': ['Electronic Drum Kit', '', 'Percussion'],
-};
+import { GM_NUMBERS, INSTRUMENTS, LEVEL_DB, SUSTAINED } from './instruments.js';
 
 export const TIMBRES = {};
 export const GM_PROGRAMS = {};
@@ -41,53 +11,26 @@ Object.entries(INSTRUMENTS).forEach(([id, [label, gm]]) => {
   if (gm) GM_PROGRAMS[id] = gm;
 });
 
-// Loudness of each instrument's samples (dB RMS over the first second, averaged
-// over notes 48-76 at velocity 90). They differ by up to 20 dB, so an added layer
-// is levelled against its part's main instrument; otherwise e.g. violin is
-// inaudible under grand piano.
-const LEVEL_DB = {
-  'grand-piano': -24.1, epiano: -26.1, organ: -25.1, accordion: -34.5, musicbox: -35.8, vibraphone: -32.7,
-  choir: -30.1, oohs: -28.9, strings: -25, violin: -36, viola: -33.4, cello: -30.2, pizzicato: -39.6,
-  harp: -33.6, guitar: -35.2, bass: -31.7, flute: -29.8, clarinet: -27, oboe: -30.5, sax: -25.9,
-  trumpet: -31.5, horn: -30.2, shakuhachi: -22.9, koto: -30.4, dulcimer: -42.7, pad: -24.2,
-};
-// Sounds that last as long as the player holds the note.
-const SUSTAINED = new Set(['organ', 'accordion', 'choir', 'oohs', 'strings', 'violin', 'viola', 'cello',
-  'flute', 'clarinet', 'oboe', 'sax', 'trumpet', 'horn', 'shakuhachi', 'pad']);
-const LAYER_BLEND = 0.8; // layer sits just under the main instrument
-
-export function layerGain(timbre, layer) {
-  const diff = (LEVEL_DB[timbre] ?? -30) - (LEVEL_DB[layer] ?? -30);
-  return Math.max(0.15, Math.min(5, LAYER_BLEND * Math.pow(10, diff / 20)));
-}
-
 /** Evens out the instruments for a channel of its own, so that equal faders sound about equally loud. */
 export const evenGain = (timbre) => Math.max(0.3, Math.min(3, Math.pow(10, (-28 - (LEVEL_DB[timbre] ?? -30)) / 20)));
 
-// General MIDI program numbers (from 0), for instruments that the app adds itself on a MIDI device.
-export const GM_NUMBERS = {
-  'grand-piano': 0, epiano: 4, organ: 19, accordion: 21, musicbox: 10, vibraphone: 11, choir: 52, oohs: 53, strings: 48,
-  violin: 40, viola: 41, cello: 42, pizzicato: 45, harp: 46, guitar: 24, bass: 32, flute: 73, clarinet: 71, oboe: 68,
-  sax: 65, trumpet: 56, horn: 60, shakuhachi: 77, koto: 107, dulcimer: 15, pad: 89,
+/** Brings quiet instruments up towards the choir, so that a violin part is not lost under the piano. */
+export const partGain = (timbre) => {
+  const level = LEVEL_DB[timbre] ?? -30;
+  return Math.max(0.5, Math.min(3, Math.pow(10, (Math.max(-30, Math.min(-24, level)) - level) / 20)));
 };
 
 export const MIXES = {
   choir: { label: 'Choir + piano', voices: ['choir'], piano: 'grand-piano' },
-  strings: { label: 'String ensemble', voices: ['violin', 'viola', 'cello'], piano: 'grand-piano', pianoLayer: 'strings' },
-  orchestra: { label: 'Orchestra', voices: ['flute', 'oboe', 'clarinet', 'horn'], voiceLayer: 'strings', piano: 'harp', pianoLayer: 'strings' },
-  band: { label: 'Soft band', voices: ['sax', 'clarinet'], piano: 'epiano', pianoLayer: 'guitar' },
-  eastern: { label: 'East Asian', voices: ['shakuhachi', 'violin'], piano: 'koto', pianoLayer: 'dulcimer' },
-  dreamy: { label: 'Dreamy', voices: ['oohs'], voiceLayer: 'pad', piano: 'musicbox', pianoLayer: 'pad' },
+  strings: { label: 'String ensemble', voices: ['violin', 'viola', 'cello'], piano: 'grand-piano' },
+  orchestra: { label: 'Orchestra', voices: ['flute', 'oboe', 'clarinet', 'horn'], piano: 'harp' },
+  band: { label: 'Soft band', voices: ['sax', 'clarinet'], piano: 'epiano' },
+  eastern: { label: 'East Asian', voices: ['shakuhachi', 'violin'], piano: 'koto' },
+  dreamy: { label: 'Dreamy', voices: ['oohs'], piano: 'musicbox' },
 };
 
 export function isPianoName(name) {
   return /piano|钢琴|grand/i.test(name || '');
-}
-
-export function defaultTimbreFor(name) {
-  if (isPianoName(name)) return 'grand-piano';
-  if (/soprano|alto|tenor|bass|女高|女低|男高|男低|男中|voice|choir|vocal|声部/i.test(name || '')) return 'choir';
-  return 'strings';
 }
 
 export function panFor(name, i) {
@@ -133,6 +76,7 @@ export class AudioEngine {
     this.oscVoices = new Map();
 
     this.banks = new Map(); // Timbre to its recordings, shared by all channels
+    this.spacing = 1; // Semitones between the recordings in use, see SoundBank.thin
     this.instruments = new Map(); // `channel|timbre` to what plays it
 
     this.drums = null;
@@ -417,11 +361,6 @@ export class AudioEngine {
     this.midiOut.send([0xb0 | ch, control, value]);
   }
 
-  /** Give a channel back to the song after an added instrument used it. */
-  resetProgram(ch) {
-    if (this.midiOut && this.sentPrograms.get(`${this.midiOut.id}:${ch}`)) this.sendProgram(ch, 0);
-  }
-
   playDrum(pitch, velocity, whenMs, durMs, vol) {
     if (this.usingSynth()) {
       this.drumSend(pitch, velocity, whenMs, 'drum', vol);
@@ -545,6 +484,7 @@ export class AudioEngine {
   bank(timbre) {
     if (!this.banks.has(timbre)) {
       this.banks.set(timbre, SoundBank.for(this.ctx, timbre, GM_PROGRAMS[timbre] || 'choir_aahs', SUSTAINED.has(timbre)));
+      this.banks.get(timbre).spacing = this.spacing;
     }
     return this.banks.get(timbre);
   }
@@ -564,18 +504,18 @@ export class AudioEngine {
     return trackIdx == null ? TEST_NOTES : this.notesOf(trackIdx);
   }
 
-  async preloadTrack(trackIdx, timbre, layer = '', trackName = '', trackVol = 0.8) {
+  async preloadTrack(trackIdx, timbre, trackName = '', trackVol = 0.8) {
     if (DRUM_TIMBRES[timbre]) { // Synthesised, so there is nothing to download
       this.onTrackLoadState?.(trackIdx, 'ready');
       return true;
     }
     if (!this.ensureContext()) return false;
     const notes = this.neededNotes(trackIdx);
-    const banks = [timbre, layer].filter(Boolean).map((t) => this.getInstrument(trackIdx, t, trackName, trackVol).inst.bank);
+    const { bank } = this.getInstrument(trackIdx, timbre, trackName, trackVol).inst;
     try {
-      if (!banks.every((b) => b.has(notes))) {
+      if (!bank.has(notes)) {
         this.onTrackLoadState?.(trackIdx, 'loading');
-        await Promise.all(banks.map((b) => b.load(notes)));
+        await bank.load(notes);
       }
       this.onTrackLoadState?.(trackIdx, 'ready');
       return true;
@@ -592,16 +532,20 @@ export class AudioEngine {
       if (!notes.has(timbre)) notes.set(timbre, []);
       for (const n of this.neededNotes(id)) notes.get(timbre).push(n);
     };
-    tracks.forEach((tr, i) => [tr.timbre, tr.layer].filter(Boolean).forEach((t) => want(t, i)));
+    tracks.forEach((tr, i) => want(tr.timbre, i));
     this.instruments.forEach((rec, key) => {
       const [id, timbre] = key.split('|');
       const tr = tracks[id];
-      if (/^\d+$/.test(id) && timbre !== tr?.timbre && timbre !== tr?.layer) {
+      if (/^\d+$/.test(id) && timbre !== tr?.timbre) {
         this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
         this.instruments.delete(key);
       } else if (!tr && id !== 'test') want(timbre, id);
     });
+    // A song for a whole orchestra would fill the memory of a phone.
+    const pitches = [...notes].filter(([timbre]) => !isRecorded(timbre) && GM_PROGRAMS[timbre]).map(([, list]) => list.map(([pitch]) => pitch));
+    this.spacing = spacingFor(pitches);
     this.banks.forEach((bank, timbre) => {
+      bank.spacing = this.spacing;
       if (notes.has(timbre)) bank.keep(notes.get(timbre));
       else this.banks.delete(timbre);
     });
@@ -613,7 +557,7 @@ export class AudioEngine {
     if (!this.ensureContext()) return false;
     this.configureTracks(tracks);
     this.freeUnused(tracks);
-    const loaded = await Promise.all(tracks.map((tr, i) => this.preloadTrack(i, tr.timbre, tr.layer, tr.name, tr.vol)));
+    const loaded = await Promise.all(tracks.map((tr, i) => this.preloadTrack(i, tr.timbre, tr.name, tr.vol)));
     return loaded.every(Boolean);
   }
 
@@ -741,7 +685,7 @@ export class AudioEngine {
     }
   }
 
-  emit(msg, whenMs, trackIdx = null, timbre = 'grand-piano', layer = '', meta = null) {
+  emit(msg, whenMs, trackIdx = null, timbre = 'grand-piano', meta = null) {
     const cmd = msg[0] & 0xf0;
     const ch = msg[0] & 15;
     const pitch = msg[1];
@@ -771,22 +715,16 @@ export class AudioEngine {
         if (cmd === 0x90 && velocity > 0) this.drumSend(pitch, velocity, ts, trackIdx, 0.8, DRUM_TIMBRES[timbre]);
       } else if (timbre !== 'click') {
         const rec = this.instruments.get(`${trackIdx == null ? 'test' : trackIdx}|${timbre}`);
-        if (rec) this.setInstrumentGain(rec, meta?.gain ?? 1);
+        if (rec) this.setInstrumentGain(rec, meta?.gain ?? partGain(timbre));
         // Until its recording is here, a note is played with a simple tone. Its end goes to both.
         const played = !!rec && this.sendToInstrument(rec, msg, ts);
         if (!played) this.oscSend(msg, ts, trackIdx);
-        if (layer && layer !== timbre && trackIdx != null) {
-          const layRec = this.instruments.get(`${trackIdx}|${layer}`);
-          if (layRec) {
-            this.setInstrumentGain(layRec, layerGain(timbre, layer));
-            this.sendToInstrument(layRec, msg, ts);
-          }
-        }
       } else {
         this.oscSend(msg, ts, trackIdx);
       }
     } else if (this.midiOut) {
       if (cmd === 0x90 && DRUM_TIMBRES[timbre]) this.sendProgram(9, DRUM_KITS[DRUM_TIMBRES[timbre]], ts);
+      else if (cmd === 0x90 && ch !== 9 && trackIdx != null && timbre in GM_NUMBERS) this.sendProgram(ch, GM_NUMBERS[timbre], ts);
       this.midiOut.send(msg, ts);
     }
   }
