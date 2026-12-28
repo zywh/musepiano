@@ -17,7 +17,8 @@ export function partColors(tracks) {
   const colors = roles.map((role, i) => (roles.indexOf(role) === i && ROLE_COLORS[role]) || '');
   const free = PALETTE.filter((color) => !colors.includes(color));
   let next = 0;
-  const chosen = colors.map((color, i) => tracks[i].color || color || (tracks[i].copyOf != null ? '' : next < free.length ? free[next++] : PALETTE[next++ % PALETTE.length]));
+  const usual = colors.map((color, i) => color || (tracks[i].copyOf != null ? '' : next < free.length ? free[next++] : PALETTE[next++ % PALETTE.length]));
+  const chosen = usual.map((color, i) => tracks[i].color || color);
   // Copies come last, so that adding one never changes another part's colour.
   return chosen.map((color, i) => color || (chosen[i] = PALETTE.find((c) => !chosen.includes(c)) || PALETTE[i % PALETTE.length]));
 }

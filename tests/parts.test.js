@@ -167,3 +167,22 @@ test('over MIDI, a removed part falls silent at once, and a copy never shares a 
   player.emitScoreNote(player.flatEvents.find((e) => e.track === copy.index), copy, 0, 1);
   assert.equal(sent.length, 0);
 });
+
+test('a chosen colour leaves the usual colours of other instruments as they were', () => {
+  const tracks = [0, 1, 2].map((index) => ({ index, role: 'other' }));
+  const usual = partColors(tracks);
+  tracks[0].color = '#ffffff';
+  assert.deepEqual(partColors(tracks), ['#ffffff', usual[1], usual[2]]);
+});
+
+test('removing a part ends the simple tones that stand in for its recording, and no others', async () => {
+  const player = await open();
+  const ended = [];
+  player.audio.ctx = { currentTime: 0 };
+  player.audio.usingSynth = () => false; // Nothing to load here
+  player.audio.releaseOscVoice = (v) => ended.push(v);
+  player.audio.oscVoices = new Map([['0:0:60', 'soprano'], ['1:1:57', 'alto'], ['10:1:57', 'other']]);
+  player.dropPart(1);
+  assert.deepEqual(ended, ['alto']);
+  assert.equal(player.audio.oscVoices.size, 2);
+});
