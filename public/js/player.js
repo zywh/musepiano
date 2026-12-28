@@ -432,7 +432,9 @@ export class ChoirPlayer {
     const same = (keys) => parts.length === this.tracks.length && parts.every((from, i) => keys.every((k) => from[k] === this.tracks[i][k]));
     const looks = ['label', 'color', 'order', 'removed'];
     if (same([...looks, 'copyOf', 'copyNo'])) return false;
-    if (!same(['copyOf', 'copyNo'])) {
+    // A copy that was removed has lost its notes.
+    const back = parts.some((from, i) => from.copyOf != null && !from.removed && this.tracks[i]?.removed);
+    if (back || !same(['copyOf', 'copyNo'])) {
       this.dropCopies();
       for (const from of parts) if (from.copyOf != null) this.addCopy({ source: from.copyOf, timbre: from.timbre, copyNo: from.copyNo });
     }

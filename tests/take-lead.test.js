@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shownParts } from '../public/js/parts.js';
 import { ChoirPlayer } from '../public/js/player.js';
 
 const NAMES = ['Soprano', 'Piano'];
@@ -110,4 +111,40 @@ test('an instrument added after the lead moved gets an id of its own', async () 
   const ids = phone.mixer.added.map((a) => a.id);
   assert.equal(ids.length, 2);
   assert.equal(new Set(ids).size, 2);
+});
+
+test('after any changes to the parts, a device that plays along has the same parts, sounds and notes', async () => {
+  let seed = 7;
+  const pick = (n) => { seed = (seed * 48271) % 2147483647; return Math.floor((seed / 2147483647) * n); };
+  const main = await device('karaoke');
+  const phone = await device('karaoke');
+  const parts = (player) => shownParts(player.tracks).map((tr) => [tr.index, tr.copyOf, tr.copyNo, tr.label, tr.timbre, tr.mute, player.flatEvents.filter((e) => e.track === tr.index).length]);
+  phone.mirror(main.state());
+  for (let i = 0; i < 300; i++) {
+    const shown = shownParts(main.tracks);
+    const some = `part${shown[pick(shown.length)].index + 1}`;
+    const change = [
+      { parts: { add: [{ copyOf: `part${1 + pick(2)}`, timbre: ['flute', 'cello', 'violin'][pick(3)] }] } },
+      { parts: { remove: [some] } },
+      { parts: { restore: ['part1'] } },
+      { parts: { change: [{ part: some, name: `N${i}`, position: 1 + pick(3) }] } },
+      { off: [some] },
+      { parts: { reset: true } },
+    ][pick(20) ? pick(5) : 5];
+    await main.applyCommand(change).catch(() => {}); // Such as removing the last part
+    if (pick(3)) phone.mirror(main.state());
+    else continue;
+    assert.deepEqual(parts(phone), parts(main), `after change ${i}: ${JSON.stringify(change)}`);
+  }
+});
+
+test('a copy that takes the place of a removed one has its notes', async () => {
+  const main = await device('karaoke');
+  const phone = await device('karaoke');
+  const change = async (parts) => { await main.applyCommand({ parts }); phone.mirror(main.state()); };
+  await change({ add: [{ copyOf: 'part1', timbre: 'flute' }, { copyOf: 'part2', timbre: 'cello' }] });
+  await change({ remove: ['part3'] });
+  await change({ add: [{ copyOf: 'part1', timbre: 'violin' }] });
+  assert.equal(phone.tracks[2].removed, false);
+  assert.equal(phone.flatEvents.filter((e) => e.track === 2).length, main.flatEvents.filter((e) => e.track === 2).length);
 });
