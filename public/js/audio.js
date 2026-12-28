@@ -580,6 +580,11 @@ export class AudioEngine {
     if (rec) this.sendToInstrument(rec, [0xb0, 123, 0], performance.now());
   }
 
+  /** Ends the notes that a MIDI device is holding on a channel. */
+  silenceMidi(channel) {
+    if (channel != null && this.midiOut && !this.usingSynth()) this.midiOut.send([0xb0 | channel, 123, 0]);
+  }
+
   setInstrumentGain(rec, gain) {
     if (!rec.level || rec.gain === gain) return;
     rec.gain = gain;

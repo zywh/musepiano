@@ -756,7 +756,7 @@ function updateTrackRow(row, { name, color, pct, muted, soloed = false, timbre, 
   row.classList.toggle('muted', muted);
   // Only what needs attention is shown: a sound that is ready says nothing.
   const badge = row.querySelector('.track-badge');
-  const note = { loading: 'loadLoading', failed: 'loadSynth' }[loadState];
+  const note = { loading: 'loadLoading', failed: 'loadSynth', 'no-channel': 'mixNoChannel' }[loadState];
   badge.dataset.state = loadState;
   badge.textContent = note ? t(note, lang) : '';
 }

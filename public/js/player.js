@@ -618,6 +618,7 @@ export class ChoirPlayer {
       : Math.max(1, Math.min(127, Math.round(ev.vel * tr.vol)));
     const drums = isDrums(tr);
     const ch = drums ? 9 : ev.ch;
+    if (ch == null && !this.audio.usingSynth()) return; // The built-in sound keeps parts apart by itself
     // Drum notes name a sound, so changing the key must not move them.
     const pitch = drums ? ev.basePitch : ev.pitch;
     const offMs = onMs + Math.max(0.05, durSec) * 1000;
@@ -869,6 +870,9 @@ export class ChoirPlayer {
     this.tracks[i].removed = true;
     this.mixer.solos.delete(`part${i + 1}`);
     this.audio.stopTimbre(i, this.tracks[i].timbre);
+    const channelOf = (tr) => (isDrums(tr) ? 9 : tr.channel);
+    const channel = channelOf(this.tracks[i]);
+    if (!shownParts(this.tracks).some((tr) => channelOf(tr) === channel)) this.audio.silenceMidi(channel);
     if (this.tracks[i].copyOf != null) this.replaceEvents(this.flatEvents.filter((e) => e.track !== i));
   }
 
@@ -888,7 +892,7 @@ export class ChoirPlayer {
     const others = this.tracks.filter((tr) => tr.index !== index);
     const numbers = others.filter((tr) => tr.copyOf === source && !tr.removed).map((tr) => tr.copyNo);
     const used = new Set(others.filter((tr) => !tr.removed || tr.copyOf == null).map((tr) => tr.channel));
-    const channel = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].find((c) => !used.has(c)) ?? src.channel;
+    const channel = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].find((c) => !used.has(c)) ?? null; // Two sounds on one channel would change each other
     if (free >= 0) this.audio.dropChannel(index);
     this.tracks[index] = {
       ...src, ...NOT_CUSTOMIZED, index, channel, label, color,
@@ -1550,7 +1554,7 @@ export class ChoirPlayer {
         timbre: t.timbre,
         percussion: isDrums(t),
         percussionPart: t.percussion,
-        loadState: t.loadState || '',
+        loadState: t.channel == null && !this.audio.usingSynth() ? 'no-channel' : t.loadState || '',
         notes: t.notes.length,
         lyrics: t.lyrics.length,
         active: this.playing && t.lastOn > 0 && now - t.lastOn < 350,

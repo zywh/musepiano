@@ -147,3 +147,23 @@ test("generated drums do not replace the song's own drums that were removed, and
   player.setKaraoke({ drum: true });
   assert.equal(shown(player), 'Soprano, Piano');
 });
+
+test('over MIDI, a removed part falls silent at once, and a copy never shares a channel', async () => {
+  const player = await open();
+  const sent = [];
+  player.audio.usingSynth = () => false;
+  player.audio.midiOut = { send: (msg) => sent.push(msg) };
+  const { channel } = player.tracks[1];
+  await parts(player, { remove: ['alto'] });
+  assert.ok(sent.some((m) => m[0] === (0xb0 | channel) && m[1] === 123));
+  await parts(player, { restore: ['alto'] });
+  player.tracks.push(...[4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].map((c, i) => ({ ...player.tracks[0], index: 4 + i, order: 4 + i, channel: c, name: `P${c}` })));
+  player.tracks.slice(0, 4).forEach((tr, i) => { tr.channel = i; });
+  await parts(player, { add: [{ copyOf: 'alto', timbre: 'flute' }] });
+  const copy = player.tracks.at(-1);
+  assert.equal(copy.channel, null);
+  assert.equal(player.state().tracks.at(-1).loadState, 'no-channel');
+  sent.length = 0;
+  player.emitScoreNote(player.flatEvents.find((e) => e.track === copy.index), copy, 0, 1);
+  assert.equal(sent.length, 0);
+});
