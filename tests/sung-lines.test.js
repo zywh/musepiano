@@ -53,6 +53,11 @@ test('parts that hold the same words for different times still share one line', 
   assert.deepEqual(lines(player), ['Soprano+Alto: 荣耀归于你']);
 });
 
+test('an echo of words that were sung together is shown', async () => {
+  const player = await open(['Soprano', '你 为 我 来 | - - - -'], ['Bass', '你 为 我 来 | . 为 我 .']);
+  assert.deepEqual(lines(player), ['Soprano+Bass: 你为我来', 'Bass: 为我']);
+});
+
 test('the same words a bar later are a line of their own', async () => {
   const player = await open(['Soprano', '仰 瞻 圣 范 | - - - .'], ['Bass', '. . . . | 仰 瞻 圣 范']);
   assert.deepEqual(stage(player, 5), ['仰瞻圣范', '仰瞻圣范']);

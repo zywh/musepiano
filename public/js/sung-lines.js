@@ -14,7 +14,7 @@ export function presentVoices(voices, tracks) {
 }
 
 /**
- * For each syllable of a line, whether the other part sings the same one with it, give or take a beat.
+ * For each syllable of a line, the place in `words` where the other part sings the same one with it, give or take a beat, or -1.
  * Parts that began the words together may hold them for different times, so what follows may be further apart.
  */
 function sharedWith(line, words, tpb) {
@@ -23,7 +23,7 @@ function sharedWith(line, words, tpb) {
     const follows = last >= 0 && words[last + 1];
     if (follows && follows.key === bare(s.text) && Math.abs(follows.tick - s.tick) <= tpb * 4) {
       from = ++last + 1;
-      return true;
+      return last;
     }
     last = -1;
     while (from < words.length && words[from].tick < s.tick - tpb) from++;
@@ -31,10 +31,10 @@ function sharedWith(line, words, tpb) {
       if (words[i].key === bare(s.text)) {
         last = i;
         from = i + 1;
-        return true;
+        return i;
       }
     }
-    return false;
+    return -1;
   });
 }
 
@@ -50,8 +50,11 @@ function ownWords(line, shared) {
   return { ...line, syllables, startTick: syllables[0].tick, endTick: syllables[syllables.length - 1].endTick };
 }
 
-/** Whether what is left of a line is only shared words that another part sings a little sooner or later. */
-const isEcho = (own, others, tpb) => others.some((words) => own.syllables.every((s) => words.some((w) => w.key === bare(s.text) && Math.abs(w.tick - s.tick) <= tpb * 4)));
+/**
+ * Whether what is left of a line is only shared words that another part sings a little sooner or later. Words that
+ * the line had in common with that part already (`used`) do not count: singing them again is an echo to show.
+ */
+const isLate = (own, words, used, tpb) => own.syllables.every((s) => words.some((w, i) => !used.includes(i) && w.key === bare(s.text) && Math.abs(w.tick - s.tick) <= tpb * 4));
 
 /**
  * One list of lines for all sung parts, by time. `voices` is [{ track, lines }], the leading part first.
@@ -63,12 +66,13 @@ export function mergeVoices(voices, tpb) {
   voices.forEach((v, i) => {
     for (const line of v.lines) {
       const shared = line.syllables.map(() => false);
-      for (let j = 0; j < i; j++) sharedWith(line, words[j], tpb).forEach((yes, k) => { shared[k] ||= yes; });
+      const matches = words.slice(0, i).map((other) => sharedWith(line, other, tpb));
+      for (const found of matches) found.forEach((at, k) => { shared[k] ||= at >= 0; });
       const own = ownWords(line, shared);
-      if (!own || (own !== line && isEcho(own, words.slice(0, i), tpb))) continue;
+      if (!own || (own !== line && matches.some((used, j) => isLate(own, words[j], used, tpb)))) continue;
       const parts = voices.filter((_, j) => {
         if (j === i) return true;
-        const same = sharedWith(own, words[j], tpb).filter(Boolean).length;
+        const same = sharedWith(own, words[j], tpb).filter((at) => at >= 0).length;
         return same > own.syllables.length / 2;
       }).map((x) => x.track);
       out.push({ ...own, text: own === line ? line.text : joinSyllables(own.syllables), voice: i, parts });
