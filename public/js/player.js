@@ -1600,6 +1600,10 @@ export class ChoirPlayer {
       }
     }
 
+    const a = cmd.action || 'status';
+    if (a === 'next') { this.nextPart(1); parts.push(zh ? '下一声部' : 'Next'); }
+    else if (a === 'prev') { this.nextPart(-1); parts.push(zh ? '上一声部' : 'Prev'); }
+
     // After the parts, because a part that is left alone changes to the piano, and a sound that was asked for wins.
     if (cmd.timbre != null) {
       const t = String(cmd.timbre);
@@ -1610,10 +1614,6 @@ export class ChoirPlayer {
     }
     if (cmd.mix != null) this.setMix(String(cmd.mix));
     for (const tr of Array.isArray(cmd.tracks) ? cmd.tracks : []) if (tr.timbre) this.setTimbre(tr.index, tr.timbre);
-
-    const a = cmd.action || 'status';
-    if (a === 'next') { this.nextPart(1); parts.push(zh ? '下一声部' : 'Next'); }
-    else if (a === 'prev') { this.nextPart(-1); parts.push(zh ? '上一声部' : 'Prev'); }
 
     if (cmd.measure != null) {
       this.setFrom(Number(cmd.measure), cmd.pass);

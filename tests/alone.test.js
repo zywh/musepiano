@@ -37,6 +37,10 @@ test('a sound chosen for the part that is alone stays', async () => {
   assert.equal(player.tracks[2].timbre, 'flute');
   await player.applyCommand({ part: 'bass', timbre: 'bass:strings' });
   assert.equal(player.tracks[3].timbre, 'strings');
+  player.solo('tenor');
+  player.play = async () => {};
+  await player.applyCommand({ action: 'next', timbre: 'bass:flute' });
+  assert.equal(player.tracks[3].timbre, 'flute');
 });
 
 test('karaoke keeps every sound', async () => {
