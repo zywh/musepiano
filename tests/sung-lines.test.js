@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ChoirPlayer } from '../public/js/player.js';
 import { buildDrumEvents } from '../public/js/drums.js';
+import { mergeVoices } from '../public/js/sung-lines.js';
 import { lyricMidi } from './lyric-fixtures.js';
 
 /** A score in 4/4 with one note a beat. Each part is [name, words]; a word is one syllable, and "." is a rest. */
@@ -56,6 +57,19 @@ test('parts that hold the same words for different times still share one line', 
 test('an echo of words that were sung together is shown', async () => {
   const player = await open(['Soprano', '你 为 我 来 | - - - -'], ['Bass', '你 为 我 来 | . 为 我 .']);
   assert.deepEqual(lines(player), ['Soprano+Bass: 你为我来', 'Bass: 为我']);
+});
+
+test('shared words stay until the last part has sung them', async () => {
+  const player = await open(['Soprano', '荣 耀 . . | . . . . | 归 于 你 .'], ['Bass', '荣 耀 - - | - - . . | 归 于 你 .']);
+  assert.equal(player.lyricLines().length, 2);
+  assert.deepEqual(stage(player, 5), ['荣耀']);
+  assert.deepEqual(stage(player, 7), ['归于你']);
+});
+
+test('a word is never cut where parts stop singing the same', async () => {
+  const words = (list) => ({ tick: 0, lines: [{ startTick: 0, endTick: list.length * 480, text: list.join(''), syllables: list.map((text, i) => ({ tick: i * 480, endTick: (i + 1) * 480, text, join: i < list.length - 1 })) }] });
+  const merged = mergeVoices([{ track: 0, ...words(['in', 'ter', 'nal']) }, { track: 1, ...words(['in', 'ter', 'est']) }], 480);
+  assert.deepEqual(merged.map((l) => l.text), ['internal', 'interest']);
 });
 
 test('the same words a bar later are a line of their own', async () => {

@@ -2,6 +2,7 @@
 // in which words that parts sing together are there once.
 import { joinSyllables } from './parser.js';
 import { shownParts } from './parts.js';
+import { wordStarts } from './words.js';
 
 const bare = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() || s.trim();
 
@@ -45,31 +46,52 @@ function ownWords(line, shared) {
   // One equal syllable can be chance, and a line should not lose its first or last word to it.
   if (a < 2) a = 0;
   if (shared.length - b < 2) b = shared.length;
+  // Never cut inside a word: "in-ter-est" stays whole beside "in-ter-nal".
+  const starts = wordStarts(line.syllables);
+  while (a > 0 && !starts[a]) a--;
+  while (b < shared.length && !starts[b]) b++;
   if (a === 0 && b === shared.length) return line;
   const syllables = line.syllables.slice(a, b);
   return { ...line, syllables, startTick: syllables[0].tick, endTick: syllables[syllables.length - 1].endTick };
 }
 
 /**
- * Whether what is left of a line is only shared words that another part sings a little sooner or later. Words that
+ * The places where another part sings what is left of a line a little sooner or later, or null if it does not. Words that
  * the line had in common with that part already (`used`) do not count: singing them again is an echo to show.
  */
-const isLate = (own, words, used, tpb) => own.syllables.every((s) => words.some((w, i) => !used.includes(i) && w.key === bare(s.text) && Math.abs(w.tick - s.tick) <= tpb * 4));
+function lateWith(own, words, used, tpb) {
+  const found = own.syllables.map((s) => words.findIndex((w, i) => !used.includes(i) && w.key === bare(s.text) && Math.abs(w.tick - s.tick) <= tpb * 4));
+  return found.includes(-1) ? null : found;
+}
 
 /**
  * One list of lines for all sung parts, by time. `voices` is [{ track, lines }], the leading part first.
  * Each line gets `voice`, the part it was taken from, and `parts`, everybody who sings it.
  */
 export function mergeVoices(voices, tpb) {
-  const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text) }))));
+  const words = voices.map((v) => v.lines.flatMap((l) => l.syllables.map((s) => ({ tick: s.tick, key: bare(s.text), syllable: s, until: s.endTick }))));
   const out = [];
   voices.forEach((v, i) => {
     for (const line of v.lines) {
-      const shared = line.syllables.map(() => false);
       const matches = words.slice(0, i).map((other) => sharedWith(line, other, tpb));
-      for (const found of matches) found.forEach((at, k) => { shared[k] ||= at >= 0; });
-      const own = ownWords(line, shared);
-      if (!own || (own !== line && matches.some((used, j) => isLate(own, words[j], used, tpb)))) continue;
+      const shared = line.syllables.map((_, k) => matches.some((found) => found[k] >= 0));
+      let own = ownWords(line, shared);
+      // Words that are left to another part's line stay up until this part has sung them too.
+      const leave = (syllables, found, j) => syllables.forEach((s, k) => {
+        const word = words[j][found[k]];
+        if (word && !own?.syllables.includes(s)) word.until = Math.max(word.until, s.endTick);
+      });
+      if (own && own !== line) {
+        const late = matches.map((used, j) => lateWith(own, words[j], used, tpb));
+        const j = late.findIndex(Boolean);
+        if (j >= 0) {
+          const { syllables } = own;
+          own = null;
+          leave(syllables, late[j], j);
+        }
+      }
+      matches.forEach((found, j) => leave(line.syllables, found, j));
+      if (!own) continue;
       const parts = voices.filter((_, j) => {
         if (j === i) return true;
         const same = sharedWith(own, words[j], tpb).filter((at) => at >= 0).length;
@@ -77,6 +99,14 @@ export function mergeVoices(voices, tpb) {
       }).map((x) => x.track);
       out.push({ ...own, text: own === line ? line.text : joinSyllables(own.syllables), voice: i, parts });
     }
+  });
+  voices.forEach((_, i) => {
+    const until = new Map(words[i].map((w) => [w.syllable, w.until]));
+    const mine = out.filter((l) => l.voice === i);
+    mine.forEach((l, k) => {
+      const last = Math.max(...l.syllables.map((s) => until.get(s)));
+      l.endTick = Math.max(l.endTick, Math.min(last, mine[k + 1]?.startTick ?? Infinity));
+    });
   });
   return out.sort((a, b) => a.startTick - b.startTick || a.voice - b.voice).map((l, index) => ({ ...l, index }));
 }
