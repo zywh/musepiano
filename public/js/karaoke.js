@@ -151,14 +151,14 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
         practising = true;
         practiceId = song.id;
       }
-      renderSongs();
+      renderSongMenu();
     }
     return opened;
   }
 
   const switchTo = (song) => openHere(song).catch((err) => {
     toast(tr('songFailed', { title: song.title, reason: err.message }));
-    renderSongs();
+    renderSongMenu();
   });
 
   /** All songs that this page can switch to: its own files first, then the room's songs. */
@@ -180,7 +180,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       }
     }
     if (songs.length) await openHere(songs[0]);
-    renderSongs();
+    renderSongMenu();
     if (failed.length) {
       toast(items.length === 1 ? tr('fileUnreadable', failed[0]) : tr('filesUnreadable', { names: failed.map((f) => f.name).join(', ') }));
     } else if (songs.length > 1) toast(tr('songsOpened', { n: songs.length }));
@@ -268,7 +268,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     practiceId = '';
     fileId = opening ? '' : files.add({ ...player.getSource(), title: player.state().title }).id;
     if (!ownLoad) playing = null;
-    renderSongs();
+    renderSongMenu();
   });
   window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
   window.addEventListener('piano:playing', hideIntro);
@@ -421,7 +421,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   }
 
   /** In the score view, the menu at the top and the list in Setup switch between the songs. */
-  function renderSongs() {
+  function renderSongMenu() {
     const songs = allSongs();
     const groups = [['songsHere', files.list], ['songsInRoom', mcp.roomState?.songs || []]]
       .map(([key, list]) => [tr(key), songLabels(list).map((label, i) => [list[i].id, label])]).filter(([, list]) => list.length);
@@ -466,7 +466,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const room = mcp.roomState;
     accessControls.forEach((draw) => draw());
     layout();
-    renderSongs();
+    renderSongMenu();
     $('queue-offline').hidden = !!room;
     $('queue-offline').textContent = tr(mcp.locked ? 'roomLocked' : 'roomOffline');
     $('queue-body').hidden = !room;
