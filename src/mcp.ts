@@ -290,7 +290,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_get_state",
     description:
-      "Read live player state from the connected musepiano.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric, nextLyric, and songs (titles of the songs that this page can switch to with piano_load_song `song`).",
+      "Read live player state from the connected musepiano.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric (parts that sing different words at the same time are separated by ' / '), nextLyric, and songs (titles of the songs that this page can switch to with piano_load_song `song`).",
     inputSchema: {
       type: "object",
       additionalProperties: false,

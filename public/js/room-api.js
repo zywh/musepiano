@@ -3,7 +3,7 @@ const OWN_COMMANDS = ['view', 'lang', 'profile'];
 const OWN_OUTPUT = ['output', 'midiDevice', 'speaker', 'masterVol', 'testSound', 'lyricSize', 'theme'];
 const OWN_STATE = [
   'loaded', 'title', 'label', 'playing', 'paused', 'measure', 'totalMeasures', 'pass', 'playOrder', 'tick', 'progress', 'position', 'from',
-  'currentLyric', 'nextLyric', 'currentLyricLine', 'nextLyricLine', 'view', 'lang', 'profile', 'output', 'outputMode', 'usingSynth', 'smplrLoaded',
+  'currentLyric', 'nextLyric', 'currentLyricLines', 'nextLyricLine', 'view', 'lang', 'profile', 'output', 'outputMode', 'usingSynth', 'smplrLoaded',
   'midiDevice', 'device', 'midiDevices', 'audioSinks', 'sinkId', 'outputStatus', 'masterVol',
 ];
 

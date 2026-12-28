@@ -2,6 +2,16 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.21.0 - 2026-12-28
+
+### Fixed
+
+- **Karaoke shows the words of whoever is singing.** In a song for several voices it showed the words of one part only, usually the sopranos. While the men sang alone, their words were missing and the women's next line was up too early.
+  - Words that parts sing together are shown once. When parts sing different words at the same time, each has its own line with its name.
+  - A removed part takes its words along, a copied part does not double them, and a renamed part is called by its new name.
+- The lyrics above the score, on phones that are remote controls, and in the MCP tools `piano_get_state` and `piano_get_measures` follow all parts too.
+- The automatic drums start their full pattern when the first voice comes in, whichever part it is.
+
 ## 1.20.0 - 2026-12-28
 
 ### Added

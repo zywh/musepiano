@@ -74,6 +74,8 @@ The main device leaves those parts to the others and plays the rest. The choice 
 
 A room holds up to 30 songs, counting the one playing and the ones waiting. Songs that were already sung do not count. It is deleted with its songs 7 days after it was last used, also if a page was left open in it. At most 10 karaoke rooms can be in use on the site at once.
 
+**Songs for several voices.** The stage shows the words of whoever is singing. Words that parts sing together are there once. When parts sing different words at the same time, each has its own line, after its name: **Female**, **Male** or the name of the part. A muted part keeps its words, so that you can sing it yourself. The words of a part that you removed are left out, unless no other part has any.
+
 **Controls at the bottom**, in Karaoke only:
 
 - **Previous song / Next song**
