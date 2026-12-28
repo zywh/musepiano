@@ -1,6 +1,7 @@
 // The karaoke mixing desk: added instruments, microphones, and the settings of every channel.
-import { TIMBRES, GM_NUMBERS, evenGain, panFor } from './audio.js';
+import { TIMBRES, evenGain, panFor } from './audio.js';
 import { DRUM_TIMBRES } from './drums.js';
+import { instrumentNames } from './instruments.js';
 import { PLAYS, buildPart, findChords } from './backing.js';
 import { melodyLine } from './hum.js';
 import { AutoBalance, MAX_ADDED, MAX_MICS, NEUTRAL_STRIP, clamp, stripChanges } from './mixer.js';
@@ -118,7 +119,6 @@ export class KaraokeMixer {
     const synth = audio.usingSynth();
     if (!synth && a.channel == null) return;
     const channel = a.channel ?? 15; // The built-in sound keeps instruments apart by itself
-    if (!synth && audio.midiOut) audio.sendProgram(channel, GM_NUMBERS[a.instrument] ?? 0, fromMs);
     const vel = clamp(Math.round(synth ? e.vel : (e.vel * a.vol) / 100), 1, 127);
     const meta = { gain: evenGain(a.instrument) };
     audio.emit([0x90 | channel, e.pitch, vel], fromMs, a.id, a.instrument, '', meta);
@@ -239,7 +239,7 @@ export class KaraokeMixer {
       (c) => [plain(c.name), plain(c.name).replace(/(\d+|[ivx]+)$/, '')].includes(q),
       (c) => role && c.index != null && player.tracks[c.index].role === role,
       (c) => plain(c.name).includes(q),
-      (c) => c.instrument === String(ref).trim().toLowerCase(),
+      (c) => instrumentNames(c.instrument).some((name) => plain(name) === q),
       (c) => c.index != null && String(c.index + 1) === q,
     ];
     for (const rule of q ? rules : []) {

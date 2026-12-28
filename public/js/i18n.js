@@ -1,3 +1,5 @@
+import { TIMBRE_ZH } from './instruments.js';
+
 export const STRINGS = {
   en: {
     pageTitle: 'Choir Practice & Karaoke — musepiano.ca',
@@ -372,7 +374,12 @@ export const STRINGS = {
     grp_Keys: 'Keys',
     grp_Voices: 'Voices',
     grp_Strings: 'Strings',
+    grp_Guitars: 'Guitars and basses',
     grp_Winds: 'Winds',
+    grp_Brass: 'Brass',
+    grp_World: 'World',
+    grp_Mallets: 'Bells and tuned percussion',
+    grp_Effects: 'Effects',
     grp_EastAsian: 'East Asian',
     grp_Synth: 'Synth',
     grp_Percussion: 'Percussion',
@@ -752,43 +759,17 @@ export const STRINGS = {
     grp_Keys: '键盘',
     grp_Voices: '人声',
     grp_Strings: '弦乐',
-    grp_Winds: '管乐',
+    grp_Guitars: '吉他与贝斯',
+    grp_Winds: '木管',
+    grp_Brass: '铜管',
+    grp_World: '世界乐器',
+    grp_Mallets: '钟琴与有音高打击乐',
+    grp_Effects: '音效',
     grp_EastAsian: '民乐',
     grp_Synth: '合成器',
     grp_Percussion: '打击乐',
     grp_Other: '其他',
   },
-};
-
-export const TIMBRE_ZH = {
-  'grand-piano': '三角钢琴',
-  epiano: '电钢琴',
-  organ: '管风琴',
-  accordion: '手风琴',
-  musicbox: '八音盒',
-  vibraphone: '颤音琴',
-  choir: '合唱人声（啊）',
-  oohs: '柔和人声（呜）',
-  strings: '弦乐合奏',
-  violin: '小提琴',
-  viola: '中提琴',
-  cello: '大提琴',
-  pizzicato: '拨弦',
-  harp: '竖琴',
-  guitar: '尼龙吉他',
-  bass: '低音提琴',
-  flute: '长笛',
-  clarinet: '单簧管',
-  oboe: '双簧管',
-  sax: '中音萨克斯',
-  trumpet: '小号',
-  horn: '圆号',
-  shakuhachi: '尺八 / 萧',
-  koto: '古筝 / 筝',
-  dulcimer: '扬琴',
-  pad: '温暖铺底音色',
-  'drum-kit': '原声鼓组',
-  'electronic-drums': '电子鼓组',
 };
 
 const PROFILE_KEY_MAP = {

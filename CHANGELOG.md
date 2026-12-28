@@ -2,6 +2,20 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.11.0 - 2026-12-28
+
+### Added
+
+- **Every part plays its own instrument.** MusePiano reads which instrument a MuseScore, MusicXML, MIDI or Guitar Pro file gives each part, and has all 128 standard (General MIDI) sounds. Before, all parts but the piano and the choir voices sounded as strings. If the file does not say, the part's name decides, in English or Chinese.
+- A MIDI device is told which instrument each part plays.
+- An AI can turn a part off by its instrument in English or Chinese, whatever language the score is in.
+
+### Changed
+
+- The first use of each web instrument downloads up to 3 MB. The browser keeps it for the next visit.
+- Quiet instruments such as violin and pizzicato are brought up to the level of the choir.
+- Songs with many instruments share out the memory: some notes then use the recording of a note up to 3 semitones away.
+
 ## 1.10.0 - 2026-12-28
 
 ### Added

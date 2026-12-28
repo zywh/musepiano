@@ -59,14 +59,14 @@ Available MCP tools:
    - `transpose`: `-12–12` semitones from the original key (`0` = original)
    - `click`: `boolean`
    - `output`: `'auto' | 'midi' | 'audio'`
-   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part
+   - `timbre`: `'<part>:<timbre>'` (e.g. `'tenor:strings'`) or bare timbre (`grand-piano|choir|strings|organ|flute|violin|cello`, or any other of the 128 General MIDI instruments: ids in `instruments` of `karaoke_mixer`); percussion: `drum-kit|electronic-drums`, which without a part apply to the song's drum part
    - `masterVol`: `0–100`
    - `view`: `'karaoke' | 'score'`
    - `lang`: `'zh' | 'en'` (switch UI language)
    - `profile`: profile ID (`'choir-midi'`, `'choir-audio'`, `'karaoke'`, or custom)
    - `loopStart`, `loopEnd`, `clearLoop`: A-B measure loop controls
    - Karaoke view only: `drum` (`boolean`), `drumKit` (`'acoustic' | 'electronic'`), `drumStyle` (`'auto' | 'ballad' | 'pop' | 'rock' | 'disco' | 'bossa' | 'swing'`), `drumVol` (`0–100`), `guide` (guide voice: `'off' | 'female' | 'male'`), `guideStyle` (`'hum'`, or `'sing'` for a realistic voice that sings the lyrics; its first use downloads about 450 MB to the computer that makes the sound, so say so before you turn it on; `karaoke.singing` in the state shows the progress), `guideVol` (`0–100`), `instrument` (timbre), `instrument2` (timbre or `'none'`)
-   - `off`, `on`: turn single instruments or voices off and on, by the names in `piano_list_tracks`: `off: ['violin']` (all violins), `off: ['all'], on: ['cello']` (only the cello). The rest stay as they are. Use the score's own names, such as `小提琴`. In Karaoke also `'drums'` and `'guide'`.
+   - `off`, `on`: turn single instruments or voices off and on, by the names in `piano_list_tracks`: `off: ['violin']` (all violins), `off: ['all'], on: ['cello']` (only the cello). The rest stay as they are. The instrument that a part plays works too, in English or Chinese. In Karaoke also `'drums'` and `'guide'`.
    - `tracks`: `[{ index, mute, vol, timbre, layer }]` changes single tracks; `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
    - `room`: optional room code override; `password`: for a private room
 2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`).

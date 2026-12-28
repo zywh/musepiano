@@ -336,7 +336,7 @@ function splitChannels(track, programs, names) {
     // Guitar Pro gives one part two channels; keep them together.
     const key = names?.has(ch) ? name : ch;
     if (parts.has(key)) parts.get(key).notes = [...parts.get(key).notes, ...notes].sort((a, b) => a.t - b.t);
-    else parts.set(key, { name, channel: ch, notes, lyr: [] });
+    else parts.set(key, { name, channel: ch, program: programs[ch], notes, lyr: [] });
   }
   return [...parts.values()];
 }
@@ -372,6 +372,7 @@ function parseMidi(buf, filename, extra = null) {
     const end = Math.min(dv.byteLength, p + len);
     let t = 0, run = 0, name = `Track ${ti + 1}`;
     const ev = [], lyr = [], txt = [];
+    const own = {}; // Several tracks can share a channel, each with its own instrument
     const on = {};
     let firstCh = ti % 16;
     let sawNote = false;
@@ -417,7 +418,7 @@ function parseMidi(buf, filename, extra = null) {
         const d1 = u8();
         let d2 = 0;
         if (cmd !== 0xc0 && cmd !== 0xd0) d2 = u8();
-        if (cmd === 0xc0 && programs[ch] == null) programs[ch] = d1;
+        if (cmd === 0xc0) { programs[ch] ??= d1; own[ch] ??= d1; }
         if (cmd === 0x90 && d2 > 0) {
           if (!sawNote) { firstCh = ch; sawNote = true; }
           (on[ch + ':' + d1] = on[ch + ':' + d1] || []).push([t, d2]);
@@ -436,7 +437,7 @@ function parseMidi(buf, filename, extra = null) {
     if (merged) {
       rawTracks.push(...splitChannels({ notes: ev }, programs, extra?.names));
       if (ly.length) loose.push(ly);
-    } else if (ev.length) rawTracks.push({ name: extra?.names?.get(firstCh) || name, channel: firstCh, notes: ev, lyr: ly });
+    } else if (ev.length) rawTracks.push({ name: extra?.names?.get(firstCh) || name, channel: firstCh, program: own[firstCh], notes: ev, lyr: ly });
     else if (ly.length) loose.push(ly);
   }
 
@@ -444,6 +445,8 @@ function parseMidi(buf, filename, extra = null) {
     const track = rawTracks.find((t) => t.channel === ch);
     if (track) track.lyr = words;
   }
+
+  for (const track of rawTracks) track.program ??= programs[track.channel];
 
   if (!rawTracks.length) throw new Error('MIDI file has no notes');
   return finalizeScore({
@@ -519,7 +522,8 @@ function parseMuseScoreXml(doc, filename) {
     const percussion = kidText(inst, 'useDrumset') === '1';
     const name = (kidText(inst, 'trackName') || kidText(p, 'trackName') || kidText(inst, 'longName') || kidText(p, 'longName') || `Part ${parts.length + 1}`).trim();
     const fullName = (kidText(inst, 'longName') || kidText(p, 'trackName') || '').trim();
-    parts.push({ name, fullName, staffs, percussion });
+    const program = parseInt(kid(kid(inst, 'Channel'), 'program')?.getAttribute('value'), 10);
+    parts.push({ name, fullName, staffs, percussion, program: program >= 0 ? program : null, sound: kidText(inst, 'instrumentId') });
   });
   // "Violin 1" and "Violin 2" can both be plain "Violin" here; the name printed on the page tells them apart.
   const shared = new Set(parts.map((p) => p.name).filter((n, i, all) => all.indexOf(n) !== i));
@@ -606,7 +610,7 @@ function parseMuseScoreXml(doc, filename) {
         });
       });
       notes.sort((a, b) => a.t - b.t || a.n - b.n);
-      return { name: part.name, channel: part.percussion ? 9 : melodicChannel(pi), percussion: part.percussion, notes, lyr };
+      return { name: part.name, program: part.program, sound: part.sound, channel: part.percussion ? 9 : melodicChannel(pi), percussion: part.percussion, notes, lyr };
     })
     .filter((tr) => tr.notes.length);
 
@@ -636,12 +640,15 @@ function parseMusicXmlDoc(doc, filename) {
   const title = (work && kidText(work, 'work-title')) || kidText(rootEl, 'movement-title') || cleanTitle(filename);
 
   const names = {};
+  const sounds = {}; // Program and instrument of each part
   const drumNotes = {}; // Drum sound of each percussion instrument, by its ID
   const drumParts = new Set();
   const pl = firstTag(rootEl, 'part-list');
   if (pl) {
     kids(pl, 'score-part').forEach((sp) => {
       names[sp.getAttribute('id')] = (kidText(sp, 'part-name') || kidText(sp, 'part-abbreviation') || '').trim();
+      const program = parseInt(kidText(kids(sp, 'midi-instrument').find((mi) => kid(mi, 'midi-program')), 'midi-program'), 10);
+      sounds[sp.getAttribute('id')] = { program: program > 0 ? program - 1 : null, sound: kidText(kid(sp, 'score-instrument'), 'instrument-sound') };
       kids(sp, 'midi-instrument').forEach((mi) => {
         if (kidText(mi, 'midi-channel') === '10') drumParts.add(sp.getAttribute('id'));
         const note = parseInt(kidText(mi, 'midi-unpitched'), 10);
@@ -804,7 +811,7 @@ function parseMusicXmlDoc(doc, filename) {
       measures.forEach((m, mi) => m.recs.forEach((r) => tieAdd(notes, open, `${r.voice}:${r.n}`, (measureTicks[mi] || 0) + r.rel, r.d, r.n, 90, r.ts, r.tstart)));
       notes.sort((a, b) => a.t - b.t || a.n - b.n);
       const percussion = drumParts.has(scoreParts[pi].id);
-      return { name: names[scoreParts[pi].id] || `Part ${pi + 1}`, channel: percussion ? 9 : melodicChannel(pi), percussion, notes, lyr };
+      return { ...sounds[scoreParts[pi].id], name: names[scoreParts[pi].id] || `Part ${pi + 1}`, channel: percussion ? 9 : melodicChannel(pi), percussion, notes, lyr };
     })
     .filter((tr) => tr.notes.length);
 
@@ -1012,6 +1019,8 @@ function finalizeScore({ title, format, tpb, tempos, timeSignatures, keySignatur
     return {
       index: ti,
       name: tr.name,
+      program: tr.program ?? null,
+      sound: tr.sound || '',
       role: tr.percussion ? 'other' : detectRole(tr.name),
       percussion: !!tr.percussion || (format === 'midi' && tr.channel === 9),
       channel: tr.channel != null ? tr.channel : ti % 16,

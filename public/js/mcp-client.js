@@ -513,6 +513,7 @@ export class McpClient {
     const { id, method, params } = msg;
     try {
       const { result, summary } = await this._dispatchRpcMethod(method, params);
+      delete result?.timbres; // Long, and karaoke_mixer lists them for whoever needs them
       this._recordLog(method, summary, true);
       this._send({ type: 'response', id, ok: true, result });
     } catch (err) {

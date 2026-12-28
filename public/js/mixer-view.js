@@ -1,5 +1,5 @@
 // The mixing desk on the page: one strip for each channel, with meters while this page makes the sound.
-import { INSTRUMENTS } from './audio.js';
+import { INSTRUMENTS } from './instruments.js';
 import { PLAYS } from './backing.js';
 import { STRIP, clamp } from './mixer.js';
 import { MIC_COLORS } from './pitch-view.js';

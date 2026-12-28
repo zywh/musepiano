@@ -73,7 +73,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 
 ## Main controls
 
-- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**.
+- **Part buttons (All / S / A / T / B / Piano)** — choose what sounds. Click one part to hear it alone; combine parts to build the mix you need. Each part also has mute, solo, volume and timbre controls in the part list. For a drum part, choose **Percussion**. Each part starts with the instrument that the score file names; you can give it any of the 128 standard ones.
 - **Tempo − / +** — slow a hard passage down (or speed up), shown as a percentage.
 - **Key − / +** — transpose up or down by semitones; `0` is the original key.
 - **Score view** — the music is one line from left to right. It stands still while the playhead crosses it, then turns to the next page. Scroll sideways to look around; while it plays, it returns to the playhead after about 4 seconds.
@@ -88,6 +88,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 1. Connect the piano to your computer with a USB-MIDI cable — note the plugs are crossed: cable **IN** goes to the piano's **OUT**, cable **OUT** to the piano's **IN**.
 2. Open the player in Chrome or Edge and allow the MIDI permission prompt.
 3. Output is automatic: when a MIDI device is present, the player prefers it. You can force built-in audio or MIDI in Setup.
+4. The piano is told which instrument each part plays, so a violin part sounds like a violin if the device has that sound.
 
 ## Driving it with an AI (voice control)
 
