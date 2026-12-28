@@ -179,6 +179,11 @@
             <button type="button" id="queue-link" class="btn btn-outline" data-testid="queue-link" data-i18n="fromLink">From a link</button>
             <button type="button" id="invite-btn" class="btn btn-outline" data-testid="invite-btn" data-i18n="invite">Invite</button>
           </div>
+          <div id="queue-list" class="queue-list" data-testid="queue-list"></div>
+          <div id="queue-empty" class="queue-empty" data-testid="queue-empty">
+            <p data-i18n="queueEmpty">No songs yet. Everyone in the room can add some.</p>
+            <button type="button" id="queue-demo" class="btn btn-outline btn-sm" data-testid="queue-demo" data-i18n="queueDemo">Add the demo song</button>
+          </div>
           <button type="button" id="qr-card" class="qr-card" data-testid="qr-card" hidden>
             <span id="qr-small" class="qr-box"></span>
             <span class="qr-card-text"><strong data-i18n="scanTitle">Scan to join</strong><span data-i18n="scanText">Control the room with Muse, another AI or your phone</span></span>
@@ -186,12 +191,6 @@
           <div id="queue-access" class="room-access" data-testid="queue-access" hidden></div>
           <label class="singer-field"><span data-i18n="yourName">Your name</span>
             <input type="text" id="singer-name" class="input" data-testid="singer-name" maxlength="24" autocomplete="nickname" data-i18n-placeholder="yourNameHint" placeholder="Shown on songs you add"></label>
-
-          <div id="queue-list" class="queue-list" data-testid="queue-list"></div>
-          <div id="queue-empty" class="queue-empty" data-testid="queue-empty">
-            <p data-i18n="queueEmpty">No songs yet. Everyone in the room can add some.</p>
-            <button type="button" id="queue-demo" class="btn btn-outline btn-sm" data-testid="queue-demo" data-i18n="queueDemo">Add the demo song</button>
-          </div>
 
           <div class="queue-foot">
             <div class="stage-row"><span id="stage-label" data-testid="stage-label"></span>
