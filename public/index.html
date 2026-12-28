@@ -89,6 +89,13 @@
               <span aria-hidden="true">↑</span> <span data-i18n="emptyLoadFile">Open your own song</span>
             </button>
           </div>
+          <form id="empty-join" class="empty-join" data-testid="empty-join">
+            <label for="empty-join-code" data-i18n="emptyJoin">Have a room code? Join a karaoke room</label>
+            <div class="inline-form">
+              <input type="text" id="empty-join-code" class="input mono" data-testid="empty-join-code" maxlength="24" pattern="[A-Za-z0-9_\- ]*[A-Za-z0-9][A-Za-z0-9_\- ]*" autocapitalize="characters" autocomplete="off" spellcheck="false" data-i18n-placeholder="roomCode" placeholder="Room Code" required>
+              <button type="submit" class="btn btn-outline" data-testid="empty-join-btn" data-i18n="joinRoom">Join</button>
+            </div>
+          </form>
           <p class="empty-hint">
             <span data-i18n="emptyHintPrefix">Works with </span><code>.mid</code>, <code>.mscz</code>, <code>.mscx</code>, <code>.musicxml</code>, <code>.abc</code>, <code>.gp</code><span data-i18n="emptyHintSuffix"> files. You can also drop one here.</span><strong id="empty-room-code">----</strong>
           </p>

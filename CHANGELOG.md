@@ -12,6 +12,16 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 
 - A room and its songs are deleted 7 days after its last use (was 24 hours). This also applies to rooms that exist already. A room that nobody closes keeps its place among the 10 karaoke rooms until then.
 
+## 1.14.0 - 2026-12-28
+
+### Added
+
+- **Join a karaoke room from the start page.** Type the room code under the two song buttons and press **Join**. A computer goes straight to karaoke in that room; a phone opens the page for joining. A private room asks for its password.
+
+### Fixed
+
+- On phones, the playback bar no longer covers part of the start page. Everything fits above it, or scrolls on very small screens.
+
 ## 1.13.0 - 2026-12-28
 
 ### Changed

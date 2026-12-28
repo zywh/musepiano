@@ -21,7 +21,7 @@ function tabId() {
   return id;
 }
 
-function sanitizeRoom(raw) {
+export function sanitizeRoom(raw) {
   return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
 }
 
