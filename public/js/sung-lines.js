@@ -61,7 +61,13 @@ function ownWords(line, shared) {
  * the line had in common with that part already (`used`) do not count: singing them again is an echo to show.
  */
 function lateWith(own, words, used, tpb) {
-  const found = own.syllables.map((s) => words.findIndex((w, i) => !used.includes(i) && w.key === bare(s.text) && Math.abs(w.tick - s.tick) <= tpb * 4));
+  let last = -1;
+  // In the same order and each word once, or a repeated word would pass for a single one.
+  const found = own.syllables.map((s) => {
+    const at = words.findIndex((w, i) => i > last && !used.includes(i) && w.key === bare(s.text) && Math.abs(w.tick - s.tick) <= tpb * 4);
+    if (at >= 0) last = at;
+    return at;
+  });
   return found.includes(-1) ? null : found;
 }
 

@@ -603,7 +603,8 @@ function renderKaraokeLyrics(tick, st) {
   const cueCame = waiting && !cueEl.textContent;
   setText(cueEl, !waiting ? '' : beatsLeft > 4 ? '♪' : '●'.repeat(Math.min(4, Math.ceil(beatsLeft))));
 
-  const sig = [prev, ...cur, next].map((l) => (l ? `${l.index} ${l.text}` : '')).join('|') + (cur.length > 1 ? named(cur) + cur.map(singerColor) : '');
+  // With the times: without the part that led, the same words may be sung at other moments.
+  const sig = [prev, ...cur, next].map((l) => (l ? `${l.index} ${l.text} ${l.syllables.map((s) => `${s.tick}-${s.endTick}`)}` : '')).join('|') + (cur.length > 1 ? named(cur) + cur.map(singerColor) : '');
   const newLine = sig !== lastLyrics;
   if (newLine) {
     lastLyrics = sig;

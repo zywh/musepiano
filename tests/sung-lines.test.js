@@ -188,3 +188,13 @@ test('an early entry has its row beside a line that a third part holds', () => {
   assert.deepEqual(linesAt(merged, 3, 1).cur.map((l) => l.text), ['long', 'intro', 'hello']);
   assert.deepEqual(linesAt(merged, 5, 1).cur.map((l) => l.text), ['long', 'hello']);
 });
+
+test('a repeated word is not taken for one word that another part sings later', () => {
+  const line = (text, ...ticks) => ({ text, startTick: ticks[0], endTick: ticks.at(-1) + 1, syllables: text.split(' ').map((w, i) => ({ text: w, space: true, tick: ticks[i], endTick: ticks[i] + 1 })) });
+  const merged = mergeVoices([
+    { track: 0, lines: [line('we sing', 0, 1), line('other joy', 4, 6)] },
+    { track: 1, lines: [line('we sing joy joy', 0, 1, 2, 3)] },
+  ], 1);
+  assert.ok(merged.some((l) => l.voice === 1 && l.syllables.filter((s) => s.text === 'joy').length === 2));
+  assert.equal(merged.find((l) => l.text === 'other joy').startTick, 4);
+});
