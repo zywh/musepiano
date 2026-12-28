@@ -4,6 +4,7 @@ import { drawQr } from './qr.js';
 import { createRoomAccess } from './room-access.js';
 import { parseScoreBuffer } from './parser.js';
 import { createMixerView, fillInstruments } from './mixer-view.js';
+import { OpenSongs, findSong, songLabels } from './open-songs.js';
 import { createPitchView } from './pitch-view.js';
 import { t } from './i18n.js';
 
@@ -38,6 +39,9 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   let ownLoad = false;
   let practising = false; // Whether the loaded score is a room song opened outside the queue
   let practiceId = ''; // The room song that is open for practice
+  const files = new OpenSongs(); // Scores opened on this page alone, outside the room
+  let fileId = ''; // The one of them that is open
+  let opening = false; // Whether the player is loading a song that is listed already
   let openRequest = 0;
   let failedId = ''; // The song that last failed to open by itself, so that it is not tried again and again
   let introTimer = 0;
@@ -99,11 +103,14 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   // ===== Playing the queue on this device =====
   /** Load a room song into the player. Returns false if it is no longer wanted once it has arrived. */
   async function openInPlayer(song, wanted) {
-    if (song.kind.startsWith('demo-')) await player.loadDemo(song.kind.slice(5));
-    else {
-      const data = await mcp.downloadSong(song.id);
-      if (!wanted()) return false;
-      await player.load(data, song.filename);
+    const demo = song.kind?.startsWith('demo-') && song.kind.slice(5);
+    const data = demo ? null : song.data || await mcp.downloadSong(song.id);
+    if (!wanted()) return false;
+    opening = true;
+    try {
+      await (demo ? player.loadDemo(demo) : player.load(data, song.filename));
+    } finally {
+      opening = false;
     }
     return true;
   }
@@ -134,16 +141,49 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     startWithIntro(song, seq);
   }
 
-  /** Open a room song on this page only. The queue and the other devices stay as they are. */
+  /** Open a listed song on this page only. The queue and the other devices stay as they are. */
   async function openHere(song, stillWanted = () => true) {
     const request = ++openRequest;
     const opened = await openInPlayer(song, () => request === openRequest && stillWanted());
     if (opened) {
-      practising = true;
-      practiceId = song.id;
-      renderRoomSongs(mcp.roomState);
+      if (song.data) fileId = song.id;
+      else {
+        practising = true;
+        practiceId = song.id;
+      }
+      renderSongs();
     }
     return opened;
+  }
+
+  const switchTo = (song) => openHere(song).catch((err) => {
+    toast(tr('songFailed', { title: song.title, reason: err.message }));
+    renderSongs();
+  });
+
+  /** All songs that this page can switch to: its own files first, then the room's songs. */
+  const allSongs = () => [...files.list, ...(mcp.roomState?.songs || [])];
+  const openId = () => fileId || practiceId || playing?.id || '';
+
+  /** Open scores in the score view: the first one is shown, and the menu at the top has them all. */
+  async function openScores(items) {
+    const songs = [];
+    const failed = [];
+    for (const { name, load } of items) {
+      try {
+        const data = await (await load()).arrayBuffer();
+        const filename = name.split('/').pop();
+        const { title } = await parseScoreBuffer(data.slice(0), filename);
+        songs.push(files.add({ data, filename, title }));
+      } catch (err) {
+        failed.push({ name, reason: err.message });
+      }
+    }
+    if (songs.length) await openHere(songs[0]);
+    renderSongs();
+    if (failed.length) {
+      toast(items.length === 1 ? tr('fileUnreadable', failed[0]) : tr('filesUnreadable', { names: failed.map((f) => f.name).join(', ') }));
+    } else if (songs.length > 1) toast(tr('songsOpened', { n: songs.length }));
   }
 
   /** With nothing open yet, show a song that the room already has instead of asking for a file again. */
@@ -159,17 +199,17 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       .catch((err) => toast(tr('songFailed', { title: song.title, reason: err.message })));
   }
 
-  /** Open a room song for practice, named by its title or part of it. */
+  /** Open one of the songs in the menu for practice, named by its title or part of it. */
   async function practise(query) {
-    const songs = mcp.roomState?.songs || [];
-    const q = String(query ?? '').trim().toLowerCase();
-    const song = q && (songs.find((s) => s.title.toLowerCase() === q) || songs.find((s) => s.title.toLowerCase().includes(q)));
-    if (!song) throw new Error(`No song matches "${q}". In this room: ${songs.map((s) => s.title).join('; ') || '(none)'}.`);
+    const songs = allSongs();
+    const song = findSong(songs, query);
+    if (!song) throw new Error(`No song matches "${query}". Open on this page or in this room: ${songLabels(songs).join('; ') || '(none)'}.`);
     if (inKaraoke()) player.setView('score');
     await openHere(song);
     return player.state();
   }
   mcp.onPractise = practise;
+  mcp.songTitles = () => songLabels(allSongs());
 
   function startWithIntro(song, seq) {
     $('intro-title').textContent = song.title;
@@ -226,8 +266,9 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   window.addEventListener('piano:loaded', () => {
     practising = false;
     practiceId = '';
-    renderRoomSongs(mcp.roomState);
+    fileId = opening ? '' : files.add({ ...player.getSource(), title: player.state().title }).id;
     if (!ownLoad) playing = null;
+    renderSongs();
   });
   window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
   window.addEventListener('piano:playing', hideIntro);
@@ -379,30 +420,44 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     }
   }
 
-  /** On a practice page, the songs of the room are one tap away above the score. */
-  function renderPracticeSongs(songs) {
-    const pick = $('practice-song');
-    $('practice-pick').hidden = !songs.length;
-    const listed = songs.map((s) => new Option(s.title, s.id));
-    // The open score is a file of the person's own, or a song that has left the room.
-    if (!songs.some((s) => s.id === practiceId)) listed.unshift(new Option(tr('practiceChoose'), ''));
-    pick.replaceChildren(...listed);
-    pick.value = songs.some((s) => s.id === practiceId) ? practiceId : '';
-  }
+  /** In the score view, the menu at the top and the list in Setup switch between the songs. */
+  function renderSongs() {
+    const songs = allSongs();
+    const groups = [['songsHere', files.list], ['songsInRoom', mcp.roomState?.songs || []]]
+      .map(([key, list]) => [tr(key), songLabels(list).map((label, i) => [list[i].id, label])]).filter(([, list]) => list.length);
+    const listed = groups.flatMap(([, list]) => list);
+    const open = songs.some((s) => s.id === openId()) ? openId() : '';
+    const pick = $('song-select');
+    const hidden = inKaraoke() || !songs.length || (songs.length === 1 && !!open);
+    document.body.classList.toggle('has-song-menu', !hidden);
+    pick.hidden = hidden;
+    const sig = JSON.stringify([groups, open ? '' : tr('chooseSong')]);
+    if (pick.dataset.sig !== sig) { // Drawing it again would close a menu that is open
+      pick.dataset.sig = sig;
+      const options = groups.map(([name, list]) => {
+        const items = list.map(([id, label]) => new Option(label, id));
+        if (groups.length === 1) return items;
+        const group = Object.assign(document.createElement('optgroup'), { label: name });
+        group.append(...items);
+        return [group];
+      }).flat();
+      // The open song may have left the room since.
+      if (!open) options.unshift(new Option(tr('chooseSong'), ''));
+      pick.replaceChildren(...options);
+    }
+    pick.value = open;
+    pick.title = listed.find(([id]) => id === open)?.[1] || '';
 
-  /** In Setup, the score view lists the room's songs, so that any of them opens without its file. */
-  function renderRoomSongs(room) {
-    if (mcp.isPractice) renderPracticeSongs(room?.songs || []);
-    $('room-songs').hidden = inKaraoke() || !room?.songs.length;
-    $('room-song-list').replaceChildren(...(room?.songs || []).map((song) => {
-      const open = el('button', 'link-row', song.title);
-      open.type = 'button';
-      open.onclick = () => {
+    $('room-songs').hidden = inKaraoke() || !songs.length;
+    $('room-song-list').replaceChildren(...songs.map((song, i) => {
+      const button = el('button', 'link-row', listed[i][1]);
+      button.type = 'button';
+      button.onclick = () => {
         closeDrawer();
-        openHere(song).catch((err) => toast(tr('songFailed', { title: song.title, reason: err.message })));
+        switchTo(song);
       };
       const li = el('li');
-      li.append(open);
+      li.append(button);
       return li;
     }));
   }
@@ -411,7 +466,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const room = mcp.roomState;
     accessControls.forEach((draw) => draw());
     layout();
-    renderRoomSongs(room);
+    renderSongs();
     $('queue-offline').hidden = !!room;
     $('queue-offline').textContent = tr(mcp.locked ? 'roomLocked' : 'roomOffline');
     $('queue-body').hidden = !room;
@@ -489,12 +544,9 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   }
 
   function bind() {
-    $('practice-song').onchange = (e) => {
-      const song = mcp.roomState?.songs.find((s) => s.id === e.target.value);
-      if (song) openHere(song).catch((err) => {
-        toast(tr('songFailed', { title: song.title, reason: err.message }));
-        renderRoomSongs(mcp.roomState);
-      });
+    $('song-select').onchange = (e) => {
+      const song = allSongs().find((s) => s.id === e.target.value);
+      if (song) switchTo(song);
     };
     $('song-prev').onclick = () => queue('prev');
     $('song-next').onclick = () => queue('next');
@@ -655,5 +707,5 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   bind();
   render();
   showRoomSong();
-  return { addFiles, addItems, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, openInvite, closeOverlay };
+  return { addFiles, addItems, openScores, canQueue, addDemo: (l) => queue('demo', { lang: l }), renderControls, render, openInvite, closeOverlay };
 }

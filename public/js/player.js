@@ -383,6 +383,7 @@ export class ChoirPlayer {
     this.stop(true);
     const score = await parseScoreBuffer(arrayBuffer, filename);
     this.score = score;
+    this.source = { data: arrayBuffer, filename };
     this.tempoMap = createTempoMap(score.played.tempos, score.tpb);
     this.transpose = 0;
     this.tracks = score.tracks.map((t, order) => ({
@@ -460,6 +461,11 @@ export class ChoirPlayer {
     const v = variant != null ? variant : this.lang;
     const { buffer, name } = createDemoScoreBuffer(v);
     return this.load(buffer, name);
+  }
+
+  /** The file that the open score came from. */
+  getSource() {
+    return this.source;
   }
 
   getScore() {
@@ -1670,6 +1676,7 @@ export class ChoirPlayer {
       deleteProfile: (id) => { const ok = deleteProfile(id); this.dispatch('piano:statechange'); return ok; },
 
       load: (buf, name) => this.load(buf, name),
+      getSource: () => this.getSource(),
       loadUrl: (url) => this.loadUrl(url),
       loadFile: (file) => this.loadFile(file),
       loadDemo: (variant) => this.loadDemo(variant),

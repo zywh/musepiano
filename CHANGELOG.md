@@ -2,6 +2,18 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.20.0 - 2026-12-28
+
+### Added
+
+- **Switch between songs in Score.** When there is more than one song, the title at the top is a menu with all of them: the files opened on this page and the songs of the room. Switching changes only this page, not the queue. The practice link has the same menu, now at the top instead of above the score.
+- An AI can switch songs too: `piano_get_state` lists them as `songs`, and `piano_load_song` opens one by its title.
+
+### Changed
+
+- **Several files opened at once in Score stay in Score**, and the menu switches between them. Before, they joined the queue and the page went to Karaoke. In Karaoke, files still join the queue.
+- In Score, **From a link** can open several songs at once.
+
 ## 1.17.0 - 2026-12-28
 
 ### Added

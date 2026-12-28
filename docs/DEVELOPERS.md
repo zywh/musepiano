@@ -136,7 +136,7 @@ These routes follow the MCP standard and should work, but they are **not persona
 | `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
 | `piano_list_tracks` | All parts with on (heard now) / mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
-| `piano_load_song` | Load the built-in demo, or a score from a URL (Google Drive, Dropbox and GitHub file links work too), straight into the player; or open a song the room already has for practice (`song`) |
+| `piano_load_song` | Load the built-in demo, or a score from a URL (Google Drive, Dropbox and GitHub file links work too), straight into the player; or switch to a song that is already open on the page or in the room (`song`) |
 | `karaoke_queue` | The room's shared queue: list, next, prev, play, add (file, folder or zip URL, file content or demo), browse (list the files behind a URL), top, remove, clear |
 | `karaoke_create_room` | Opens a new room, with a chosen or random code and an optional password, and returns its address to open and share (`roomLink`) and the organiser's key |
 | `karaoke_room` | Who is here, the room's address, the invitation link, which page makes the sound; for the organiser's agent, password, autoplay and song limit |

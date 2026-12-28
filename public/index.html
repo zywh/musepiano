@@ -29,6 +29,7 @@
         </div>
         <div class="song-heading">
           <h1 id="song-title" data-testid="song-title">Choir Practice Studio</h1>
+          <select id="song-select" class="pill song-select" data-testid="song-select" data-i18n-aria="chooseSong" aria-label="Choose a song" hidden></select>
           <span id="song-meta" class="song-meta" hidden></span>
         </div>
       </div>
@@ -106,10 +107,6 @@
       <section id="view-score" class="view-pane view-score" data-testid="view-score" aria-label="Live Sheet Music" hidden>
         <div class="score-toolbar">
           <span class="staff-badge" data-i18n="staffBadge">𝄞 Staff Score</span>
-          <label id="practice-pick" class="practice-pick" hidden>
-            <span data-i18n="practiceSong">Song</span>
-            <select id="practice-song" class="input" data-testid="practice-song"></select>
-          </label>
 
           <div id="score-lyric-bar" class="score-lyric-bar" data-testid="score-lyric-bar" aria-live="off">
             <span class="score-lyric-cur" id="score-lyric-cur"></span>
