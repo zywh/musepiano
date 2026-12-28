@@ -221,3 +221,12 @@
 .drawer-qr { width: min(240px, 70%); padding: 0; border: 0; background: none; cursor: pointer; }
 
 .singing-note a { color: var(--gold-bright); }
+
+/* The practice link, and the song picker of a page opened with it. */
+.invite-practice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.practice-pick { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dim); font-size: 14px; }
+.practice-pick select { min-width: 0; max-width: 340px; min-height: 40px; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+  .practice-pick { flex: 1 1 100%; }
+  .practice-pick select { flex: 1; max-width: none; min-height: 44px; font-size: 16px; }
+}

@@ -112,6 +112,17 @@ export default {
       });
     }
 
+    // The address for learning the room's songs, the same on a phone and a computer. That page plays by itself:
+    // it neither takes over the room's sound nor controls it.
+    const practicePage = /^\/practice\/([\w-]+)\/?$/.exec(path);
+    if (practicePage) {
+      const q = new URLSearchParams(url.searchParams);
+      q.set("view", "score");
+      q.set("practice", "1");
+      q.set("room", normalizeRoom(practicePage[1]));
+      return new Response(null, { status: 302, headers: { Location: `/?${q}`, "Cache-Control": "no-store" } });
+    }
+
     if (path.startsWith("/api/")) {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: CORS_HEADERS });

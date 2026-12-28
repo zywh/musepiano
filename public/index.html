@@ -106,6 +106,10 @@
       <section id="view-score" class="view-pane view-score" data-testid="view-score" aria-label="Live Sheet Music" hidden>
         <div class="score-toolbar">
           <span class="staff-badge" data-i18n="staffBadge">𝄞 Staff Score</span>
+          <label id="practice-pick" class="practice-pick" hidden>
+            <span data-i18n="practiceSong">Song</span>
+            <select id="practice-song" class="input" data-testid="practice-song"></select>
+          </label>
 
           <div id="score-lyric-bar" class="score-lyric-bar" data-testid="score-lyric-bar" aria-live="off">
             <span class="score-lyric-cur" id="score-lyric-cur"></span>
@@ -580,6 +584,10 @@
       <p id="invite-code"></p>
       <p id="invite-password" class="invite-password" data-testid="invite-password" hidden></p>
       <button type="button" id="invite-copy" class="btn btn-gold btn-sm" data-testid="invite-copy" data-i18n="copyInvite">Copy invitation</button>
+      <div id="invite-practice" class="invite-practice" data-testid="invite-practice">
+        <p data-i18n="practiceInvite">To learn the songs at home, send the practice link. Everyone gets the score and all parts on their own phone or computer, and this queue stays as it is.</p>
+        <button type="button" id="practice-copy" class="btn btn-outline btn-sm" data-testid="practice-copy" data-i18n="copyPractice">Copy practice link</button>
+      </div>
     </div>
   </dialog>
 

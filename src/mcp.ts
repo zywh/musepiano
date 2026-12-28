@@ -410,7 +410,7 @@ const TOOLS: McpTool[] = [
   {
     name: "karaoke_create_room",
     description:
-      "Create a new karaoke room (新建/打开一个卡拉OK房间、点歌房) and get its web address. No page has to be open first. Returns the room code and `roomLink`, one shareable link like a Zoom link: the person opens it on the computer connected to the speakers and sends it to friends, and everyone who opens it is in the same room as you. Afterwards pass the returned room code as `room` with every other tool call.",
+      "Create a new karaoke room (新建/打开一个卡拉OK房间、点歌房) and get its web address. No page has to be open first. Returns the room code and `roomLink`, one shareable link like a Zoom link: the person opens it on the computer connected to the speakers and sends it to friends, and everyone who opens it is in the same room as you. `practiceLink` is for learning the songs at home (在家练唱): each person gets the score and the parts on their own page, without touching the room's music. Afterwards pass the returned room code as `room` with every other tool call.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -428,7 +428,7 @@ const TOOLS: McpTool[] = [
   {
     name: "karaoke_room",
     description:
-      "The karaoke room itself. With no arguments: who is here, the link that opens the room, also for sharing (`roomLink`), the settings, and which page makes the sound. With arguments: move the sound to another page, or (organiser's agent only) change the settings.",
+      "The karaoke room itself. With no arguments: who is here, the link that opens the room, also for sharing (`roomLink`), the link for practising the room's songs at home (`practiceLink`), the settings, and which page makes the sound. With arguments: move the sound to another page, or (organiser's agent only) change the settings.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

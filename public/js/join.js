@@ -30,6 +30,9 @@ const TEXT = {
     copyAddress: 'Copy address',
     copyCommand: 'Copy command',
     copied: 'Copied',
+    practiceTitle: 'Practise the songs',
+    practiceText: 'See the score and hear your part on this device, as often as you like. The room’s music is not affected.',
+    practiceOpen: 'Open practice',
     remoteTitle: 'No AI? Use this phone as a remote',
     remoteText: 'Upload songs from this phone, change the queue and control the music. The sound stays on the main display.',
     remoteOpen: 'Open the remote',
@@ -72,6 +75,9 @@ const TEXT = {
     copyAddress: '复制地址',
     copyCommand: '复制命令',
     copied: '已复制',
+    practiceTitle: '练唱',
+    practiceText: '在这台设备上看乐谱、听自己的声部，想练几遍都行，不会影响房间里的音乐。',
+    practiceOpen: '开始练唱',
     remoteTitle: '没有 AI？用手机当遥控器',
     remoteText: '从这部手机上传歌曲、调整队列、控制播放。声音仍然从主屏幕那台设备出来。',
     remoteOpen: '打开遥控器',
@@ -186,6 +192,7 @@ function render() {
 
   $('muse-text').textContent = musePrompt();
   $('open-remote').href = `/?${new URLSearchParams({ room, view: 'karaoke', remote: '1', lang })}`;
+  $('open-practice').href = `/practice/${encodeURIComponent(room)}?${new URLSearchParams({ lang })}`;
   $('phrases').replaceChildren(...s.phrases.map((p) => Object.assign(document.createElement('li'), { textContent: p })));
   $('agents').replaceChildren(...Object.entries(s.agents).map(([id, [label]]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label });

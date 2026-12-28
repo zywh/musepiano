@@ -78,6 +78,7 @@ export class ChoirPlayer {
     this.loopEnd = 4;
 
     this.view = 'score';
+    this.scoreOnly = false; // A page opened for practising has no karaoke view
     this.notation = 'staff';
     this.lang = detectInitialLang();
     this.keyboardVisible = true;
@@ -1042,6 +1043,7 @@ export class ChoirPlayer {
 
   setView(view) {
     if (view !== 'karaoke' && view !== 'score') return false;
+    if (this.scoreOnly && view === 'karaoke') return false;
     const changed = this.view !== view;
     this.view = view;
     if (changed) this.viewChanged();
@@ -1083,7 +1085,7 @@ export class ChoirPlayer {
     if (!p) return null;
     this.activeProfileId = setActiveProfileId(p.id);
     const viewChanged = this.view !== p.view;
-    this.view = p.view;
+    this.view = this.scoreOnly ? 'score' : p.view;
     if (viewChanged) this.viewChanged();
     this.notation = 'staff';
     this.clickOn = !!p.click;

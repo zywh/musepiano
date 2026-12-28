@@ -11,6 +11,7 @@ MusePiano is a static web app plus a small Cloudflare Worker:
   - `POST /mcp?room=XXXX` — a Streamable HTTP MCP server.
   - `GET /ws` — the WebSocket the open player page connects to.
   - `GET /room/XXXX` — the address of a room: redirects a computer to the player in karaoke view, and a phone to the join page.
+  - `GET /practice/XXXX` — the address for practising a room's songs: redirects every device to the player in score view with `practice=1`. Such a page is a member of the room, but never its stage or its organiser by default.
   - `/api/rooms/XXXX/songs` — upload (`POST`) and fetch (`GET …/ID`) the files of queued songs. Both need the `X-Room-Key` header.
   - `POST /api/links` and `POST /api/links/file` — list the score files behind a link, and fetch one of them. Both take `{ "url": "…" }` and need the `X-Room-Key` header, which may be empty.
   - `POST /api/rooms/XXXX/join` — what the phone join page asks: checks the password and returns the room key.
