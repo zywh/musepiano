@@ -58,6 +58,8 @@ interface Attachment {
   along?: Along;
   /** The same page has connected again, so this connection has probably broken off. */
   stale?: boolean;
+  /** The same page has a newer connection. This one stays out for good. */
+  replaced?: boolean;
   ip: string;
 }
 
@@ -116,8 +118,10 @@ const MANY_SONGS = 50;
 const KEEP_PLAYED = 10;
 const MAX_BAD_PASSWORDS = 8;
 const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
-/** Open pages ping every 5 seconds. After this long without one, a main device has vanished without a word. */
-const STAGE_LOST_MS = 20_000;
+/** Open pages ping every 5 seconds. One that has been quiet for this long is asked whether it is still there. */
+const QUIET_MS = 10_000;
+/** A page asked that way answers even in the background. One that has not by now is asleep or gone. */
+const ANSWER_MS = 5000;
 /** Songs one agent call may add; Cloudflare also limits the requests a single call can make. */
 const MAX_BULK = 30;
 const AGENT_SEEN_MS = 30 * 60 * 1000;
@@ -200,6 +204,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private announcing = false;
   /** Settles when the request that is opening this room has been let in or refused. */
   private opening: Promise<unknown> | null = null;
+  /** When each page last sent something. Pings are not among it: Cloudflare answers those and notes the time. */
+  private heard = new WeakMap<WebSocket, number>();
+  /** Pages that were asked whether they are still there, and when. */
+  private asked = new WeakMap<WebSocket, number>();
   private traffic = new WeakMap<WebSocket, { since: number; messages: number; changes: number }>();
 
   constructor(ctx: DurableObjectState, env: PianoEnv) {
@@ -533,6 +541,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return;
     }
 
+    this.heard.set(ws, Date.now());
+
     let msg: Record<string, unknown>;
     try {
       msg = JSON.parse(message) as Record<string, unknown>;
@@ -549,15 +559,13 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     if (msg.type === "time") {
       if (!this.att(ws).authed) return;
       this.send(ws, { type: "time", t: msg.t, now: Date.now() });
-      // Only pages that play together ask, so this looks after the main device just when others depend on it.
-      const stage = this.members(ws).find((s) => this.att(s).stage);
-      if (!stage || !this.isLost(stage)) return;
       await this.ready();
-      this.replaceStage(stage);
-      this.changed();
+      this.back(ws);
+      this.checkMembers(ws);
       return;
     }
     await this.ready();
+    this.back(ws);
 
     if (msg.type === "ping") {
       this.send(ws, { type: "pong" });
@@ -607,7 +615,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       for (const old of this.getOpenSockets(ws)) {
         const o = this.att(old);
         if (o.clientId !== att.clientId) continue;
-        o.stale = true;
+        o.stale = o.replaced = true;
         if (o.along) o.along.plays = false;
         o.stage = false; // Or the music would wait for a page that no longer answers
         old.serializeAttachment(o);
@@ -761,6 +769,9 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       const stage = others.find((o) => this.att(o).stage);
       if (stage) this.send(stage, { type: "sync" });
     }
+    this.checkMembers(ws);
+    // Those that were asked just now have answered by then, or the newcomer need not wait for them.
+    if (others.some((o) => this.asked.has(o))) setTimeout(() => this.exists() && this.checkMembers(ws), ANSWER_MS + 100);
     this.changed();
   }
 
@@ -780,25 +791,72 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     );
   }
 
-  /** A page that sent pings, and has stopped. */
-  private isLost(ws: WebSocket): boolean {
-    const heard = this.ctx.getWebSocketAutoResponseTimestamp(ws);
-    return !!heard && Date.now() - heard.getTime() > STAGE_LOST_MS;
+  /** When a page last gave a sign of life. 0 if it does not ping and the room has slept since. */
+  private lastHeard(ws: WebSocket): number {
+    return Math.max(this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0, this.heard.get(ws) ?? 0);
   }
 
-  /** The main device has gone: one of those that play along leads from here, so that the music goes on. */
-  private replaceStage(gone: WebSocket): void {
+  /** Whether a page was asked for a sign of life and gave none. */
+  private isLost(ws: WebSocket): boolean {
+    const asked = this.asked.get(ws);
+    return !!asked && this.lastHeard(ws) < asked && Date.now() - asked > ANSWER_MS;
+  }
+
+  /**
+   * Take the devices that are asleep or gone out of the room, although their connection still looks open.
+   * They are in it again as soon as they speak. `asker` is there for certain.
+   */
+  private checkMembers(asker: WebSocket): void {
+    const now = Date.now();
+    let changed = false;
+    let lead: WebSocket | undefined;
+    for (const ws of this.members(asker)) {
+      const att = this.att(ws);
+      if (att.replaced) continue;
+      const lost = this.isLost(ws);
+      const quiet = now - this.lastHeard(ws) > QUIET_MS;
+      if (!quiet) this.asked.delete(ws);
+      if (att.stale && !quiet) this.back(ws);
+      else if (!att.stale && lost) {
+        att.stale = true;
+        ws.serializeAttachment(att);
+        if (att.stage) lead = ws;
+        changed = true;
+      } else if (quiet && !att.stale && !this.asked.has(ws)) {
+        this.asked.set(ws, now);
+        this.send(ws, { type: "ping" });
+      }
+    }
+    if (lead) this.replaceStage(lead, asker);
+    if (changed) this.changed();
+  }
+
+  /** A page that was given up, for example because its computer slept, is part of the room again once it speaks. */
+  private back(ws: WebSocket): void {
+    const att = this.att(ws);
+    this.asked.delete(ws);
+    if (!att.stale || att.replaced) return;
+    att.stale = false;
+    ws.serializeAttachment(att);
+    if (!att.practice && !this.reachable().some((s) => this.att(s).stage)) {
+      this.makeStage(ws, true);
+      this.send(ws, { type: "sync" });
+    }
+    this.changed();
+  }
+
+  /** The main device has gone: one of those that play along leads from here, or the page that noticed it. */
+  private replaceStage(gone: WebSocket, asker?: WebSocket): void {
     const old = this.att(gone);
     old.stage = false;
     old.stale = true;
-    if (old.along) old.along.plays = false;
     gone.serializeAttachment(old);
     const rank = (ws: WebSocket) => {
       const a = this.att(ws);
       return (a.along?.blocked ? 2 : 0) + (a.remote ? 1 : 0);
     };
     const next = this.members(gone)
-      .filter((ws) => !this.att(ws).stale && !this.att(ws).practice && this.att(ws).along?.plays && !this.isLost(ws))
+      .filter((ws) => !this.att(ws).stale && !this.att(ws).practice && (ws === asker || this.att(ws).along?.plays) && !this.isLost(ws))
       .sort((a, b) => rank(a) - rank(b))[0];
     // The last state stays until the stand-in sends its own, so that a quick return can be compared with it.
     if (next) this.makeStage(next, true);
@@ -1110,7 +1168,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         : {}),
       autoplay: this.autoplay,
       songsPerPerson: this.limit || "unlimited",
-      singersInRoom: this.members().map((ws) => this.att(ws).name || "Guest"),
+      singersInRoom: this.reachable().map((ws) => this.att(ws).name || "Guest"),
       ...(stage ? {} : { warning: "No page in this room is set as the player, so nothing will sound until someone opens the room." }),
     };
   }
@@ -1204,7 +1262,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       autoplay: this.autoplay,
       songsPerPerson: this.limit || "unlimited",
       youAreOrganiser: isHost,
-      pages: this.members().map((ws) => {
+      pages: this.reachable().map((ws) => {
         const a = this.att(ws);
         return { name: a.name || "Guest", kind: a.practice ? "practice" : a.remote ? "phone" : "display", organiser: a.host, makesTheSound: a.stage };
       }),
@@ -1422,7 +1480,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       idle: this.meta("idle") === "1",
       seq: this.seq,
       songs: this.songs().map(({ id, title, singer, duration, kind, filename }) => ({ id, title, singer, duration, kind, filename })),
-      members: members.map((ws) => {
+      members: members.filter((ws) => !this.att(ws).stale).map((ws) => {
         const a = this.att(ws);
         const { plays = false, parts = null, shiftMs = 0, blocked = false, output = "speakers", midiDevice = "" } = a.along ?? {};
         return { id: a.device, name: a.name, host: a.host, stage: a.stage, phone: a.remote, plays: plays && !a.stage, parts, shiftMs, blocked, output, midiDevice };

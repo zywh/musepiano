@@ -2,6 +2,13 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.23.1 - 2026-12-29
+
+### Fixed
+
+- **A phone no longer waits for a main device that has fallen asleep.** When the main device was a page that had stopped answering, such as one left open since an earlier version, a phone that joined showed the queue but an empty start screen, and Play did nothing. Now a device that joined takes over within seconds and shows the song.
+- Devices that have fallen asleep or lost their connection, such as a browser in the background, leave the list of connected devices by themselves within about 15 seconds. Others play their parts meanwhile, and they are back in the group as soon as they answer again.
+
 ## 1.23.0 - 2026-12-29
 
 ### Changed
