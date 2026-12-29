@@ -527,7 +527,7 @@
 .export-paper {
   max-width: 960px;
   margin: 0 auto;
-  padding: 24px 28px;
+  padding: 14px 18px;
   border-radius: 10px;
   background: #ffffff;
   color: #0f172a;
@@ -536,8 +536,8 @@
 
 .export-paper-head,
 .print-sheet-head {
-  margin-bottom: 16px;
-  padding-bottom: 10px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
   border-bottom: 1px solid #cbd5e1;
   color: #0f172a;
 }
@@ -571,7 +571,7 @@
 }
 
 .export-system {
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 
 .export-system:last-child {
@@ -599,7 +599,7 @@
 }
 
 @page {
-  margin: 12mm;
+  margin: 7mm;
 }
 
 @media print {
@@ -627,28 +627,28 @@
   }
 
   .print-sheet-head {
-    margin-bottom: 6mm;
-    padding-bottom: 3mm;
+    margin-bottom: 2.5mm;
+    padding-bottom: 1.5mm;
   }
 
   .print-sheet-title {
-    font-size: 18pt;
-    margin-bottom: 1.5mm;
+    font-size: 16pt;
+    margin-bottom: 1mm;
   }
 
   .print-sheet-meta {
-    font-size: 9.5pt;
+    font-size: 9pt;
   }
 
   .print-sheet-parts {
-    font-size: 9pt;
-    margin-top: 1.5mm;
+    font-size: 8.5pt;
+    margin-top: 1mm;
   }
 
   .print-system {
     break-inside: avoid;
     page-break-inside: avoid;
-    margin-bottom: 6mm;
+    margin-bottom: 2.5mm;
   }
 
   .print-system:last-child {

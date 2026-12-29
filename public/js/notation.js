@@ -632,7 +632,57 @@ export class ScoreRenderer {
     return byTrack;
   }
 
-  _buildStrip(tracks, showLyrics = true) {
+  _sizeRows(tracks, measures, events, indexed, layout, defaultFifths, { from = 0, to = measures.length, compact = false } = {}) {
+    let y = compact ? 2 : 8;
+    const rows = tracks.map((track, ti) => {
+      const color = this._partColor(track);
+      if (track.jianpu) {
+        const bounds = { top: -14, bottom: 6, lyrics: false };
+        for (let i = from; i < to; i++) this._renderJianpuMeasureEvents(null, null, events[i][ti], measures[i], layout.bars[i], defaultFifths, bounds);
+        const barTop = Math.min(compact ? -14 : -18, bounds.top - (compact ? 2 : 4));
+        const barBottom = Math.max(compact ? 6 : 10, bounds.bottom + (compact ? 2 : 4));
+        const lyricY = barBottom + (compact ? 12 : 15);
+        const staffTop = compact
+          ? y + Math.max(18, 2 - barTop) + (ti === 0 ? 12 : 0)
+          : y + Math.max(24, 6 - barTop + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
+        y = staffTop + (bounds.lyrics ? lyricY + (compact ? 4 : 10) : barBottom + (compact ? 4 : 10));
+        return {
+          staffTop,
+          lyricY,
+          barTop,
+          barBottom,
+          lineTop: staffTop + barTop,
+          lineBottom: staffTop + barBottom,
+          pillY: staffTop - 18,
+          jianpu: true,
+          color,
+        };
+      }
+      const { clef } = indexed.get(track.index);
+      const bounds = { top: 0, bottom: 40, lyrics: false };
+      for (let i = from; i < to; i++) this._renderStaffMeasureEvents(null, null, events[i][ti], measures[i], layout.bars[i], clef, defaultFifths, bounds);
+      const lyricY = Math.max(compact ? 54 : 66, bounds.bottom + (compact ? 14 : 17));
+      const clefTop = clef === 'bass' ? 2 : 10;
+      const clefBottom = clef === 'treble8vb' ? 54 : clef === 'bass' ? 40 : 46;
+      const staffTop = compact
+        ? y + Math.max(clefTop, 2 - bounds.top) + (ti === 0 ? (clef === 'bass' ? 20 : 12) : 0)
+        : y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
+      y = staffTop + (bounds.lyrics ? lyricY + (compact ? 4 : 10) : Math.max(compact ? clefBottom + 4 : 52, bounds.bottom + (compact ? 4 : 8)));
+      return {
+        staffTop,
+        lyricY,
+        lineTop: staffTop,
+        lineBottom: staffTop + 40,
+        pillY: staffTop + 8,
+        clef,
+        jianpu: false,
+        color,
+      };
+    });
+    return { rows, height: y + (compact ? 2 : 6) };
+  }
+
+  _buildStrip(tracks, showLyrics = true, compact = false) {
     const score = this.score;
     const measures = score.measures;
     const tpb = score.tpb || 480;
@@ -662,55 +712,14 @@ export class ScoreRenderer {
       return { startTick: m.startTick, endTick: m.endTick, lead: keyW + timeW, rows: events[i] };
     }), tpb, lyricWidth);
 
-    // One height for the whole strip: each part gets the room that its highest and lowest notes need.
-    let y = 8;
-    const rows = tracks.map((track, ti) => {
-      const color = this._partColor(track);
-      if (track.jianpu) {
-        const bounds = { top: -14, bottom: 6, lyrics: false };
-        measures.forEach((m, i) => this._renderJianpuMeasureEvents(null, null, events[i][ti], m, layout.bars[i], defaultFifths, bounds));
-        const barTop = Math.min(-18, bounds.top - 4);
-        const barBottom = Math.max(10, bounds.bottom + 4);
-        const lyricY = barBottom + 15;
-        const staffTop = y + Math.max(24, 6 - barTop + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
-        y = staffTop + (bounds.lyrics ? lyricY + 10 : barBottom + 10);
-        return {
-          staffTop,
-          lyricY,
-          barTop,
-          barBottom,
-          lineTop: staffTop + barTop,
-          lineBottom: staffTop + barBottom,
-          pillY: staffTop - 18,
-          jianpu: true,
-          color,
-        };
-      }
-      const { clef } = indexed.get(track.index);
-      const bounds = { top: 0, bottom: 40, lyrics: false };
-      measures.forEach((m, i) => this._renderStaffMeasureEvents(null, null, events[i][ti], m, layout.bars[i], clef, defaultFifths, bounds));
-      const lyricY = Math.max(66, bounds.bottom + 17);
-      const staffTop = y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
-      y = staffTop + (bounds.lyrics ? lyricY + 10 : Math.max(52, bounds.bottom + 8));
-      return {
-        staffTop,
-        lyricY,
-        lineTop: staffTop,
-        lineBottom: staffTop + 40,
-        pillY: staffTop + 8,
-        clef,
-        jianpu: false,
-        color,
-      };
-    });
-
-    return { layout, tracks, rows, events, keys, modes, hasStaff, hasJianpu, defaultFifths, height: y + 6 };
+    const { rows, height } = this._sizeRows(tracks, measures, events, indexed, layout, defaultFifths, { compact });
+    return { layout, tracks, rows, events, keys, modes, hasStaff, hasJianpu, defaultFifths, height, indexed };
   }
 
   _layoutGutter(compact) {
     const s = this._strip;
     s.labels = s.tracks.length > 1
-      ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), compact ? 44 : 92)) : [];
+      ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), s.lightPaper ? 116 : compact ? 44 : 92)) : [];
     s.pillW = Math.max(22, ...s.labels.map((label) => Math.ceil(label.width) + 10));
     s.staffX = s.labels.length ? s.pillW + 16 : 10;
     const staffGutter = s.hasStaff ? 36 + Math.max(...s.keys.map(Math.abs)) * 9.5 + 6 : 0;
@@ -1581,7 +1590,7 @@ export function renderSheetSystems(score, parts, { lang = 'en', showLyrics = tru
     score,
     options: { lang: safeLang, showLyrics: Boolean(showLyrics) },
   });
-  const s = host._buildStrip(tracks, Boolean(showLyrics));
+  const s = host._buildStrip(tracks, Boolean(showLyrics), true);
   s.lightPaper = true;
   host._strip = s;
   host._layoutGutter(false);
@@ -1591,12 +1600,19 @@ export function renderSheetSystems(score, parts, { lang = 'en', showLyrics = tru
   const sysCls = safeLang === 'zh' ? 'sheet-system lang-zh' : 'sheet-system';
   const systems = [];
   const stacked = [];
-  const headerH = header.title ? 72 : 48;
-  const sysGap = 20;
+  const headerH = header.title ? 56 : 36;
+  const sysGap = 8;
   let cursorY = headerH;
 
   for (const line of lines) {
     const k = line.shrink;
+    const sized = host._sizeRows(tracks, measures, s.events, s.indexed, s.layout, s.defaultFifths, {
+      from: line.from,
+      to: line.from + line.bars.length,
+      compact: true,
+    });
+    s.rows = sized.rows;
+    s.height = sized.height;
     const height = Math.ceil(s.height * k);
     const svg = svgEl('svg', {
       xmlns: SVG_NS,
@@ -1640,13 +1656,13 @@ export function renderSheetSystems(score, parts, { lang = 'en', showLyrics = tru
     cursorY += height + sysGap;
   }
 
-  const totalH = cursorY - sysGap + 24;
+  const totalH = cursorY - sysGap + 8;
   const txText = tOff ? ` (${tOff > 0 ? `+${tOff}` : `−${Math.abs(tOff)}`})` : '';
   const metaText = `${header.key}${txText}  ·  ${header.time}  ·  ♩ = ${header.tempo}`;
   const headerSvg = [
-    header.title ? `<text x="20" y="30" class="sheet-title">${escSvgText(header.title)}</text>` : '',
-    `<text x="20" y="${header.title ? 49 : 24}" class="sheet-meta">${escSvgText(metaText)}</text>`,
-    `<text x="20" y="${header.title ? 64 : 40}" class="sheet-parts">${escSvgText(header.parts.join(' · '))}</text>`,
+    header.title ? `<text x="20" y="22" class="sheet-title">${escSvgText(header.title)}</text>` : '',
+    `<text x="20" y="${header.title ? 38 : 18}" class="sheet-meta">${escSvgText(metaText)}</text>`,
+    `<text x="20" y="${header.title ? 51 : 31}" class="sheet-parts">${escSvgText(header.parts.join(' · '))}</text>`,
   ].join('');
   const combinedSvg = [
     `<svg xmlns="${SVG_NS}" class="${sysCls}" data-paper="light" style="font-family: ${escSvgAttr(SHEET_FONT)};" viewBox="0 0 ${pageWidth} ${totalH}" width="${pageWidth}" height="${totalH}">`,
