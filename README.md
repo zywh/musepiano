@@ -27,14 +27,13 @@ The on-screen controls cover all three modes — and everything they do can also
 ## Karaoke room
 
 1. Connect a laptop or PC to your sound system and open the site in **Karaoke**. This is the main display: it shows the lyrics and makes the sound.
-2. Everyone else **scans the QR code** on it. Their phone opens a page with a ready message for the Muse app, a prompt to paste into any other AI agent, and steps for Claude, ChatGPT, Codex and Gemini. Without an AI, the phone works as a remote control.
+2. Everyone else **scans the QR code** on it. Their phone opens a page with a ready message for the Muse app, a prompt to paste into any other AI agent, and steps for Claude, ChatGPT, Codex and Gemini. Or the phone itself plays along and controls the music.
 3. Everyone adds songs to one shared queue and controls the music, by voice or text.
 
 Or start from your AI: *"Create a karaoke room"* returns an address such as `https://musepiano.ca/room/K7PM`. Open it on the main display and send it to your friends: everyone is in the same room as the AI.
 
 - **Shared queue** — add several files at once, play now, move to the front, remove, previous / next song. The next song starts by itself.
-- **One device plays, the rest are remote controls.** The main display sends its sound to speakers, or over MIDI to your own instruments and mixer.
-- **Or several devices play together** — a phone plays the drums, a laptop plays the piano over MIDI, and the main display plays the rest, all in time. Everyone follows the same play, pause, tempo and mix.
+- **Every device is part of the band** — all phones and computers in the room play in time. One plays the drums, a laptop the piano over MIDI, and the others the rest. Everyone follows the same play, pause, tempo and mix. A device that loses its connection comes back by itself.
 - **Private rooms** — the organiser can set a password and limit the waiting songs per person.
 - **Backing band** — a drum track generated to fit the song (two kits, six rhythms), a main instrument, and a guide melody in a woman's or a man's voice. The guide hums, or sings the words in Chinese and English with a realistic voice.
 - **Mixing desk** — add instruments that play along with the song's harmony, plug in up to four microphones, and set tone, reverb, pan and level for each. Auto balance matches voices and instruments, and a pitch guide shows how the singing follows the tune.

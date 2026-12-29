@@ -48,7 +48,7 @@ interface Attachment {
   authed: boolean;
   host: boolean;
   stage: boolean;
-  /** A phone that joined to control the room. It makes sound only if someone asks it to. */
+  /** A phone that joined through the QR code. It plays along too, but leads only when no computer does. */
   remote: boolean;
   /** Somebody learning the songs alone. Their page never makes the room's sound. */
   practice?: boolean;
@@ -71,6 +71,15 @@ interface Along {
   blocked: boolean;
   output: string;
   midiDevice: string;
+}
+
+/** What the room looks at in the player state that a page sends. */
+interface PlayerState {
+  loaded?: boolean;
+  playing?: boolean;
+  paused?: boolean;
+  measure?: number;
+  sync?: { song?: string };
 }
 
 interface SongRow extends Record<string, SqlStorageValue> {
@@ -107,6 +116,8 @@ const MANY_SONGS = 50;
 const KEEP_PLAYED = 10;
 const MAX_BAD_PASSWORDS = 8;
 const BAD_PASSWORD_WINDOW_MS = 5 * 60 * 1000;
+/** Open pages ping every 5 seconds. After this long without one, a main device has vanished without a word. */
+const STAGE_LOST_MS = 20_000;
 /** Songs one agent call may add; Cloudflare also limits the requests a single call can make. */
 const MAX_BULK = 30;
 const AGENT_SEEN_MS = 30 * 60 * 1000;
@@ -536,7 +547,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     }
     // The room's clock, for pages that play together. Answered at once, because the way there and back is measured.
     if (msg.type === "time") {
-      if (this.att(ws).authed) this.send(ws, { type: "time", t: msg.t, now: Date.now() });
+      if (!this.att(ws).authed) return;
+      this.send(ws, { type: "time", t: msg.t, now: Date.now() });
+      // Only pages that play together ask, so this looks after the main device just when others depend on it.
+      const stage = this.members(ws).find((s) => this.att(s).stage);
+      if (!stage || !this.isLost(stage)) return;
+      await this.ready();
+      this.replaceStage(stage);
+      this.changed();
       return;
     }
     await this.ready();
@@ -591,6 +609,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         if (o.clientId !== att.clientId) continue;
         o.stale = true;
         if (o.along) o.along.plays = false;
+        o.stage = false; // Or the music would wait for a page that no longer answers
         old.serializeAttachment(o);
       }
       const hostKey = this.meta("hostKey");
@@ -609,7 +628,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         this.send(ws, { type: "locked", room: this.roomCode });
         return;
       }
-      this.welcome(ws, newHostKey);
+      this.welcome(ws, newHostKey, msg.state);
       if (this.att(ws).stage && "state" in msg) this.latestState = msg.state;
       return;
     }
@@ -725,19 +744,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     return id;
   }
 
-  private welcome(ws: WebSocket, newHostKey?: string): void {
+  private welcome(ws: WebSocket, newHostKey?: string, state?: unknown): void {
     const att = this.att(ws);
     const others = this.members(ws);
-    const stageId = this.meta("stageId");
-    // A returning stage takes its role back, and so does the organiser's display. Otherwise
-    // only a page that is alone, apart from phones used as remote controls, becomes the stage.
-    if (
-      !att.practice &&
-      !others.some((o) => this.att(o).stage) &&
-      (stageId === att.clientId || (!att.remote && (att.host || others.every((o) => this.att(o).remote))))
-    ) {
-      this.makeStage(ws);
-    }
+    if (!att.practice && this.shouldLead(att, others.find((o) => this.att(o).stage), state)) this.makeStage(ws);
     this.send(ws, {
       type: "welcome",
       room: this.roomCode,
@@ -754,7 +764,49 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     this.changed();
   }
 
-  private makeStage(ws: WebSocket): void {
+  /** Whether a page that comes in becomes the main device. Somebody always leads, so that a room of phones can play too. */
+  private shouldLead(att: Attachment, stage: WebSocket | undefined, state: unknown): boolean {
+    if (!stage) return true;
+    const now = this.latestState as PlayerState | null;
+    const resting = !!now && !now.playing && !now.paused;
+    if (this.meta("stageId") !== att.clientId) return resting && !att.remote && this.att(stage).remote;
+    // The main device was away for a moment and another one stood in. It gets the lead back while nothing is
+    // going on, or if it has played on at the same place. After a reload it joins in instead, and the music goes on.
+    const mine = state as PlayerState | null | undefined;
+    return (
+      resting ||
+      (!!now && !!mine?.loaded && !!mine.sync?.song && mine.sync.song === now.sync?.song &&
+        !!mine.playing === !!now.playing && Math.abs(Number(mine.measure) - Number(now.measure)) <= 2)
+    );
+  }
+
+  /** A page that sent pings, and has stopped. */
+  private isLost(ws: WebSocket): boolean {
+    const heard = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+    return !!heard && Date.now() - heard.getTime() > STAGE_LOST_MS;
+  }
+
+  /** The main device has gone: one of those that play along leads from here, so that the music goes on. */
+  private replaceStage(gone: WebSocket): void {
+    const old = this.att(gone);
+    old.stage = false;
+    old.stale = true;
+    if (old.along) old.along.plays = false;
+    gone.serializeAttachment(old);
+    const rank = (ws: WebSocket) => {
+      const a = this.att(ws);
+      return (a.along?.blocked ? 2 : 0) + (a.remote ? 1 : 0);
+    };
+    const next = this.members(gone)
+      .filter((ws) => !this.att(ws).stale && !this.att(ws).practice && this.att(ws).along?.plays && !this.isLost(ws))
+      .sort((a, b) => rank(a) - rank(b))[0];
+    // The last state stays until the stand-in sends its own, so that a quick return can be compared with it.
+    if (next) this.makeStage(next, true);
+    else this.latestState = null;
+  }
+
+  /** `standIn`: only until the usual main device is back. */
+  private makeStage(ws: WebSocket, standIn = false): void {
     for (const s of this.getOpenSockets()) {
       const a = this.att(s);
       const stage = s === ws;
@@ -763,7 +815,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         s.serializeAttachment(a);
       }
     }
-    this.setMeta("stageId", this.att(ws).clientId);
+    if (!standIn) this.setMeta("stageId", this.att(ws).clientId);
   }
 
   private async changeSettings(msg: Record<string, unknown>): Promise<void> {
@@ -1392,7 +1444,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private async left(ws: WebSocket): Promise<void> {
     if (!this.exists()) return;
     await this.ready();
-    if (this.att(ws).stage) this.latestState = null;
+    if (this.att(ws).stage) this.replaceStage(ws);
     this.failPending(this.att(ws).device);
     this.changed(ws);
   }
@@ -1436,7 +1488,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const stage = this.stageSocket();
     if (!stage) {
       const error = this.members().length
-        ? `Room "${this.roomCode}" is open, but no page is set as the player. In Karaoke mode, tap "Play on this device" on the device that should make the sound.`
+        ? `Room "${this.roomCode}" is open, but no page is set as the player. In Karaoke mode, tap "Lead from this device" on one of the devices.`
         : `No browser tab is connected to room "${this.roomCode}". Open ${roomLink("https://musepiano.ca", this.roomCode)} on the device that should make the sound. If a page is already open, pass the room code from its header as the "room" argument. For a new karaoke room, call karaoke_create_room.`;
       return { ok: false, connected: false, room: this.roomCode, error };
     }

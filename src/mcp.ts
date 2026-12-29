@@ -584,7 +584,7 @@ TOOLS.push({
 TOOLS.push({
   name: "karaoke_devices",
   description:
-    "Several phones and computers playing one song together in the room (多台设备同步播放), each with its own parts and output, e.g. a phone as the drums and a laptop with a MIDI piano as the piano. With no arguments: every device, whether it plays, and which parts. With `devices`: let a device play along or fall silent, choose its parts, output, volume and timing. The main device leads, and all others follow its play, pause, position, tempo, key and mix, which the other tools change. A device that has chosen parts takes them over from the devices set to 'rest', so in the example only the phone and the laptop need setting.",
+    "Several phones and computers playing one song together in the room (多台设备同步播放), each with its own parts and output, e.g. a phone as the drums and a laptop with a MIDI piano as the piano. Every device that opens the room plays along by itself. With no arguments: every device, whether it plays, and which parts. With `devices`: let a device play along or fall silent, choose its parts, output, volume and timing. The main device leads, and all others follow its play, pause, position, tempo, key and mix, which the other tools change. A device that has chosen parts takes them over from the devices set to 'rest', so in the example only the phone and the laptop need setting.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -598,7 +598,7 @@ TOOLS.push({
           required: ["device"],
           properties: {
             device: { type: "string", description: "Its id from the list, the name of its user, or 'main'." },
-            play: { type: "boolean", description: "Whether it plays along. It starts making sound, so ask its user first. To move the lead to another device, use karaoke_room `playOn`." },
+            play: { type: "boolean", description: "Whether it plays along (the default). false makes it a silent remote control. Before turning a silent device on again, ask its user. To move the lead to another device, use karaoke_room `playOn`." },
             parts: {
               type: "array",
               items: { type: "string" },
