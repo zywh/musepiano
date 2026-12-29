@@ -1,6 +1,8 @@
 // The room's clock: what the server's clock shows at a moment of this device's own clock.
 // Devices in a room can then mean the same instant, whatever time their own clocks show.
 
+import { after } from './steady-timer.js';
+
 const KEEP = 24;
 const MAX_AGE_MS = 90_000; // Two clocks drift apart by up to a few milliseconds in this time
 const BEST = 4;
@@ -16,7 +18,7 @@ export class RoomClock {
     this.now = now;
     this.samples = [];
     this.offset = null;
-    this.timer = 0;
+    this.cancel = null;
     this.running = false;
   }
 
@@ -59,13 +61,13 @@ export class RoomClock {
     let asked = 0;
     const next = () => {
       this.ask(this.now());
-      this.timer = setTimeout(next, ++asked < BURST ? BURST_GAP_MS : STEADY_MS);
+      this.cancel = after(++asked < BURST ? BURST_GAP_MS : STEADY_MS, next);
     };
     next();
   }
 
   stop() {
-    clearTimeout(this.timer);
+    this.cancel?.();
     this.running = false;
   }
 

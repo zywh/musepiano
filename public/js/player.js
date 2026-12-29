@@ -11,6 +11,7 @@ import { KaraokeMixer } from './karaoke-mixer.js';
 import { distinctWords, groupOf, linesAt, presentVoices, sungLines } from './sung-lines.js';
 import { MAX_COPIES, MAX_NAME, NOT_CUSTOMIZED, partTitle, savedParts, saveParts, shownParts } from './parts.js';
 import { createTempoMap } from './tempo-map.js';
+import { every } from './steady-timer.js';
 import { getProfile, listProfiles, saveProfile, deleteProfile, getActiveProfileId, setActiveProfileId } from './profiles.js';
 
 /** The entry whose name is, or contains, what the caller said. */
@@ -98,7 +99,7 @@ export class ChoirPlayer {
     this.nextIdx = 0;
     this.lastBeatTick = -Infinity;
     this.lastMeasure = 0;
-    this.schedTimer = null;
+    this.stopSched = null; // Stops the scheduler while it runs
     this.tickRaf = 0;
     this.activeNotes = [];
 
@@ -781,7 +782,7 @@ export class ChoirPlayer {
     this.lastBeatTick = -Infinity;
     this.lastMeasure = this.currentMeasure();
 
-    this.schedTimer = setInterval(() => this.schedule(), 25);
+    this.stopSched = every(25, () => this.schedule());
     this.schedule();
     this.startTickLoop();
 
@@ -957,8 +958,8 @@ export class ChoirPlayer {
 
   stop(silent = false, reason = 'Stopped') {
     const was = this.playing;
-    if (this.schedTimer) clearInterval(this.schedTimer);
-    this.schedTimer = null;
+    this.stopSched?.();
+    this.stopSched = null;
     this.stopTickLoop();
     this.playing = false;
     this.lastBeatTick = -Infinity;

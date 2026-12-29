@@ -2,6 +2,13 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.22.1 - 2026-12-28
+
+### Fixed
+
+- **Devices that play along no longer stop and resume.** When the main device played over MIDI in a hidden tab or window, the browser let it report its position only once a minute, and the other devices stopped after 10 seconds without news. The main device now keeps reporting while it is hidden, and late news alone no longer stops the others.
+- Playing over MIDI from a hidden tab keeps its timing.
+
 ## 1.22.0 - 2026-12-28
 
 ### Changed

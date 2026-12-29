@@ -28,6 +28,8 @@ Other pages can **play along** with the stage. This is off until somebody turns 
 
 - *Shared control:* controls on such a page still go to the stage. The stage's `state` broadcast carries the mix, which the others copy, and `sync`: a score position and the server time at which it is heard.
 - *Clock:* each page estimates the server's clock from `time` messages, as NTP does, and uses the quickest answers. Differences below 80 ms are made up without a gap; larger ones make the page start again at the right place.
+- *Hidden pages:* browsers slow the timers of a hidden page to one call a minute, and a page that plays over MIDI counts as silent. The scheduler, the stage's `state` broadcast and the clock therefore use `steady-timer.js`, whose worker is not slowed down.
+- *Lost stage:* a page stops when the room reports no stage, after 10 seconds without a connection to the room, or after 75 seconds without news from the stage.
 - *Output delay:* each page subtracts its browser's reported output latency and the user's own `shiftMs`.
 - *Parts:* a page's choice is a list of keys such as `drums` or `tenor` that also fit the next song, or `null` for what no other page has chosen. Every page works out from the member list what it should sound. The choice filters the shared mix and never changes it.
 
@@ -40,6 +42,7 @@ Other pages can **play along** with the stage. This is off until somebody turns 
 | `public/js/mcp-client.js` | WebSocket connection, room state, song upload and download |
 | `public/js/play-along.js` | Playing along with the stage: opening its song, following its position, sharing out the parts |
 | `public/js/room-clock.js`, `public/js/device-parts.js` | The clock that a room's pages share; which parts sound on which page |
+| `public/js/steady-timer.js`, `public/js/timer-worker.js` | Timers that keep time while the page is hidden |
 | `public/js/devices-view.js` | The "Play together" section of the queue panel |
 | `public/js/room-access.js` | The public / private control, in the queue panel and in Setup |
 | `public/js/drums.js` | Drum patterns and the two synthesised kits |

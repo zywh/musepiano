@@ -2,6 +2,7 @@ import { PLAYS } from './backing.js';
 import { melodicInstruments } from './karaoke-mixer.js';
 import { t } from './i18n.js';
 import { patientFetch } from './patient-fetch.js';
+import { every } from './steady-timer.js';
 
 const ROOM_STORAGE_KEY = 'piano.mcp.room';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -138,9 +139,9 @@ export class McpClient {
     }
     window.addEventListener('hashchange', this._onHashChange);
 
-    setInterval(() => {
+    every(1000, () => {
       if (this.roomState?.members.length > 1 && this._getState().playing) this.sendState();
-    }, 1000);
+    });
 
     this.registerWebMcpTools();
     this.connect();

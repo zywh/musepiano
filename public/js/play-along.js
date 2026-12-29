@@ -5,7 +5,10 @@ import { RoomClock } from './room-clock.js';
 
 const STORE_KEY = 'piano.along.v1';
 const LEAD_SEC = 0.6; // The main device starts this much later, so that the others can start with it
-const LOST_MS = 10_000; // Without news from the main device for this long, the music stops here too
+const LOST_MS = 10_000; // Without a connection to the room for this long, the music stops here too
+// In the room, late news alone is no reason to stop: a browser may let a hidden main device send only once a
+// minute, and the room tells when it leaves. After this long it has most likely vanished without a word.
+const SILENT_MS = 75_000;
 const RETRY_MS = 5000;
 const LATENCY_STEP_SEC = 0.004;
 const REPORT_MS = 250;
@@ -41,7 +44,8 @@ export class PlayAlong {
     // The tap that the browser waits for can be anywhere on the page.
     document.addEventListener('click', () => { if (this.active && this.blocked) this.unblock(); }, true);
     setInterval(() => {
-      if (this.active && player.playing && performance.now() - this.lastNews > LOST_MS) player.stop();
+      const limit = mcp.roomState ? SILENT_MS : LOST_MS;
+      if (this.active && player.playing && performance.now() - this.lastNews > limit) player.stop();
     }, 1000);
   }
 

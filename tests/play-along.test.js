@@ -31,3 +31,33 @@ test('the volume of a device is a percentage', async (t) => {
   await along.change({ volume: 80 });
   assert.deepEqual(asked, [0.01, 0.8]);
 });
+
+/** A page that plays along, and has just had news. `pass` lets time go by without more. */
+function playing(t, roomState) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const player = { playing: true, follow: {}, stop() { this.playing = false; } };
+  const mcp = { roomState, remoteState: null };
+  const along = new PlayAlong({ player, mcp, openSong: async () => true });
+  along.active = true;
+  along.news();
+  return { player, mcp, pass(sec) { for (let i = 0; i < sec; i++) { now += 1000; t.mock.timers.tick(1000); } } };
+}
+
+test('a main device that reports only once a minute does not stop the others', (t) => {
+  const { player, pass } = playing(t, { isStage: false, hasStage: true, members: [] });
+  pass(62);
+  assert.equal(player.playing, true);
+  pass(20);
+  assert.equal(player.playing, false, 'a main device that has vanished does');
+});
+
+test('a page that has lost the room stops after a few seconds', (t) => {
+  const { player, mcp, pass } = playing(t, { isStage: false, hasStage: true, members: [] });
+  pass(5);
+  assert.equal(player.playing, true);
+  mcp.roomState = null;
+  pass(8);
+  assert.equal(player.playing, false);
+});
