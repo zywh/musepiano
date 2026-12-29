@@ -26,6 +26,7 @@ One page is the **stage**: it makes the sound and answers playback commands. The
 
 The other pages **play along** with the stage by themselves, unless somebody has stopped it on that page (kept per room in `localStorage`) or it is a practice page.
 
+- *Play and pause:* the room decides, in one place. A page asks with `transport` and does as it is told: `rest` (fall silent alone), `pause` (nobody else plays, so the music stands still), `join` or `start`. A device that was paused alone is `resting` in the member list. It keeps its parts, and cannot lead while another can. Play for a room that stands still, stop, and a new song, when they come from an agent or the queue, bring all devices back.
 - *Shared control:* controls on such a page still go to the stage. The stage's `state` broadcast carries the mix, which the others copy, and `sync`: a score position and the server time at which it is heard.
 - *Clock:* each page estimates the server's clock from `time` messages, as NTP does, and uses the quickest answers. Differences below 80 ms are made up without a gap; larger ones make the page start again at the right place.
 - *Hidden pages:* browsers slow the timers of a hidden page to one call a minute, and a page that plays over MIDI counts as silent. The scheduler, the stage's `state` broadcast and the clock therefore use `steady-timer.js`, whose worker is not slowed down.

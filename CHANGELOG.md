@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.24.0 - 2026-12-29
+
+### Added
+
+- **A status line under the top bar.** It shows whether the page is connected to the room (green, yellow or red dot), how many devices are online, whether the music plays, and at which bar.
+
+### Changed
+
+- **Pause is for your own device.** The others play on, and Play brings your device back in at the bar where they are. When nobody is playing, Play starts the music: a new song from the beginning, or from where the room paused or somebody moved the position. **Stop** still stops every device, and so do pause and stop from an AI.
+- The room decides about play and pause in one place, whichever device or AI they come from. When the main device pauses, another one takes the lead.
+
 ## 1.23.1 - 2026-12-29
 
 ### Fixed

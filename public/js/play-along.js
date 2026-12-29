@@ -22,6 +22,7 @@ export class PlayAlong {
     this.silentIn = ''; // The room in which this device was told to stay silent
     this.parts = null; // The parts chosen for this device, or null for those that no other device chose
     this.shiftMs = 0;
+    this.resting = false; // Paused on this device alone, as the room knows it
     this.blocked = false; // The browser waits for a tap before it lets this page make sound
     this.problem = '';
     this.off = null; // The last difference from the main device, in ms
@@ -70,6 +71,34 @@ export class PlayAlong {
   /** Whether this page follows the main device now. */
   get following() {
     return this.active && !!this.player.follow && !this.isMain;
+  }
+
+  /**
+   * Somebody pressed play or pause on this device. The room knows what the others do, and tells what that means
+   * here. Returns whether it is done; otherwise the player does as it would alone.
+   */
+  async pressed(action) {
+    const { mcp, player } = this;
+    const room = mcp.roomState;
+    if (!room || mcp.isPractice || (action !== 'play' && action !== 'pause')) return false;
+    const others = room.members.some((m) => m.id !== room.you && m.plays);
+    if (!this.following && !(this.isMain && (others || this.resting))) return false;
+    if (this.isMain && !this.mcp.loadedSong()) return false; // A file of its own, which the others do not have
+    if (action === 'play' && player.audio.usingSynth()) player.audio.ensureContext(); // Within the tap, or the browser stays silent
+    const st = this.following ? mcp.remoteState : null;
+    const answer = await mcp.request({ type: 'transport', op: action, ready: !!this.song });
+    if (answer?.do === 'rest') {
+      this.resting = true;
+      player.pause();
+      return true;
+    }
+    if (answer?.do === 'join') {
+      this.resting = false;
+      await this.unblock();
+      return true;
+    }
+    if (answer?.do === 'start' && st) player.restAt(st.tick, st.tempoPct); // Where the room stood, not where this device was paused
+    return false;
   }
 
   /** What the room gets to know about this device. */
@@ -175,10 +204,12 @@ export class PlayAlong {
   roomChanged(room) {
     if (!room) { this.reported = ''; return; }
     const together = room.members.some((m) => m.plays && !m.stage);
+    const woken = this.resting;
+    this.resting = !!(room.members.find((m) => m.id === room.you) ?? this).resting;
     this.player.leadSec = room.isStage && together ? LEAD_SEC : 0.12;
     if (this.active && room.isStage) { // The lead has moved here, and the music goes on
       const { player } = this;
-      this.carriedOn = player.follow && (player.playing || !player.follow.state.playing) ? this.song : '';
+      this.carriedOn = player.follow && (player.playing || this.resting || woken || !player.follow.state.playing) ? this.song : '';
       if (player.follow) player.takeLead();
       this.leave();
     }
@@ -196,6 +227,7 @@ export class PlayAlong {
     this.sendReport();
     if (room.isStage && together) this.mcp.sendState();
     if (!room.hasStage && this.player.follow && this.player.playing) this.player.stop();
+    if (woken && !this.resting) this.update();
   }
 
   connected() {
@@ -254,6 +286,11 @@ export class PlayAlong {
     const first = !player.follow;
     player.mirror(st);
     if (first) this.shareParts();
+    if (this.resting) {
+      if (player.playing) player.restAt(player.currentTickPos(), st.tempoPct);
+      else if (first || !player.paused) player.restAt(st.tick, st.tempoPct);
+      return;
+    }
     if (!sync.playing) { player.restAt(sync.tick, st.tempoPct); return; }
     if (!this.clock.ready || this.blocked) return;
     const startMs = this.clock.toLocal(sync.at) - this.delaySec() * 1000;

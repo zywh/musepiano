@@ -56,6 +56,8 @@ interface Attachment {
   device?: string;
   /** Set for a page that plays along with the stage, and how it does. */
   along?: Along;
+  /** Paused for itself alone: it stays silent while the others play on, until somebody presses play there. */
+  resting?: boolean;
   /** The same page has connected again, so this connection has probably broken off. */
   stale?: boolean;
   /** The same page has a newer connection. This one stays out for good. */
@@ -598,7 +600,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     const att = this.att(ws);
 
     // These write to storage. State, replies and player controls do not.
-    if (["hello", "auth", "ended", "rename", "stage", "queue", "settings", "along", "device"].includes(String(msg.type))) {
+    if (["hello", "auth", "ended", "rename", "stage", "queue", "settings", "along", "device", "transport"].includes(String(msg.type))) {
       const t = this.traffic.get(ws);
       if (t && ++t.changes > MAX_CHANGES) throw busy();
       await this.touch();
@@ -611,6 +613,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       att.remote = msg.remote === true || att.practice;
       att.device ??= this.newDeviceId();
       att.along = cleanAlong(att.practice ? null : msg.along);
+      att.resting = !att.practice && msg.resting === true;
       // The same page over an earlier connection that broke off must not keep parts to itself until it times out.
       for (const old of this.getOpenSockets(ws)) {
         const o = this.att(old);
@@ -703,6 +706,10 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         ws.serializeAttachment(att);
         this.changed();
         return;
+
+      case "transport":
+        if (att.practice) throw new RoomError("bad_request", "A practice page plays only for itself.");
+        return msg.op === "pause" ? this.pauseDevice(ws) : this.playDevice(ws, msg.ready === true);
 
       // Another device's part of the music, set from this page.
       case "device": {
@@ -851,16 +858,80 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     old.stage = false;
     old.stale = true;
     gone.serializeAttachment(old);
-    const rank = (ws: WebSocket) => {
-      const a = this.att(ws);
-      return (a.along?.blocked ? 2 : 0) + (a.remote ? 1 : 0);
-    };
-    const next = this.members(gone)
-      .filter((ws) => !this.att(ws).stale && !this.att(ws).practice && (ws === asker || this.att(ws).along?.plays) && !this.isLost(ws))
-      .sort((a, b) => rank(a) - rank(b))[0];
+    const next = this.nextStage(this.members(gone).filter((ws) => !this.att(ws).stale && !this.att(ws).practice && (ws === asker || this.att(ws).along?.plays)));
     // The last state stays until the stand-in sends its own, so that a quick return can be compared with it.
     if (next) this.makeStage(next, true);
     else this.latestState = null;
+  }
+
+  // ===== Play and pause =====
+  // The room decides what a press of play or pause means, one at a time, whichever device it comes from:
+  // the page asks here and does as it is told. An agent's play, pause and stop are for all devices.
+
+  /** Whether the room's music plays now. */
+  private async isPlaying(): Promise<boolean> {
+    if (this.latestState == null && this.stageSocket()) {
+      const res = await this.dispatchRpc("getState", {}); // The room has slept since the last news
+      if (res.ok) this.latestState ??= res.result;
+    }
+    return !!(this.latestState as PlayerState | null)?.playing;
+  }
+
+  private setResting(ws: WebSocket, resting: boolean): void {
+    const att = this.att(ws);
+    if (!!att.resting === resting) return;
+    att.resting = resting;
+    ws.serializeAttachment(att);
+  }
+
+  /** Everybody plays again. */
+  private restNobody(): void {
+    for (const ws of this.members()) this.setResting(ws, false);
+  }
+
+  /** Somebody pauses their own device. `rest`: fall silent while the others play on. `pause`: nobody else plays, so the music stands still. */
+  private async pauseDevice(ws: WebSocket): Promise<{ do: "rest" | "pause" }> {
+    const playing = await this.isPlaying();
+    const others = this.reachable().filter((o) => o !== ws && this.att(o).along?.plays);
+    if (others.length || !this.att(ws).stage) this.setResting(ws, true);
+    let answer: "rest" | "pause" = "rest";
+    if (this.att(ws).stage) {
+      const next = playing && this.nextStage(others.filter((o) => !this.att(o).resting && !this.att(o).along?.blocked));
+      if (next) this.makeStage(next, true);
+      else answer = "pause";
+    }
+    this.changed();
+    return { do: answer };
+  }
+
+  /** Somebody presses play. `join`: come in where the music is. `start`: this device starts it, and leads. */
+  private async playDevice(ws: WebSocket, ready: boolean): Promise<{ do: "join" | "start" }> {
+    const playing = await this.isPlaying();
+    this.setResting(ws, false);
+    let answer: "join" | "start" = this.att(ws).stage ? "start" : "join";
+    if (!this.att(ws).stage && !playing) {
+      const stage = this.stageSocket();
+      if (ready && (!stage || this.att(stage).resting)) {
+        this.makeStage(ws, true); // The main device was paused by its own user, and stays silent
+        answer = "start";
+      } else {
+        if (stage) this.setResting(stage, false);
+        const play = { action: "play", by: this.att(ws).name || "Guest" };
+        const res = await (stage ? this.askPage(stage, "applyCommand", play) : this.dispatchRpc("applyCommand", play));
+        if (!res.ok) throw new RoomError("no_player", res.error ?? "The player did not respond.");
+      }
+    }
+    this.changed();
+    return { do: answer };
+  }
+
+  /** Which of these pages leads best: a computer rather than a phone, and one that sounds. */
+  private nextStage(pages: WebSocket[]): WebSocket | undefined {
+    const rank = (ws: WebSocket) => {
+      const a = this.att(ws);
+      return (a.resting ? 4 : 0) + (a.along?.blocked ? 2 : 0) + (a.remote ? 1 : 0);
+    };
+    return pages.filter((ws) => !this.isLost(ws)).sort((a, b) => rank(a) - rank(b))[0];
   }
 
   /** `standIn`: only until the usual main device is back. */
@@ -927,6 +998,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
   /** Make a song the current one. A new seq tells the stage to load and play it. */
   private setCurrent(id: string): void {
+    this.restNobody();
     this.setMeta("current", id);
     this.setMeta("idle", id ? "0" : "1");
     this.setMeta("seq", String(this.seq + 1));
@@ -1304,6 +1376,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         name: nameOf(ws),
         main: a.stage,
         plays,
+        ...(plays && a.resting ? { paused: "Its own user paused it. It joins in when somebody presses play there, or when you start the paused music or the next song." } : {}),
         ...(plays
           ? {
               parts: along.parts ?? "rest",
@@ -1483,7 +1556,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       members: members.filter((ws) => !this.att(ws).stale).map((ws) => {
         const a = this.att(ws);
         const { plays = false, parts = null, shiftMs = 0, blocked = false, output = "speakers", midiDevice = "" } = a.along ?? {};
-        return { id: a.device, name: a.name, host: a.host, stage: a.stage, phone: a.remote, plays: plays && !a.stage, parts, shiftMs, blocked, output, midiDevice };
+        return { id: a.device, name: a.name, host: a.host, stage: a.stage, phone: a.remote, plays: plays && !a.stage, resting: !!a.resting, parts, shiftMs, blocked, output, midiDevice };
       }),
       agents: this.agents(),
       hasStage: members.some((ws) => this.att(ws).stage),
@@ -1551,6 +1624,12 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return { ok: false, connected: false, room: this.roomCode, error };
     }
 
+    // For all devices, so those that were paused on their own come back too.
+    const starts = params.action === "play" && !(this.latestState as PlayerState | null)?.playing;
+    if (method === "applyCommand" && (starts || params.action === "stop") && this.members().some((ws) => this.att(ws).resting)) {
+      this.restNobody();
+      this.changed();
+    }
     return this.askPage(stage, method, params);
   }
 
