@@ -1531,7 +1531,7 @@ function bindEvents() {
     }
     if (!mcp.roomState) showToast(t('roomOffline', currentLang()));
     if (await mcp.whenInRoom(ROOM_WAIT_MS)) {
-      await karaoke.addFiles(files);
+      await karaoke.addFiles(files, { openFirst: api.state().view !== 'karaoke' });
       return;
     }
     await karaoke.openScores(files.map((file) => ({ name: file.name, load: async () => file })));

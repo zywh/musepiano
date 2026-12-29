@@ -77,15 +77,16 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   const queue = (op, args = {}) => mcp.request({ type: 'queue', op, ...args }).catch(fail);
 
   // ===== Adding songs =====
-  const addFiles = (files) => addItems([...files].map((file) => ({ name: file.name, load: async () => file })));
+  const addFiles = (files, opts) => addItems([...files].map((file) => ({ name: file.name, load: async () => file })), opts);
 
   /** Add songs to the room's queue, one after another so that they keep their order. */
-  async function addItems(items) {
+  async function addItems(items, { openFirst = false } = {}) {
     const room = mcp.getRoom();
     const batch = items.map(({ name, load }) => ({ load, name: name.split('/').pop(), error: '' }));
     uploads = [...uploads.filter((u) => u.error), ...batch];
     openPanel();
     render();
+    let opened = false;
     for (const u of batch) {
       try {
         const file = await u.load();
@@ -98,7 +99,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
           throw new Error(tr('fileUnreadable', { reason: err.message }));
         }
         if (mcp.getRoom() !== room) throw Object.assign(new Error('left the room'), { code: 'left_room' });
-        await mcp.uploadSong(data, { filename: u.name, title: score.title, duration: score.durationSec });
+        await mcp.uploadSong(data, { filename: u.name, title: score.title, duration: score.durationSec, play: openFirst && !opened });
+        opened = true;
         uploads = uploads.filter((x) => x !== u);
       } catch (err) {
         u.error = errorText(err);
@@ -354,19 +356,19 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     if (!inKaraoke()) showMixer(false);
   }
 
-  function songRow(song, { number, current = false, past = false } = {}) {
+  function songRow(song, { number, current = false, past = false, label = song.title } = {}) {
     const row = el('li', 'q-row' + (current ? ' is-current' : '') + (past ? ' is-past' : ''));
     row.dataset.testid = 'queue-song';
     row.append(el('span', 'q-num', current ? '♪' : past ? '✓' : String(number)));
     const main = el('div', 'q-main');
-    main.append(el('span', 'q-title', song.title), el('span', 'q-by', [song.singer, clock(song.duration)].filter(Boolean).join(' · ')));
+    main.append(el('span', 'q-title', label), el('span', 'q-by', [song.singer, clock(song.duration)].filter(Boolean).join(' · ')));
     row.append(main);
     const actions = el('div', 'q-actions');
-    const button = (glyph, label, op) => {
+    const button = (glyph, actionLabel, op) => {
       const b = el('button', 'q-btn', glyph);
       b.type = 'button';
-      b.title = label;
-      b.setAttribute('aria-label', `${label}: ${song.title}`);
+      b.title = actionLabel;
+      b.setAttribute('aria-label', `${actionLabel}: ${label}`);
       b.dataset.op = op;
       b.onclick = () => {
         if (op === 'play') unlockAudio();
@@ -382,6 +384,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   }
 
   function renderSongs(room) {
+    const labels = new Map(songLabels(room.songs).map((label, i) => [room.songs[i].id, label]));
     const at = room.songs.findIndex((s) => s.id === room.current);
     const current = room.songs[at];
     const next = room.songs.slice(at + 1);
@@ -411,8 +414,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       }
       return row;
     }));
-    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true })]);
-    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1 })));
+    if (current) section(tr(room.idle ? 'qFinished' : 'qNow'), [songRow(current, { current: true, label: labels.get(current.id) })]);
+    section(tr('qNext', { n: next.length }), next.slice(0, rowsShown).map((s, i) => songRow(s, { number: i + 1, label: labels.get(s.id) })));
     if (next.length > rowsShown) {
       const more = el('button', 'btn btn-outline btn-sm', tr('qMore', { n: next.length - rowsShown }));
       more.type = 'button';
@@ -420,12 +423,12 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       more.onclick = () => { rowsShown += 2 * ROWS_AT_ONCE; render(); };
       list.append(more);
     }
-    section(tr('qPast'), past.map((s) => songRow(s, { past: true })));
+    section(tr('qPast'), past.map((s) => songRow(s, { past: true, label: labels.get(s.id) })));
     $('queue-empty').hidden = room.songs.length + uploads.length > 0;
 
     const upNext = room.idle ? null : next[0];
     $('km-next').hidden = !upNext;
-    if (upNext) $('km-next').textContent = tr('upNext', { title: upNext.title, singer: upNext.singer });
+    if (upNext) $('km-next').textContent = tr('upNext', { title: labels.get(upNext.id), singer: upNext.singer });
     $('dock-count').textContent = String(next.length);
     $('song-prev').disabled = !current;
     $('song-next').disabled = !next.length;

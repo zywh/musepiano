@@ -483,6 +483,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
           title: cleanText(url.searchParams.get("title"), 120),
           duration: Number(url.searchParams.get("duration")) || 0,
           singer: cleanText(url.searchParams.get("singer"), 24),
+          play: url.searchParams.get("play") === "1",
           ip,
         });
         this.notice(song.singer, "add", song.title);
@@ -864,6 +865,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     duration: number;
     singer: string;
     kind?: string;
+    play?: boolean;
     /** Who uploads, for the daily limits. */
     ip?: string;
   }): Promise<SongRow> {
@@ -919,7 +921,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     });
     songs.push(song);
     const nothingOn = !this.meta("current") || this.meta("idle") === "1";
-    if (nothingOn && (this.autoplay || !this.meta("current"))) this.setCurrent(song.id);
+    if (input.play || (nothingOn && (this.autoplay || !this.meta("current")))) this.setCurrent(song.id);
     await this.touch();
     if (songs.length < MANY_SONGS) this.changed();
     else this.changedSoon();

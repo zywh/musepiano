@@ -19,6 +19,20 @@ test('songs with the same title can be told apart', () => {
   assert.equal(findSong(songs, 'untitled (B.mid)'), songs[2]);
 });
 
+test('songs with the same title and filename are numbered', () => {
+  const songs = [
+    { title: 'China Red', filename: 'China-Red-B-DZ.mscz' },
+    { title: 'China Red', filename: 'China-Red-B-DZ.mscz' },
+    { title: 'China Red', filename: 'China-Red-B-Live.mscz' },
+  ];
+  assert.deepEqual(songLabels(songs), [
+    'China Red (China-Red-B-DZ.mscz) #1',
+    'China Red (China-Red-B-DZ.mscz) #2',
+    'China Red (China-Red-B-Live.mscz)',
+  ]);
+  assert.equal(findSong(songs, '#2'), songs[1]);
+});
+
 test('an exact title wins over a longer one that contains it', () => {
   const songs = [{ title: '朋友一生' }, { title: '朋友' }];
   assert.equal(findSong(songs, '朋友'), songs[1]);

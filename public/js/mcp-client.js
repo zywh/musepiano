@@ -325,8 +325,9 @@ export class McpClient {
     });
   }
 
-  async uploadSong(data, { filename, title, duration }) {
+  async uploadSong(data, { filename, title, duration, play = false }) {
     const q = new URLSearchParams({ name: filename, title, duration: String(duration || 0), singer: this.singer });
+    if (play) q.set('play', '1');
     const res = await patientFetch(`/api/rooms/${encodeURIComponent(this.room)}/songs?${q}`, {
       method: 'POST',
       headers: { 'X-Room-Key': this._secrets().key || '', 'Content-Type': 'application/octet-stream' },

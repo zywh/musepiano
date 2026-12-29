@@ -27,11 +27,20 @@ function sameBytes(a, b) {
   return x.every((v, i) => v === y[i]);
 }
 
-/** What to call each song in a list; songs with the same title also show their file's name. */
+/** What to call each song in a list; songs with the same title also show their file's name, and identical labels are numbered. */
 export function songLabels(songs) {
-  const times = new Map();
-  for (const s of songs) times.set(s.title, (times.get(s.title) || 0) + 1);
-  return songs.map((s) => (times.get(s.title) > 1 && s.filename && s.filename !== s.title ? `${s.title} (${s.filename})` : s.title));
+  const titles = new Map();
+  for (const s of songs) titles.set(s.title, (titles.get(s.title) || 0) + 1);
+  const base = songs.map((s) => (titles.get(s.title) > 1 && s.filename && s.filename !== s.title ? `${s.title} (${s.filename})` : s.title));
+  const counts = new Map();
+  for (const label of base) counts.set(label, (counts.get(label) || 0) + 1);
+  const seen = new Map();
+  return base.map((label) => {
+    if (counts.get(label) < 2) return label;
+    const n = (seen.get(label) || 0) + 1;
+    seen.set(label, n);
+    return `${label} #${n}`;
+  });
 }
 
 /** The song meant by a title, a file's name, or part of either. */
