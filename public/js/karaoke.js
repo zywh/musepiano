@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const INTRO_MS = 3500;
+const CUT_OFF_MS = 600;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const ROWS_AT_ONCE = 100;
 
@@ -47,6 +48,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   let openRequest = 0;
   let failedId = ''; // The song that last failed to open by itself, so that it is not tried again and again
   let introTimer = 0;
+  let cutOffTimer = 0;
   let settingsOpen = false;
   let panelOpen = localStorage.getItem('piano.queueOpen') !== '0';
   let sheetOpen = false;
@@ -325,6 +327,27 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       button.textContent = tr('tapToStart');
       button.hidden = true;
     }
+  });
+  // The same for the main device, or a page on its own, when a phone call took the sound away.
+  window.addEventListener('piano:sound', () => {
+    clearTimeout(cutOffTimer);
+    const button = $('tap-to-start');
+    const { audio } = player.player;
+    if (!audio.cutOff) {
+      if (button.dataset.cutOff) {
+        delete button.dataset.cutOff;
+        button.textContent = tr('tapToStart');
+        button.hidden = true;
+      }
+      return;
+    }
+    cutOffTimer = setTimeout(() => { // Often the sound is back at once
+      if (!audio.cutOff || !audio.usingSynth() || along.active || !player.state().playing) return;
+      button.textContent = tr('tapForSound');
+      button.dataset.cutOff = '1';
+      button.hidden = false;
+      if (!inKaraoke()) toast(tr('tapForSound'));
+    }, CUT_OFF_MS);
   });
   window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
   window.addEventListener('piano:playing', hideIntro);
@@ -736,6 +759,10 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     window.addEventListener('piano:room-closed', (e) => leaveClosed(tr('closedBy', { name: e.detail.by || tr('organiser') })));
 
     $('tap-to-start').onclick = () => {
+      if ($('tap-to-start').dataset.cutOff) { // The music has gone on meanwhile, and only the sound is missing
+        unlockAudio();
+        return;
+      }
       $('tap-to-start').hidden = true;
       unlockAudio();
       if (along.active) return;

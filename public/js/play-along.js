@@ -43,6 +43,8 @@ export class PlayAlong {
       this.clock.restart();
       this.update();
     });
+    // A phone call takes the sound away, and it may take a tap to get it back.
+    window.addEventListener('piano:sound', () => { if (this.active) this.unblock(); });
     // The tap that the browser waits for can be anywhere on the page.
     document.addEventListener('click', () => { if (this.active && this.blocked) this.unblock(); }, true);
     setInterval(() => {

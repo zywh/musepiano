@@ -33,3 +33,24 @@ test('a connection that broke without a word is replaced within seconds', (t) =>
   assert.equal(count(), 1);
   assert.equal(client.retryMs, 1000);
 });
+
+test('a connection that never opens is given up', (t) => {
+  const { client, count, pass } = page(t, () => true);
+  client.ws.readyState = WebSocket.CONNECTING;
+  client.connectAt = performance.now();
+  pass(5);
+  assert.equal(count(), 0, 'a slow network gets its time');
+  pass(5);
+  assert.equal(count(), 1);
+});
+
+test('a network that comes back replaces a connection that was begun before', (t) => {
+  const { client, count, pass } = page(t, () => true);
+  client.ws.readyState = WebSocket.CONNECTING;
+  client.connectAt = performance.now();
+  client._reconnectNow();
+  assert.equal(count(), 0, 'one that was only just begun is kept');
+  pass(5);
+  client._reconnectNow();
+  assert.equal(count(), 1);
+});
