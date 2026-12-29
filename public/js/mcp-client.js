@@ -13,6 +13,9 @@ const REQUEST_TIMEOUT_MS = 12000;
 // A connection can break without a word, for example when a phone changes from Wi-Fi to mobile data.
 const PING_MS = 5000;
 const NO_ANSWER_MS = 8000;
+// Safari can leave a new connection hanging without an error, so one that takes this long is given up.
+const CONNECT_MS = 8000;
+const JUST_STARTED_MS = 2000;
 const secretsKey = (room) => `piano.room.${room}`;
 
 /** This tab's identity, kept over a reload so the playing page gets its role back. */
@@ -431,6 +434,7 @@ export class McpClient {
     const ws = new WebSocket(url);
     this.ws = ws;
     this.pingAt = this.heardAt = 0;
+    this.connectAt = performance.now();
 
     ws.onopen = () => {
       if (this.ws !== ws) return;
@@ -478,6 +482,10 @@ export class McpClient {
 
   /** Ask the server for a sign of life, and connect again when the last question got none. */
   _checkConnection() {
+    if (this.ws?.readyState === WebSocket.CONNECTING) {
+      if (performance.now() - this.connectAt > CONNECT_MS) this._reconnectNow();
+      return;
+    }
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
     if (this.pingAt && this.heardAt < this.pingAt) {
@@ -489,7 +497,8 @@ export class McpClient {
   }
 
   _reconnectNow() {
-    if (this.closed || this.ws?.readyState === WebSocket.CONNECTING) return;
+    if (this.closed) return;
+    if (this.ws?.readyState === WebSocket.CONNECTING && performance.now() - this.connectAt < JUST_STARTED_MS) return;
     this.retryMs = 1000;
     if (this.ws) this._setRoomState(null);
     this.connect();

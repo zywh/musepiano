@@ -3,6 +3,11 @@ import { HumVoice } from './hum.js';
 import { SampledInstrument, SoundBank, isRecorded, spacingFor } from './sampler.js';
 import { NEUTRAL_STRIP } from './mixer.js';
 import { GM_NUMBERS, INSTRUMENTS, LEVEL_DB, SUSTAINED } from './instruments.js';
+import { every } from './steady-timer.js';
+
+// Bluetooth takes 0.1 to 0.3 seconds. Browsers sometimes report far more for it, which is wrong.
+const MAX_LATENCY_SEC = 0.4;
+const RESUME_MS = 1000;
 
 export const TIMBRES = {};
 export const GM_PROGRAMS = {};
@@ -53,9 +58,10 @@ const VIRTUAL_MIDI = /\biac driver\b|\bmidi through\b/i; // Loopback ports skipp
 
 export class AudioEngine {
   /** `notesOf` gives the notes that a channel is going to play, as [pitch, velocity]. */
-  constructor({ onNote = null, onTrackLoadState = null, notesOf = () => [] } = {}) {
+  constructor({ onNote = null, onSoundBack = null, onTrackLoadState = null, notesOf = () => [] } = {}) {
     this.notesOf = notesOf;
     this.onNote = onNote;
+    this.onSoundBack = onSoundBack; // The sound goes on after an interruption
     this.onTrackLoadState = onTrackLoadState;
 
     this.midiAccess = null;
@@ -88,6 +94,8 @@ export class AudioEngine {
     this.sentPrograms = new Map();
     this.sentControls = new Map();
 
+    this.cutOff = false; // The browser took the sound away after it had been on: a phone call, Siri, a locked screen
+
     this.noteLog = [];
     this.restorePrefs();
 
@@ -97,6 +105,8 @@ export class AudioEngine {
           this.ctx.resume()?.catch(() => {});
         }
       });
+      // Some browsers give the sound back only within a tap.
+      document.addEventListener('click', () => { if (this.cutOff) this.ctx.resume()?.catch(() => {}); }, true);
     }
   }
 
@@ -125,7 +135,28 @@ export class AudioEngine {
   }
 
   getLatencySec() {
-    return this.usingSynth() && this.ctx ? this.ctx.outputLatency || this.ctx.baseLatency || 0 : 0;
+    if (!this.usingSynth() || !this.ctx) return 0;
+    const { outputLatency, baseLatency } = this.ctx;
+    return (outputLatency <= MAX_LATENCY_SEC && outputLatency) || baseLatency || 0;
+  }
+
+  /** Follow whether the browser lets this page sound, once it has done so. */
+  watchContext() {
+    const { state } = this.ctx;
+    if (state === 'closed') return;
+    if (state === 'running') this.hasSounded = true;
+    const cutOff = !!this.hasSounded && state !== 'running';
+    if (cutOff === this.cutOff) return;
+    if (cutOff && this.usingSynth()) this.allNotesOff();
+    this.cutOff = cutOff;
+    this.stopRetry?.();
+    this.stopRetry = null;
+    if (cutOff) {
+      const retry = () => this.ctx.resume()?.catch(() => {});
+      this.stopRetry = every(RESUME_MS, retry);
+      retry();
+    } else this.onSoundBack?.();
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('piano:sound', { detail: { cutOff } }));
   }
 
   getOutputStatus() {
@@ -170,6 +201,7 @@ export class AudioEngine {
       const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
       if (!Ctx) return null;
       this.ctx = new Ctx({ latencyHint: 'interactive' });
+      this.ctx.addEventListener?.('statechange', () => this.watchContext());
       this.trackBuses.clear();
 
       this.masterGain = this.ctx.createGain();
@@ -381,6 +413,7 @@ export class AudioEngine {
   }
 
   drumSend(pitch, velocity, whenMs, bus, vol, kit = this.drumKit) {
+    if (this.cutOff) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (!this.drums) this.drums = new DrumSynth(ctx, this.masterGain);
@@ -391,6 +424,7 @@ export class AudioEngine {
   /** One hummed note. Speakers get the synthesised singer; a MIDI device gets its "Voice Oohs". */
   playHum(voice, pitch, whenMs, durSec, vol, midiChannel) {
     if (this.usingSynth()) {
+      if (this.cutOff) return;
       const ctx = this.ensureContext();
       if (!ctx) return;
       if (this.humName !== voice) {
@@ -408,6 +442,7 @@ export class AudioEngine {
 
   /** Plays a sung phrase from `offset` seconds into it. Only one phrase sounds at a time. */
   playSung({ samples, rate }, whenMs, offset, vol, stopMs = Infinity) {
+    if (this.cutOff) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const at = Math.max(ctx.currentTime, ctx.currentTime + (whenMs - performance.now()) / 1000);
@@ -739,6 +774,8 @@ export class AudioEngine {
         this.stopSung();
         return;
       }
+      // The clock of the sound stands still now, so these notes would all be heard at once when it goes on.
+      if (this.cutOff && cmd === 0x90 && velocity > 0) return;
       if (DRUM_TIMBRES[timbre] || (ch === 9 && timbre !== 'click')) {
         if (cmd === 0x90 && velocity > 0) this.drumSend(pitch, velocity, ts, trackIdx, 0.8, DRUM_TIMBRES[timbre]);
       } else if (timbre !== 'click') {

@@ -118,6 +118,7 @@ export class ChoirPlayer {
 
     this.audio = new AudioEngine({
       onNote: (ev) => this.handleAudioNote(ev),
+      onSoundBack: () => this.singOn(),
       notesOf: (id) => this.notesOf(id),
       onTrackLoadState: (idx, st) => {
         const owner = this.tracks[idx] || this.mixer.added.find((a) => a.id === idx);
@@ -301,8 +302,11 @@ export class ChoirPlayer {
     return true;
   }
 
-  /** Sings on under new loop bounds: a phrase that is sounding was started to end with the old loop. */
-  loopChanged() {
+  /**
+   * Joins the phrase of now again: after an interruption of the sound, or under new loop bounds, because a phrase
+   * that is sounding was started to end with the old loop.
+   */
+  singOn() {
     if (!this.sungPhrase) return;
     this.audio.stopSung();
     this.sungPhrase = null;
@@ -1415,13 +1419,13 @@ export class ChoirPlayer {
     if (a != null) this.loopStart = Math.max(1, Math.min(max, parseInt(a, 10) || 1));
     if (b != null) this.loopEnd = Math.max(1, Math.min(max, parseInt(b, 10) || this.loopStart));
     if (enabled != null) this.loopEnabled = !!enabled;
-    this.loopChanged();
+    this.singOn();
     this.dispatch('piano:statechange');
   }
 
   clearLoop() {
     this.loopEnabled = false;
-    this.loopChanged();
+    this.singOn();
     this.dispatch('piano:statechange');
   }
 

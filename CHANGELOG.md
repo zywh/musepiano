@@ -2,6 +2,14 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.24.1 - 2026-12-29
+
+### Fixed
+
+- **A phone no longer stays at "connecting".** A connection that has not opened after 8 seconds is given up and tried again. Before, a page could wait for it without end.
+- **The sound comes back after a phone call or Siri.** The page notices that the phone took its sound away, gets it back by itself where the phone allows it, and otherwise asks for a tap. The music goes on at the right place, and the notes missed meanwhile are no longer played all at once.
+- Some Bluetooth speakers report a delay that is far too long, which put the device out of step with the others. A reported delay above 0.4 seconds is now ignored; use **−** and **+** of the device to adjust it by ear.
+
 ## 1.24.0 - 2026-12-29
 
 ### Added

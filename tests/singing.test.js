@@ -136,3 +136,31 @@ test('clearing a loop during a phrase sings it on past the old loop end', () => 
   assert.equal(stopped, 1);
   assert.equal(ends[1], Infinity);
 });
+
+test('the voice joins the phrase again when an interruption is over', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const player = new ChoirPlayer();
+  const phrase = { key: 'a', startTick: 0, endTick: 4000 };
+  const offsets = [];
+  const start = performance.now() / 1000;
+  Object.assign(player, { score: { measures: [1] }, playing: true, startCtx: start, nextGuide: 0 });
+  player.guideEvents = [{ tick: 0, d: 2000, pitch: 60, phrase }, { tick: 2000, d: 2000, pitch: 62, phrase }];
+  player.whenOf = (tick) => start + tick / 1000;
+  player.tickAt = () => 1000;
+  player.singer.get = () => ({ pad: 0.5, lead: 0.1 });
+  const { audio } = player;
+  audio.usingSynth = () => true;
+  audio.ctx = { state: 'running', currentTime: 0, resume: async () => {} };
+  audio.watchContext();
+  audio.ctx.state = 'interrupted';
+  audio.watchContext();
+  audio.playSung = (sound, at, offset) => { if (!audio.cutOff) offsets.push(offset); };
+  player.scheduleExtras(start + 0.2); // The phrase begins while nothing can be heard
+  assert.equal(offsets.length, 0);
+  audio.ctx.state = 'running';
+  audio.watchContext();
+  player.scheduleExtras(start + 0.2);
+  assert.equal(offsets.length, 1);
+  player.scheduleExtras(start + 0.2);
+  assert.equal(offsets.length, 1, 'only once');
+});
