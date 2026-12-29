@@ -1,5 +1,6 @@
 // Live-synced Choir Sheet Music Renderer — Standard Staff Notation (SVG)
 
+import { verseForPass } from './repeats.js';
 import { scorePartName } from './i18n.js';
 import { formatJianpuDuration, formatJianpuKey, pitchToJianpu } from './jianpu.js';
 import { partColors } from './part-colors.js';
@@ -57,6 +58,7 @@ function keyDisplayName(fifths, mode = 'major', lang = 'en') {
 let measureContext = null;
 const lyricWidths = new Map();
 function lyricWidth(text) {
+  if (text.includes('\n')) return Math.max(...text.split('\n').map(lyricWidth));
   measureContext ||= document.createElement('canvas').getContext('2d');
   if (!lyricWidths.has(text)) {
     measureContext.font = '500 13px system-ui, sans-serif';
@@ -155,6 +157,27 @@ function pickClef(track) {
   return median < 57 ? 'bass' : 'treble';
 }
 
+const LYRIC_STEP = 19;
+
+function drawWords(group, x, y, rows) {
+  for (const { verse, text } of rows) {
+    group.appendChild(svgEl('text', {
+      x, y: y + verse * LYRIC_STEP, 'text-anchor': 'middle', class: 'staff-lyric',
+      'data-verse': rows.length > 1 ? verse + 1 : null,
+    }, text));
+  }
+}
+
+// Only touch mounted bars when a pass changes or a new bar enters the viewport.
+function markVerse(svg, pass) {
+  for (const group of svg.querySelectorAll('g[data-note-id]')) {
+    const words = group.querySelectorAll('[data-verse]');
+    if (!words.length) continue;
+    const current = verseForPass(Array.from(words, el => ({ verse: Number(el.dataset.verse) - 1 })), pass);
+    for (const word of words) word.classList.toggle('current-verse', Number(word.dataset.verse) === current + 1);
+  }
+}
+
 function buildMeasureEvents(measure, tpb, trackNotesInMeasure, trackLyricsInMeasure) {
   const mStart = measure.startTick;
   const mEnd = measure.endTick;
@@ -185,21 +208,23 @@ function buildMeasureEvents(measure, tpb, trackNotesInMeasure, trackLyricsInMeas
     }
   }
 
-  const usedLyrics = new Set();
-  const findLyric = (g) => {
-    for (const n of g.notes) {
-      if (n.lyric && String(n.lyric).trim()) return String(n.lyric).trim();
-    }
-    if (!trackLyricsInMeasure.length) return '';
-    const lyTol = tpb / 6;
-    for (let i = 0; i < trackLyricsInMeasure.length; i++) {
-      if (usedLyrics.has(i)) continue;
-      if (Math.abs(trackLyricsInMeasure[i].tick - g.startTick) <= lyTol) {
-        usedLyrics.add(i);
-        return String(trackLyricsInMeasure[i].text || '').trim();
-      }
-    }
-    return '';
+  const byTick = new Map();
+  for (const l of trackLyricsInMeasure) {
+    const text = String(l.text || '').trim();
+    if (!text) continue;
+    if (!byTick.has(l.tick)) byTick.set(l.tick, new Map());
+    const rows = byTick.get(l.tick);
+    if (!rows.has(l.verse ?? 0)) rows.set(l.verse ?? 0, text);
+  }
+  const starts = new Set(groups.map(g => g.startTick));
+  const wordsAt = (g) => {
+    const tick = byTick.has(g.startTick) ? g.startTick :
+      [...byTick.keys()].find(t => Math.abs(t - g.startTick) <= tpb / 6 && !starts.has(t));
+    const rows = byTick.get(tick) || new Map();
+    byTick.delete(tick);
+    const fallback = g.notes.find(n => n.lyric)?.lyric;
+    if (!rows.size && fallback) rows.set(0, fallback);
+    return Array.from(rows, ([verse, text]) => ({ verse, text }));
   };
 
   const events = [];
@@ -226,13 +251,15 @@ function buildMeasureEvents(measure, tpb, trackNotesInMeasure, trackLyricsInMeas
     const rawDur = Math.max(...g.notes.map(n => n.durationTicks || (n.endTick - n.startTick) || tpb));
     const clampedDur = Math.max(tpb * 0.25, Math.min(rawDur, Math.max(tpb * 0.25, nextStart - g.startTick), mEnd - g.startTick));
 
+    const words = wordsAt(g);
     events.push({
       kind: 'note',
       startTick: g.startTick,
       durTicks: clampedDur,
       beatOffset: (g.startTick - mStart) / tpb,
       notes: g.notes,
-      lyric: findLyric(g),
+      words,
+      lyric: words.map(w => w.text).join('\n'),
       rhythm: quantizeDuration(clampedDur / tpb),
     });
     cursor = Math.min(mEnd, g.startTick + Math.min(clampedDur, nextStart - g.startTick));
@@ -427,6 +454,7 @@ export class ScoreRenderer {
     // The same score comes again after a key change: stay where we are.
     if (this.score !== (scoreData || null)) {
       this._activeNoteIds.clear();
+      this._pass = 1;
       this._currentMeasure = null;
       this._tick = 0;
       this._handsOffUntil = 0;
@@ -481,6 +509,12 @@ export class ScoreRenderer {
     }
 
     if (!this.score?.measures?.length) return;
+    const played = this.score.played?.measures;
+    const pass = played?.length && tick != null ? played[lastAt(played, 'startTick', tick)]?.pass || 1 : 1;
+    if (this._pass !== pass) {
+      this._pass = pass;
+      for (const { svg } of this._mounted.values()) markVerse(svg, pass);
+    }
     const at = tick != null ? pageTick(this.score, tick) : this.score.measures.find((m) => m.number === mNum)?.startTick ?? 0;
     const moved = at !== this._tick;
     if (playing && !this._playing) this._handsOffUntil = 0;
@@ -645,7 +679,7 @@ export class ScoreRenderer {
         const staffTop = compact
           ? y + Math.max(18, 2 - barTop) + (ti === 0 ? 12 : 0)
           : y + Math.max(24, 6 - barTop + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
-        y = staffTop + (bounds.lyrics ? lyricY + (compact ? 4 : 10) : barBottom + (compact ? 4 : 10));
+        y = staffTop + (bounds.lyrics ? lyricY + (bounds.lyrics - 1) * LYRIC_STEP + (compact ? 4 : 10) : barBottom + (compact ? 4 : 10));
         return {
           staffTop,
           lyricY,
@@ -667,7 +701,7 @@ export class ScoreRenderer {
       const staffTop = compact
         ? y + Math.max(clefTop, 2 - bounds.top) + (ti === 0 ? (clef === 'bass' ? 20 : 12) : 0)
         : y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
-      y = staffTop + (bounds.lyrics ? lyricY + (compact ? 4 : 10) : Math.max(compact ? clefBottom + 4 : 52, bounds.bottom + (compact ? 4 : 8)));
+      y = staffTop + (bounds.lyrics ? lyricY + (bounds.lyrics - 1) * LYRIC_STEP + (compact ? 4 : 10) : Math.max(compact ? clefBottom + 4 : 52, bounds.bottom + (compact ? 4 : 8)));
       return {
         staffTop,
         lyricY,
@@ -950,6 +984,7 @@ export class ScoreRenderer {
       set.add(el);
       if (this._activeNoteIds.has(id)) el.classList.add('is-active');
     }
+    markVerse(svg, this._pass || 1);
     this._mounted.set(i, { svg, group, notes, number });
     s.inner.insertBefore(svg, s.lines ? s.line : s.gutter);
   }
@@ -1191,7 +1226,8 @@ export class ScoreRenderer {
       const bottomReach = underBottom + Math.max(0, -placed[0].octaves) * 4.5 + (placed[0].octaves < 0 ? 4 : 0);
       bounds.top = Math.min(bounds.top, topReach);
       bounds.bottom = Math.max(bounds.bottom, bottomReach);
-      if (ev.lyric) bounds.lyrics = true;
+      const words = ev.words ?? (ev.lyric ? [{ verse: 0, text: ev.lyric }] : []);
+      for (const word of words) bounds.lyrics = Math.max(bounds.lyrics, word.verse + 1);
       if (!parent) continue;
 
       const noteG = svgEl('g', {
@@ -1231,9 +1267,7 @@ export class ScoreRenderer {
         const dx = x + (span * d) / (dur.dashes + 1);
         noteG.appendChild(svgEl('text', { x: dx, y: -1, 'text-anchor': 'middle', class: 'jianpu-dash' }, '—'));
       }
-      if (ev.lyric) {
-        noteG.appendChild(svgEl('text', { x, y: bounds.lyricY, 'text-anchor': 'middle', class: 'staff-lyric' }, ev.lyric));
-      }
+      drawWords(noteG, x, bounds.lyricY, words);
 
       parent.appendChild(noteG);
     }
@@ -1397,7 +1431,8 @@ export class ScoreRenderer {
       const stemEndY = stemTips.has(p) ? stemTips.get(p) : (stemUp ? minY - 30 : maxY + 30);
       bounds.top = Math.min(bounds.top, minY - 5, isWhole ? 0 : stemEndY);
       bounds.bottom = Math.max(bounds.bottom, maxY + 5, isWhole ? 0 : stemEndY);
-      if (ev.lyric) bounds.lyrics = true;
+      const words = ev.words ?? (ev.lyric ? [{ verse: 0, text: ev.lyric }] : []);
+      for (const word of words) bounds.lyrics = Math.max(bounds.lyrics, word.verse + 1);
       if (!parent) continue;
 
       const noteG = svgEl('g', {
@@ -1474,9 +1509,7 @@ export class ScoreRenderer {
         }
       }
 
-      if (ev.lyric) {
-        noteG.appendChild(svgEl('text', { x, y: bounds.lyricY, 'text-anchor': 'middle', class: 'staff-lyric' }, ev.lyric));
-      }
+      drawWords(noteG, x, bounds.lyricY, words);
 
       parent.appendChild(noteG);
     }

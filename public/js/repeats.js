@@ -59,6 +59,16 @@ export function playOrder(marks, count) {
   return order;
 }
 
+// A pickup can have shared words in the same bar as a multi-verse ending.
+export function verseForPass(rows, pass) {
+  let first = Infinity, chosen = -1;
+  for (const { verse = 0 } of rows) {
+    first = Math.min(first, verse);
+    if (verse < pass) chosen = Math.max(chosen, verse);
+  }
+  return chosen < 0 ? first : chosen;
+}
+
 /**
  * The score as it sounds, with every repeat written out. Notes keep the ids, and measures the
  * numbers, that they have on the page. A repeated measure takes the words of the next verse.
@@ -111,10 +121,14 @@ export function writeOutRepeats({ measures, tracks, tempos, order }) {
         out.notes.push({ ...n, startTick, endTick, durationTicks: Math.max(1, endTick - startTick) });
       }
       const here = words.get(m.number) || [];
-      const verses = [...new Set(here.map((l) => l.verse))].sort((a, b) => a - b);
-      const verse = verses.filter((v) => v < m.pass).pop() ?? verses[0];
+      const byTick = new Map();
       for (const l of here) {
-        if (l.verse === verse) out.lyrics.push({ ...l, tick: l.tick + shift, endTick: l.endTick + shift, verse: 0 });
+        if (!byTick.has(l.tick)) byTick.set(l.tick, []);
+        byTick.get(l.tick).push(l);
+      }
+      for (const rows of byTick.values()) {
+        const verse = verseForPass(rows, m.pass);
+        for (const l of rows) if ((l.verse ?? 0) === verse) out.lyrics.push({ ...l, tick: l.tick + shift, endTick: l.endTick + shift, verse: 0 });
       }
     }
     return out;

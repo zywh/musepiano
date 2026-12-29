@@ -378,7 +378,7 @@
 }
 
 .staff-note.is-active .staff-aug-dot,
-.staff-note.is-active .staff-lyric {
+.staff-note.is-active .staff-lyric:not([data-verse]) {
   fill: var(--score-gold);
   font-weight: 700;
 }
@@ -454,7 +454,7 @@
 .jianpu-note.is-active .jianpu-dot,
 .jianpu-note.is-active .jianpu-rhythm-dot,
 .jianpu-note.is-active .jianpu-dash,
-.jianpu-note.is-active .staff-lyric {
+.jianpu-note.is-active .staff-lyric:not([data-verse]) {
   fill: var(--score-gold);
   font-weight: 700;
 }
@@ -660,4 +660,12 @@
     height: auto;
     display: block;
   }
+}
+
+.score-root .staff-lyric.current-verse {
+  fill: var(--score-gold);
+  font-weight: 700;
+}
+.score-root .is-active .staff-lyric.current-verse {
+  text-decoration: underline;
 }
