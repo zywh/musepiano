@@ -58,9 +58,10 @@ const VIRTUAL_MIDI = /\biac driver\b|\bmidi through\b/i; // Loopback ports skipp
 
 export class AudioEngine {
   /** `notesOf` gives the notes that a channel is going to play, as [pitch, velocity]. */
-  constructor({ onNote = null, onTrackLoadState = null, notesOf = () => [] } = {}) {
+  constructor({ onNote = null, onSoundBack = null, onTrackLoadState = null, notesOf = () => [] } = {}) {
     this.notesOf = notesOf;
     this.onNote = onNote;
+    this.onSoundBack = onSoundBack; // The sound goes on after an interruption
     this.onTrackLoadState = onTrackLoadState;
 
     this.midiAccess = null;
@@ -154,8 +155,8 @@ export class AudioEngine {
       const retry = () => this.ctx.resume()?.catch(() => {});
       this.stopRetry = every(RESUME_MS, retry);
       retry();
-    }
-    window.dispatchEvent(new CustomEvent('piano:sound', { detail: { cutOff } }));
+    } else this.onSoundBack?.();
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('piano:sound', { detail: { cutOff } }));
   }
 
   getOutputStatus() {
