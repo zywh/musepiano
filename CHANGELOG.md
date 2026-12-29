@@ -2,6 +2,19 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.23.0 - 2026-12-29
+
+### Changed
+
+- **Every device in a room plays, like a band.** Phones that join now play along by themselves, as computers already did, and each device can take its own parts and output. The page asks for one tap, because browsers keep it silent until then. **Stop playing here** makes a device a silent remote control, and it stays that way in that room after a reload.
+- **Phones alone can play too.** A room no longer needs a computer that leads.
+- The page behind the QR code starts with **Play along**. **Play on this device** in the queue panel is now called **Lead from this device**, because it moves the lead.
+
+### Fixed
+
+- **The music goes on when the main device leaves.** Another device takes the lead, also when the main device vanishes without a word, for example when a laptop is closed. A main device that was away for a moment gets the lead back.
+- **Broken connections are noticed within seconds.** A device that changes networks or wakes up connects again by itself and rejoins in time, with the same parts. A main device that reconnected could be left without the lead until its old connection timed out.
+
 ## 1.22.1 - 2026-12-28
 
 ### Fixed

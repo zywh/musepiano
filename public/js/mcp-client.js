@@ -10,6 +10,9 @@ const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PUBLIC_ORIGIN = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'https://musepiano.ca' : location.origin;
 const MAX_LOG = 25;
 const REQUEST_TIMEOUT_MS = 12000;
+// A connection can break without a word, for example when a phone changes from Wi-Fi to mobile data.
+const PING_MS = 5000;
+const NO_ANSWER_MS = 8000;
 const secretsKey = (room) => `piano.room.${room}`;
 
 /** This tab's identity, kept over a reload so the playing page gets its role back. */
@@ -141,6 +144,14 @@ export class McpClient {
 
     every(1000, () => {
       if (this.roomState?.members.length > 1 && this._getState().playing) this.sendState();
+    });
+
+    every(PING_MS, () => this._checkConnection());
+    window.addEventListener('online', () => this._reconnectNow());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (this.ws) this._checkConnection();
+      else this._reconnectNow();
     });
 
     this.registerWebMcpTools();
@@ -419,6 +430,7 @@ export class McpClient {
     const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(this.room)}`;
     const ws = new WebSocket(url);
     this.ws = ws;
+    this.pingAt = this.heardAt = 0;
 
     ws.onopen = () => {
       if (this.ws !== ws) return;
@@ -429,6 +441,7 @@ export class McpClient {
     };
 
     ws.onmessage = async (event) => {
+      this.heardAt = performance.now();
       let msg;
       try {
         msg = JSON.parse(event.data);
@@ -460,6 +473,25 @@ export class McpClient {
         this.connect();
       }, this.retryMs);
     };
+  }
+
+  /** Ask the server for a sign of life, and connect again when the last question got none. */
+  _checkConnection() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const now = performance.now();
+    if (this.pingAt && this.heardAt < this.pingAt) {
+      if (now - this.pingAt > NO_ANSWER_MS) this._reconnectNow();
+      return;
+    }
+    this.pingAt = now;
+    this.ws.send('ping'); // Answered without waking the room
+  }
+
+  _reconnectNow() {
+    if (this.closed || this.ws?.readyState === WebSocket.CONNECTING) return;
+    this.retryMs = 1000;
+    if (this.ws) this._setRoomState(null);
+    this.connect();
   }
 
   _send(payload) {

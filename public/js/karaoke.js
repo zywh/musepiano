@@ -73,7 +73,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     },
   });
   mcp.along = along;
-  mcp.loadedSong = () => playing?.id || practiceId;
+  mcp.loadedSong = () => playing?.id || practiceId || along.carriedOn; // Or the others would hear of no song while the lead moves here
   const queue = (op, args = {}) => mcp.request({ type: 'queue', op, ...args }).catch(fail);
 
   // ===== Adding songs =====
@@ -259,7 +259,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   function hideIntro() {
     clearTimeout(introTimer);
     $('song-intro').hidden = true;
-    $('tap-to-start').hidden = true;
+    if (!$('tap-to-start').dataset.along) $('tap-to-start').hidden = true;
   }
 
   function followRoom(room) {
@@ -312,6 +312,20 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     if (!ownLoad) mcp.sendState();
   });
   window.addEventListener('piano:along', renderSongMenu);
+  // The browser keeps this device silent until somebody touches the page, so ask for that where it is seen.
+  window.addEventListener('piano:along', () => {
+    const button = $('tap-to-start');
+    if (along.active && along.blocked) {
+      button.textContent = tr('alongTap');
+      if (!inKaraoke() && !button.dataset.along) toast(tr('alongBlocked')); // The button is on the karaoke stage
+      button.dataset.along = '1';
+      button.hidden = false;
+    } else if (button.dataset.along) {
+      delete button.dataset.along;
+      button.textContent = tr('tapToStart');
+      button.hidden = true;
+    }
+  });
   window.addEventListener('piano:remote-state', () => { otherPlaying = !!mcp.remoteState?.playing; });
   window.addEventListener('piano:playing', hideIntro);
   window.addEventListener('piano:ended', () => {
@@ -759,10 +773,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const { by, op, title } = e.detail;
     if (inKaraoke() && (!by || by !== mcp.singer)) toast(`${by || tr('guest')}: ${tr('n_' + op, { title, n: title })}`);
   });
-  window.addEventListener('piano:remote-play', (e) => {
-    if (!inKaraoke()) return;
-    toast(e.detail?.stageName ? tr('stageOther', { name: e.detail.stageName }) : tr('stageMain'));
-  });
+  window.addEventListener('piano:remote-play', () => { if (inKaraoke()) toast(tr('alongOff')); });
   let lastRoom = mcp.getRoom();
   window.addEventListener('piano:room', (e) => {
     if (mcp.getRoom() !== lastRoom) {

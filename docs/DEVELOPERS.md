@@ -22,13 +22,15 @@ There is no account system. A room's queue, songs (at most 30 playing or waiting
 
 ### How a karaoke room plays
 
-One page is the **stage**: it makes the sound and answers playback commands. The first display in is the stage, and any member can take over. Phones that joined by QR code (`?remote=1`) become the stage only when someone asks for it. The other pages show the stage's state and send it commands. The server owns the queue: each change of song raises `seq`, the stage loads the song for that `seq`, and reports `ended` when it is done.
+One page is the **stage**: it makes the sound and answers playback commands. The first page in is the stage, and any member can take over. A phone that joined by QR code (`?remote=1`) gives the lead to a computer that comes in while nothing plays. The other pages show the stage's state and send it commands. The server owns the queue: each change of song raises `seq`, the stage loads the song for that `seq`, and reports `ended` when it is done.
 
-Other pages can **play along** with the stage. This is off until somebody turns it on for that page.
+The other pages **play along** with the stage by themselves, unless somebody has stopped it on that page (kept per room in `localStorage`) or it is a practice page.
 
 - *Shared control:* controls on such a page still go to the stage. The stage's `state` broadcast carries the mix, which the others copy, and `sync`: a score position and the server time at which it is heard.
 - *Clock:* each page estimates the server's clock from `time` messages, as NTP does, and uses the quickest answers. Differences below 80 ms are made up without a gap; larger ones make the page start again at the right place.
 - *Hidden pages:* browsers slow the timers of a hidden page to one call a minute, and a page that plays over MIDI counts as silent. The scheduler, the stage's `state` broadcast and the clock therefore use `steady-timer.js`, whose worker is not slowed down.
+- *Reconnecting:* a page pings every 5 seconds, which Cloudflare answers without waking the room, and connects again when an answer is missing for 8 seconds.
+- *Stand-in:* when the stage leaves, or has not pinged for 20 seconds, the room makes one of the pages that play along the stage, preferably a computer. The usual stage gets the lead back if it returns while nothing plays, or if it has played on at the same place.
 - *Lost stage:* a page stops when the room reports no stage, after 10 seconds without a connection to the room, or after 75 seconds without news from the stage.
 - *Output delay:* each page subtracts its browser's reported output latency and the user's own `shiftMs`.
 - *Parts:* a page's choice is a list of keys such as `drums` or `tenor` that also fit the next song, or `null` for what no other page has chosen. Every page works out from the member list what it should sound. The choice filters the shared mix and never changes it.

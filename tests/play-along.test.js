@@ -62,12 +62,12 @@ test('a page that has lost the room stops after a few seconds', (t) => {
   assert.equal(player.playing, false);
 });
 
-test('non-practice, non-phone devices auto-play along in a room and respect explicit opt-out', async (t) => {
+test('all devices but practice pages auto-play along in a room and respect explicit opt-out', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const make = (flags = {}) => {
     const audio = { outputMode: 'audio', usingSynth: () => false, midiDevice: null, ensureContext() {} };
     const player = { playing: false, follow: null, audio, mixer: { apply() {} }, loadSounds() {}, state: () => ({}), applyCommand: async () => {}, takeLead() {}, unfollow() {}, stop() {} };
-    const mcp = { roomState: null, remoteState: null, isPractice: false, isPhone: false, request: async () => {}, _send() {}, sendState() {}, ...flags };
+    const mcp = { roomState: null, remoteState: null, isPractice: false, isPhone: false, getRoom: () => 'ROOM', request: async () => {}, _send() {}, sendState() {}, ...flags };
     const along = new PlayAlong({ player, mcp, openSong: async () => true });
     along.clock = { start() {}, stop() {}, ready: false };
     return { along, mcp };
@@ -96,11 +96,19 @@ test('non-practice, non-phone devices auto-play along in a room and respect expl
   along.roomChanged(follower);
   assert.equal(along.active, true);
 
-  // Practice and QR-remote phone pages stay local/silent by default.
+  // A practice page plays only for itself; a phone is part of the band.
   const practice = make({ isPractice: true });
   practice.along.roomChanged(follower);
   assert.equal(practice.along.active, false);
   const phone = make({ isPhone: true });
   phone.along.roomChanged(follower);
+  assert.equal(phone.along.active, true);
+
+  // Silence holds for the room in which it was asked for.
+  await phone.along.change({ play: false });
+  phone.along.roomChanged(follower);
   assert.equal(phone.along.active, false);
+  phone.mcp.getRoom = () => 'OTHER';
+  phone.along.roomChanged(follower);
+  assert.equal(phone.along.active, true);
 });

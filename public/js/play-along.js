@@ -18,8 +18,8 @@ export class PlayAlong {
   /** `openSong(id, wanted)` loads one of the room's songs into the player, and returns whether it did. */
   constructor({ player, mcp, openSong }) {
     Object.assign(this, { player, mcp, openSong });
-    this.active = false; // Automatically joins non-practice, non-phone room devices unless opted out
-    this.optedOut = false;
+    this.active = false; // Every device in the room plays along by itself, until somebody stops it there
+    this.silentIn = ''; // The room in which this device was told to stay silent
     this.parts = null; // The parts chosen for this device, or null for those that no other device chose
     this.shiftMs = 0;
     this.blocked = false; // The browser waits for a tap before it lets this page make sound
@@ -55,11 +55,12 @@ export class PlayAlong {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
       if (Array.isArray(saved.parts)) this.parts = saved.parts.map(String);
       this.shiftMs = Number(saved.shiftMs) || 0;
+      this.silentIn = String(saved.silentIn || '');
     } catch {}
   }
 
   save() {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ parts: this.parts, shiftMs: this.shiftMs }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ parts: this.parts, shiftMs: this.shiftMs, silentIn: this.silentIn }));
   }
 
   get isMain() {
@@ -99,15 +100,15 @@ export class PlayAlong {
     if (this.mcp.isPractice) throw new Error('A practice page plays only for itself.');
     const wanted = parts === undefined ? this.parts : this.partsNamed(parts);
     if (play && !this.isMain && !this.active) {
-      this.optedOut = false;
+      this.silentIn = '';
       this.active = true;
       this.failed = '';
       if (output !== 'midi') this.player.audio.ensureContext(); // Within the tap that asked for it, or the browser stays silent
       this.stayAwake();
     } else if (play) {
-      this.optedOut = false;
+      this.silentIn = '';
     } else if (play === false) {
-      this.optedOut = true;
+      this.silentIn = this.mcp.getRoom();
       if (this.active) this.leave();
     }
     if (shiftMs != null && Number.isFinite(Number(shiftMs))) this.shiftMs = Math.max(-MAX_SHIFT_MS, Math.min(MAX_SHIFT_MS, Math.round(Number(shiftMs))));
@@ -181,7 +182,7 @@ export class PlayAlong {
       if (player.follow) player.takeLead();
       this.leave();
     }
-    if (!room.isStage && room.hasStage && !this.mcp.isPractice && !this.mcp.isPhone && !this.active && !this.optedOut) {
+    if (!room.isStage && room.hasStage && !this.mcp.isPractice && !this.active && this.silentIn !== this.mcp.getRoom()) {
       this.active = true;
       this.failed = '';
       this.stayAwake();
