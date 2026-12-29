@@ -1,10 +1,13 @@
 const OWN_COMMANDS = ['view', 'lang', 'profile'];
-/** On a page that plays along, these too are about this device. */
+/** Always local to each device in a room, so every device keeps its own output. */
 const OWN_OUTPUT = ['output', 'midiDevice', 'speaker', 'masterVol', 'testSound', 'lyricSize', 'theme'];
+const OWN_OUTPUT_STATE = [
+  'output', 'outputMode', 'usingSynth', 'smplrLoaded',
+  'midiDevice', 'device', 'midiDevices', 'audioSinks', 'sinkId', 'outputStatus', 'masterVol',
+];
 const OWN_STATE = [
   'loaded', 'title', 'label', 'playing', 'paused', 'measure', 'totalMeasures', 'pass', 'playOrder', 'tick', 'progress', 'position', 'from',
-  'currentLyric', 'nextLyric', 'currentLyricLines', 'nextLyricLine', 'view', 'lang', 'profile', 'output', 'outputMode', 'usingSynth', 'smplrLoaded',
-  'midiDevice', 'device', 'midiDevices', 'audioSinks', 'sinkId', 'outputStatus', 'masterVol',
+  'currentLyric', 'nextLyric', 'currentLyricLines', 'nextLyricLine', 'view', 'lang', 'profile', ...OWN_OUTPUT_STATE,
 ];
 
 /**
@@ -15,6 +18,7 @@ const OWN_STATE = [
 export function createRoomApi(player, mcp, onError) {
   const following = () => !!mcp.along?.following;
   const remote = () => following() || (player.player.view === 'karaoke' && mcp.isRemote()); // Asked on every frame, so not from state()
+  const hasStage = () => mcp.roomState?.hasStage ?? !!mcp.roomState?.members?.some((m) => m.stage);
   const control = (cmd) => mcp.request({ type: 'control', cmd }).catch(onError);
   const track = (index, change) => control({ tracks: [{ index, ...change }] });
 
@@ -27,21 +31,37 @@ export function createRoomApi(player, mcp, onError) {
       const { view, lang, profile } = local;
       const shared = mcp.remoteState || { ...local, loaded: false, playing: false, title: '', tracks: [], status: '' };
       if (following()) return { ...shared, ...Object.fromEntries(OWN_STATE.map((k) => [k, local[k]])) };
-      return { ...shared, view, lang, profile };
+      return { ...shared, view, lang, profile, ...Object.fromEntries(OWN_OUTPUT_STATE.map((k) => [k, local[k]])) };
     },
     applyCommand: async (cmd, source) => {
       if (!remote()) return player.applyCommand(cmd, source);
       const own = {};
       const shared = {};
-      for (const [k, v] of Object.entries(cmd)) (OWN_COMMANDS.includes(k) || (following() && OWN_OUTPUT.includes(k)) ? own : shared)[k] = v;
+      for (const [k, v] of Object.entries(cmd)) (OWN_COMMANDS.includes(k) || OWN_OUTPUT.includes(k) ? own : shared)[k] = v;
       if (Object.values(own).some((v) => v != null)) await player.applyCommand(own, source);
-      if (Object.keys(shared).some((k) => k !== 'action' || shared.action !== 'status')) await control(shared);
+      if (Object.keys(shared).some((k) => k !== 'action' || shared.action !== 'status')) {
+        if (shared.action === 'play' && !following()) {
+          if (mcp.along?.active) mcp.along.unblock?.();
+          if (!hasStage()) {
+            onError?.(Object.assign(new Error('no_player'), { code: 'no_player' }));
+            return overrides.state();
+          }
+          let ok = true;
+          await mcp.request({ type: 'control', cmd: shared }).catch((err) => { ok = false; onError?.(err); });
+          if (ok && !mcp.along?.active && typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+            const stage = mcp.roomState?.members?.find((m) => m.stage);
+            window.dispatchEvent(new CustomEvent('piano:remote-play', { detail: { stageName: stage?.name || '', hasStage: true } }));
+          }
+        } else {
+          await control(shared);
+        }
+      }
       return overrides.state();
     },
     setMute: (i, on) => (remote() ? track(i, { mute: on }) : player.setMute(i, on)),
     setVolume: (i, v) => (remote() ? track(i, { vol: v }) : player.setVolume(i, v)),
     setTimbre: (i, id) => (remote() ? track(i, { timbre: id }) : player.setTimbre(i, id)),
-    setMasterVolume: (v) => (remote() && !following() ? control({ masterVol: v }) : player.setMasterVolume(v)),
+    setMasterVolume: (v) => player.setMasterVolume(v),
     setKaraoke: (changes) => (remote() ? control(changes) : player.setKaraoke(changes)),
     setMixer: (mixer) => (remote() ? control({ mixer }) : player.setMixer(mixer).catch(onError)),
     setParts: (parts) => (remote() ? control({ parts }) : player.setParts(parts).catch(onError)),

@@ -13,6 +13,12 @@ export class OpenSongs {
     this.list.push(song);
     return song;
   }
+
+  remove(id) {
+    const at = this.list.findIndex((s) => s.id === id);
+    if (at >= 0) this.list.splice(at, 1);
+    return at >= 0;
+  }
 }
 
 function sameBytes(a, b) {

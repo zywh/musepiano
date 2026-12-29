@@ -49,6 +49,7 @@ const midiFreq = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const TEST_NOTES = [60, 64, 67, 72].map((pitch) => [pitch, 90]);
 
 const SUNG_LEVEL = 1.6; // The voice model sings softer than the instruments play
+const VIRTUAL_MIDI = /\biac driver\b|\bmidi through\b/i; // Loopback ports skipped during auto-selection
 
 export class AudioEngine {
   /** `notesOf` gives the notes that a channel is going to play, as [pitch, velocity]. */
@@ -92,7 +93,9 @@ export class AudioEngine {
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (!document.hidden && this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
+          this.ctx.resume()?.catch(() => {});
+        }
       });
     }
   }
@@ -141,6 +144,11 @@ export class AudioEngine {
     const m = mode === 'synth' ? 'audio' : mode;
     this.outputMode = ['auto', 'midi', 'audio'].includes(m) ? m : 'auto';
     if (typeof localStorage !== 'undefined') localStorage.setItem('piano.outputMode', this.outputMode);
+    if (this.outputMode === 'midi' && !this.midiOut) this.refreshMidiDevices();
+    else if (this.outputMode === 'auto' && this.midiOut && VIRTUAL_MIDI.test(this.midiOut.name)) {
+      this.midiOut = null;
+      this.refreshMidiDevices();
+    }
     return this.outputMode;
   }
 
@@ -215,13 +223,13 @@ export class AudioEngine {
 
       this.listAudioSinks();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume()?.catch(() => {});
     return this.ctx;
   }
 
   configureTracks(tracks) {
     if (!this.ctx) return;
-    tracks.forEach((tr, i) => this.getTrackBus(i, tr.name, tr.vol));
+    tracks.forEach((tr, i) => { if (!tr.jianpu) this.getTrackBus(i, tr.name, tr.vol); });
   }
 
   getTrackBus(i, name = '', vol = 0.8) {
@@ -413,7 +421,7 @@ export class AudioEngine {
     gain.gain.linearRampToValueAtTime(SUNG_LEVEL, at + 0.015);
     source.connect(gain);
     gain.connect(this.getTrackBus('guide', '', vol).input);
-    const voice = { source, gain };
+    const voice = { source, gain, stopAt: Infinity };
     source.onended = () => { gain.disconnect(); this.sung.delete(voice); };
     source.start(at, Math.max(0, offset));
     this.sung.add(voice);
@@ -422,10 +430,12 @@ export class AudioEngine {
 
   /** Ends the singing at a time. A phrase stays known until it is over, so that an earlier stop still reaches it. */
   stopSung(at = this.ctx?.currentTime ?? 0) {
-    for (const { source, gain } of this.sung) {
-      gain.gain.cancelScheduledValues(at);
-      gain.gain.setTargetAtTime(0, at, 0.015);
-      source.stop(at + 0.1);
+    for (const voice of this.sung) {
+      if (at >= (voice.stopAt ?? Infinity)) continue;
+      voice.gain.gain.cancelScheduledValues(at);
+      voice.gain.gain.setTargetAtTime(0, at, 0.015);
+      voice.stopAt = at;
+      try { voice.source.stop(at + 0.1); } catch {}
     }
   }
 
@@ -448,7 +458,10 @@ export class AudioEngine {
     this.midiAccess.outputs.forEach((o, id) => list.push({ id, name: o.name || id }));
     this.midiDevices = list;
     if (this.midiOut && !this.midiAccess.outputs.has(this.midiOut.id)) this.midiOut = null;
-    if (!this.midiOut && list.length) this.midiOut = this.midiAccess.outputs.get(list[0].id) || null;
+    if (!this.midiOut && list.length) {
+      const pick = this.outputMode === 'auto' ? list.find((d) => !VIRTUAL_MIDI.test(d.name)) : list[0];
+      this.midiOut = pick ? this.midiAccess.outputs.get(pick.id) || null : null;
+    }
     return list;
   }
 
@@ -566,8 +579,8 @@ export class AudioEngine {
   }
 
   async ensureOutput(tracks = []) {
+    if (this.outputMode !== 'midi' && !this.midiOut) this.ensureContext();
     if (this.outputMode === 'audio') {
-      this.ensureContext();
       await Promise.race([this.preloadAll(tracks).catch(() => false), new Promise((r) => setTimeout(() => r(false), 3500))]);
       return this.ctx;
     }

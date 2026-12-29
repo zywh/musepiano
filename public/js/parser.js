@@ -531,6 +531,7 @@ function parseMuseScoreXml(doc, filename) {
   if (!parts.length) parts.push({ name: 'Part 1', staffs: topStaffs });
 
   const tempos = [];
+  const tempoTicks = new Set();
   const timeSignatures = [];
   const keySignatures = [];
 
@@ -554,10 +555,14 @@ function parseMuseScoreXml(doc, filename) {
         const num = parseInt(kidText(ch, 'sigN', '4'), 10) || 4;
         const den = parseInt(kidText(ch, 'sigD', '4'), 10) || 4;
         timeSignatures.push({ tick: Math.round(cur), num, den });
-      } else if (collectMeta && tag === 'Tempo') {
+      } else if (collect && tag === 'Tempo') {
+        const tick = Math.round(cur);
         const v = parseFloat(kidText(ch, 'tempo'));
         const words = kidText(ch, 'type') === 'aTempo' ? 'a tempo' : kidText(ch, 'text');
-        if (v > 0) tempos.push({ tick: Math.round(cur), usPerBeat: Math.round(1e6 / v), bpm: Math.round(v * 60 * 10) / 10, ...describeTempo(words, kidText(ch, 'visible') !== '0') });
+        if (v > 0 && !tempoTicks.has(tick)) {
+          tempoTicks.add(tick);
+          tempos.push({ tick, usPerBeat: Math.round(1e6 / v), bpm: Math.round(v * 60 * 10) / 10, ...describeTempo(words, kidText(ch, 'visible') !== '0') });
+        }
       } else if (tag === 'Chord') {
         const dur = scoreDurTicks(ch, tpb, ratio());
         if (kid(ch, 'small')) continue;

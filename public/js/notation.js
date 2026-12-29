@@ -1,6 +1,7 @@
 // Live-synced Choir Sheet Music Renderer — Standard Staff Notation (SVG)
 
 import { scorePartName } from './i18n.js';
+import { formatJianpuDuration, formatJianpuKey, pitchToJianpu } from './jianpu.js';
 import { partColors } from './part-colors.js';
 import { breakLines, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from './score-strip.js';
 
@@ -386,6 +387,8 @@ export class ScoreRenderer {
     this.options = {
       trackFilter: 'active',
       activeTrackIndices: [],
+      parts: null,
+      emptyMessage: '',
       showLyrics: true,
       zoom: 1,
       lang: 'en',
@@ -439,6 +442,7 @@ export class ScoreRenderer {
       trackFilter: opts.trackFilter !== undefined ? opts.trackFilter : prev.trackFilter,
       activeTrackIndices: opts.activeTrackIndices !== undefined ? opts.activeTrackIndices : prev.activeTrackIndices,
       parts: opts.parts !== undefined ? opts.parts : prev.parts,
+      emptyMessage: opts.emptyMessage !== undefined ? opts.emptyMessage : prev.emptyMessage,
       showLyrics: opts.showLyrics !== undefined ? Boolean(opts.showLyrics) : prev.showLyrics,
       zoom: opts.zoom !== undefined ? Number(opts.zoom) || 1 : prev.zoom,
       lang: opts.lang !== undefined ? (opts.lang === 'zh' ? 'zh' : 'en') : prev.lang,
@@ -450,6 +454,7 @@ export class ScoreRenderer {
     const needsRender =
       prev.trackFilter !== next.trackFilter ||
       prev.lang !== next.lang ||
+      prev.emptyMessage !== next.emptyMessage ||
       JSON.stringify(prev.parts) !== JSON.stringify(next.parts) ||
       !indicesSame;
 
@@ -465,8 +470,8 @@ export class ScoreRenderer {
 
   updatePlayhead({ tick, measure, activeNoteIds = [], playing = false } = {}) {
     const nextIds = new Set(activeNoteIds.map(String));
-    for (const id of this._activeNoteIds) if (!nextIds.has(id)) this._noteEls.get(id)?.classList.remove('is-active');
-    for (const id of nextIds) if (!this._activeNoteIds.has(id)) this._noteEls.get(id)?.classList.add('is-active');
+    for (const id of this._activeNoteIds) if (!nextIds.has(id)) this._noteEls.get(id)?.forEach((el) => el.classList.remove('is-active'));
+    for (const id of nextIds) if (!this._activeNoteIds.has(id)) this._noteEls.get(id)?.forEach((el) => el.classList.add('is-active'));
     this._activeNoteIds = nextIds;
 
     const mNum = measure != null ? Number(measure) : null;
@@ -568,7 +573,11 @@ export class ScoreRenderer {
   _selectVisibleTracks() {
     const scoreTracks = this.score?.tracks || [];
     // `parts` says which parts to show, in what order, and what somebody changed about them.
-    const allTracks = (this.options.parts?.map((part) => scoreTracks[part.index] && { ...scoreTracks[part.index], ...part }) || scoreTracks)
+    // Jianpu copies are display-only and borrow notes/lyrics from `copyOf`.
+    const allTracks = (this.options.parts?.map((part) => {
+      const src = part.jianpu && part.copyOf != null ? scoreTracks[part.copyOf] : scoreTracks[part.index];
+      return src ? { ...src, ...part } : null;
+    }) || scoreTracks)
       .filter(t => t?.notes && t.notes.length > 0);
     if (!allTracks.length) return [];
 
@@ -623,6 +632,94 @@ export class ScoreRenderer {
     return byTrack;
   }
 
+  _buildStrip(tracks, showLyrics = true) {
+    const score = this.score;
+    const measures = score.measures;
+    const tpb = score.tpb || 480;
+    const defaultFifths = clampFifths(score.keySignatures?.[0]?.fifths ?? 0);
+    const defaultMode = score.keySignatures?.[0]?.mode ?? 'major';
+    const indexed = this._indexTrackByMeasure(tracks, measures);
+    const keys = measures.map((m) => clampFifths(m.fifths ?? defaultFifths));
+    const modes = measures.map((m) => m.mode ?? defaultMode);
+    const hasJianpu = tracks.some(t => t.jianpu);
+    const hasStaff = tracks.some(t => !t.jianpu);
+    const events = measures.map((m) => tracks.map((track) => {
+      const { noteMap, lyricMap } = indexed.get(track.index);
+      const barLyrics = showLyrics ? (lyricMap.get(m.number) || []) : [];
+      const barNotes = showLyrics ? (noteMap.get(m.number) || []) : (noteMap.get(m.number) || []).map((n) => (n.lyric ? { ...n, lyric: null } : n));
+      return buildMeasureEvents(m, tpb, barNotes, barLyrics);
+    }));
+    const layout = layoutStrip(measures.map((m, i) => {
+      const prev = measures[i - 1];
+      const keyChanged = prev && (keys[i] !== keys[i - 1] || (hasJianpu && modes[i] !== modes[i - 1]));
+      const keyW = keyChanged
+        ? Math.max(
+          hasStaff ? Math.abs(keys[i] || keys[i - 1]) * 9.5 + 10 : 0,
+          hasJianpu ? formatJianpuKey(keys[i], modes[i]).length * 6.8 + 16 : 0,
+        )
+        : 0;
+      const timeW = !prev || prev.num !== m.num || prev.den !== m.den ? 26 : 0;
+      return { startTick: m.startTick, endTick: m.endTick, lead: keyW + timeW, rows: events[i] };
+    }), tpb, lyricWidth);
+
+    // One height for the whole strip: each part gets the room that its highest and lowest notes need.
+    let y = 8;
+    const rows = tracks.map((track, ti) => {
+      const color = this._partColor(track);
+      if (track.jianpu) {
+        const bounds = { top: -14, bottom: 6, lyrics: false };
+        measures.forEach((m, i) => this._renderJianpuMeasureEvents(null, null, events[i][ti], m, layout.bars[i], defaultFifths, bounds));
+        const barTop = Math.min(-18, bounds.top - 4);
+        const barBottom = Math.max(10, bounds.bottom + 4);
+        const lyricY = barBottom + 15;
+        const staffTop = y + Math.max(24, 6 - barTop + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
+        y = staffTop + (bounds.lyrics ? lyricY + 10 : barBottom + 10);
+        return {
+          staffTop,
+          lyricY,
+          barTop,
+          barBottom,
+          lineTop: staffTop + barTop,
+          lineBottom: staffTop + barBottom,
+          pillY: staffTop - 18,
+          jianpu: true,
+          color,
+        };
+      }
+      const { clef } = indexed.get(track.index);
+      const bounds = { top: 0, bottom: 40, lyrics: false };
+      measures.forEach((m, i) => this._renderStaffMeasureEvents(null, null, events[i][ti], m, layout.bars[i], clef, defaultFifths, bounds));
+      const lyricY = Math.max(66, bounds.bottom + 17);
+      const staffTop = y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
+      y = staffTop + (bounds.lyrics ? lyricY + 10 : Math.max(52, bounds.bottom + 8));
+      return {
+        staffTop,
+        lyricY,
+        lineTop: staffTop,
+        lineBottom: staffTop + 40,
+        pillY: staffTop + 8,
+        clef,
+        jianpu: false,
+        color,
+      };
+    });
+
+    return { layout, tracks, rows, events, keys, modes, hasStaff, hasJianpu, defaultFifths, height: y + 6 };
+  }
+
+  _layoutGutter(compact) {
+    const s = this._strip;
+    s.labels = s.tracks.length > 1
+      ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), compact ? 44 : 92)) : [];
+    s.pillW = Math.max(22, ...s.labels.map((label) => Math.ceil(label.width) + 10));
+    s.staffX = s.labels.length ? s.pillW + 16 : 10;
+    const staffGutter = s.hasStaff ? 36 + Math.max(...s.keys.map(Math.abs)) * 9.5 + 6 : 0;
+    const jianpuGutter = s.hasJianpu
+      ? Math.max(40, ...s.keys.map((k, i) => formatJianpuKey(k, s.modes[i]).length * 6.8 + 14))
+      : 0;
+    s.gutterUnits = s.staffX + Math.max(staffGutter, jianpuGutter);
+  }
+
   _render() {
     if (!this.container) return;
     this.container.innerHTML = '';
@@ -642,41 +739,16 @@ export class ScoreRenderer {
     this.container.appendChild(root);
 
     if (!score || !measures.length || !tracks.length) {
-      const emptyMsg = isZh
-        ? '请加载合唱乐谱，或试听示例合唱曲以查看五线谱。'
-        : 'Load a choir score or try the Demo Choir Piece to view live staff notation.';
+      const allHidden = score && measures.length && Array.isArray(this.options.parts) && this.options.parts.length === 0;
+      const emptyMsg = (allHidden && this.options.emptyMessage)
+        || (isZh
+          ? '请加载合唱乐谱，或试听示例合唱曲以查看五线谱。'
+          : 'Load a choir score or try the Demo Choir Piece to view live staff notation.');
       root.appendChild(htmlEl('div', 'score-empty', emptyMsg));
       return;
     }
 
-    const tpb = score.tpb || 480;
-    const defaultFifths = clampFifths(score.keySignatures?.[0]?.fifths ?? 0);
-    const indexed = this._indexTrackByMeasure(tracks, measures);
-    const keys = measures.map((m) => clampFifths(m.fifths ?? defaultFifths));
-    const events = measures.map((m) => tracks.map((track) => {
-      const { noteMap, lyricMap } = indexed.get(track.index);
-      return buildMeasureEvents(m, tpb, noteMap.get(m.number) || [], lyricMap.get(m.number) || []);
-    }));
-    const layout = layoutStrip(measures.map((m, i) => {
-      const prev = measures[i - 1];
-      const keyW = prev && keys[i] !== keys[i - 1] ? Math.abs(keys[i] || keys[i - 1]) * 9.5 + 10 : 0;
-      const timeW = !prev || prev.num !== m.num || prev.den !== m.den ? 26 : 0;
-      return { startTick: m.startTick, endTick: m.endTick, lead: keyW + timeW, rows: events[i] };
-    }), tpb, lyricWidth);
-
-    // One height for the whole strip: each part gets the room that its highest and lowest notes need.
-    let y = 8;
-    const rows = tracks.map((track, ti) => {
-      const { clef } = indexed.get(track.index);
-      const bounds = { top: 0, bottom: 40, lyrics: false };
-      measures.forEach((m, i) => this._renderStaffMeasureEvents(null, null, events[i][ti], m, layout.bars[i], clef, defaultFifths, bounds));
-      const lyricY = Math.max(66, bounds.bottom + 17);
-      const staffTop = y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
-      y = staffTop + (bounds.lyrics ? lyricY + 10 : Math.max(52, bounds.bottom + 8));
-      return { staffTop, lyricY, clef, color: this._partColor(track) };
-    });
-
-    this._strip = { layout, tracks, rows, events, keys, defaultFifths, height: y + 6 };
+    this._strip = this._buildStrip(tracks, true);
     root.appendChild(this._renderHeader(score, measures, tracks));
     this._fit();
   }
@@ -719,7 +791,7 @@ export class ScoreRenderer {
   }
 
   _partColor(track) {
-    return track.color || partColors(this.score.tracks)[track.index];
+    return track.color || partColors(this.score.tracks)[track.jianpu && track.copyOf != null ? track.copyOf : track.index];
   }
 
   /** Choose the size for the space there is, and build the strip at that size. */
@@ -757,11 +829,7 @@ export class ScoreRenderer {
     this._mounted.clear();
     this._noteEls.clear();
 
-    s.labels = s.tracks.length > 1
-      ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), compact ? 44 : 92)) : [];
-    s.pillW = Math.max(22, ...s.labels.map((label) => Math.ceil(label.width) + 10));
-    s.staffX = s.labels.length ? s.pillW + 16 : 10;
-    s.gutterUnits = s.staffX + 36 + Math.max(...s.keys.map(Math.abs)) * 9.5 + 6;
+    this._layoutGutter(compact);
     s.gutterW = Math.round(s.gutterUnits * scale);
     const width = s.gutterW + Math.ceil(s.layout.width * scale) + 16;
     const height = Math.ceil(s.height * scale);
@@ -773,11 +841,12 @@ export class ScoreRenderer {
     s.lines = rowsShown > 1 ? breakLines(s.layout, viewW / scale - s.gutterUnits - 2) : null;
     s.rowsShown = Math.min(rowsShown, s.lines?.length ?? 1);
 
+    const jianpuOnly = s.hasJianpu && !s.hasStaff;
     s.scroller = htmlEl('div', 'score-strip');
     s.scroller.setAttribute('role', 'group');
     s.scroller.setAttribute('aria-label', s.lines
-      ? (isZh ? '五线谱，分行显示' : 'Staff notation, in lines')
-      : (isZh ? '五线谱，从左到右' : 'Staff notation, from left to right'));
+      ? (jianpuOnly ? (isZh ? '简谱，分行显示' : 'Jianpu notation, in lines') : (isZh ? '五线谱，分行显示' : 'Staff notation, in lines'))
+      : (jianpuOnly ? (isZh ? '简谱，从左到右' : 'Jianpu notation, from left to right') : (isZh ? '五线谱，从左到右' : 'Staff notation, from left to right')));
     s.inner = htmlEl('div', 'score-strip-inner');
     s.inner.style.width = `${width}px`;
     s.inner.style.height = `${height}px`;
@@ -808,7 +877,8 @@ export class ScoreRenderer {
     const { bars } = s.layout;
     const from = lastAt(bars, 'x', left - view / 2), to = lastAt(bars, 'x', left + view * 1.5);
     const first = lastAt(bars, 'x', left);
-    if (s.keys[first] !== s.gutterKey) this._drawGutter(s.keys[first]);
+    const keyTag = `${s.keys[first]}:${s.modes[first]}`;
+    if (keyTag !== s.gutterKey) this._drawGutter(s.keys[first], s.modes[first]);
     if (s.from === from && s.to === to && this._mounted.size) return;
     s.from = from;
     s.to = to;
@@ -831,7 +901,7 @@ export class ScoreRenderer {
     for (let n = from; n <= to; n++) {
       if (s.shown.has(n)) continue;
       const line = s.lines[n], k = s.scale * line.shrink;
-      const gutter = this._gutterSvg(s.keys[line.from], k);
+      const gutter = this._gutterSvg(s.keys[line.from], s.modes[line.from], k);
       gutter.style.top = `${n * s.lineH}px`;
       gutter.style.left = '0';
       s.inner.insertBefore(gutter, s.line);
@@ -844,7 +914,13 @@ export class ScoreRenderer {
     const bar = this._mounted.get(i);
     if (!bar) return;
     bar.svg.remove();
-    for (const [id, el] of bar.notes) if (this._noteEls.get(id) === el) this._noteEls.delete(id);
+    for (const [id, el] of bar.notes) {
+      const set = this._noteEls.get(id);
+      if (set) {
+        set.delete(el);
+        if (!set.size) this._noteEls.delete(id);
+      }
+    }
     this._mounted.delete(i);
   }
 
@@ -860,7 +936,9 @@ export class ScoreRenderer {
     const { number } = this.score.measures[i];
     group.classList.toggle('is-current', number === this._currentMeasure);
     for (const [id, el] of notes) {
-      this._noteEls.set(id, el);
+      let set = this._noteEls.get(id);
+      if (!set) this._noteEls.set(id, (set = new Set()));
+      set.add(el);
       if (this._activeNoteIds.has(id)) el.classList.add('is-active');
     }
     this._mounted.set(i, { svg, group, notes, number });
@@ -887,9 +965,45 @@ export class ScoreRenderer {
     sign([toCoda && 'To Coda', fine && 'Fine', jump && (jump === 'segno' ? 'D.S.' : 'D.C.')].filter(Boolean).join('  '), width - 8, 'end');
     svg.appendChild(group);
 
-    s.rows.forEach(({ staffTop, lyricY, clef, color }, ti) => {
-      const trackG = svgEl('g', { class: 'staff-track', transform: `translate(0, ${staffTop})` });
-      trackG.style.setProperty('--part-color', color);
+    s.rows.forEach((row, ti) => {
+      const { staffTop, lyricY, clef, color, jianpu, barTop, barBottom } = row;
+      const trackG = svgEl('g', { class: jianpu ? 'staff-track jianpu-track' : 'staff-track', transform: `translate(0, ${staffTop})` });
+      if (!s.lightPaper) trackG.style.setProperty('--part-color', color);
+
+      if (jianpu) {
+        let x = 6;
+        if (prev && (s.keys[i] !== s.keys[i - 1] || s.modes[i] !== s.modes[i - 1])) {
+          const keyText = formatJianpuKey(s.keys[i], s.modes[i]);
+          if (!startsLine) {
+            trackG.appendChild(svgEl('text', { x, y: -1, class: 'jianpu-key' }, keyText));
+          }
+          x += keyText.length * 6.8 + 10;
+        }
+        if (!prev || prev.num !== m.num || prev.den !== m.den) {
+          trackG.appendChild(svgEl('text', { x: x + 6, y: -7, 'text-anchor': 'middle', class: 'jianpu-timesig' }, String(m.num ?? 4)));
+          trackG.appendChild(svgEl('text', { x: x + 6, y: 5, 'text-anchor': 'middle', class: 'jianpu-timesig' }, String(m.den ?? 4)));
+        }
+
+        const barline = (at, cls) => trackG.appendChild(svgEl('line', { x1: at, y1: barTop, x2: at, y2: barBottom, class: cls }));
+        const midY = (barTop + barBottom) / 2;
+        const dots = (at) => [midY - 5, midY + 5].forEach((cy) => trackG.appendChild(svgEl('circle', { cx: at, cy, r: 2, class: 'staff-repeat-dot' })));
+        if (m.marks?.start) {
+          barline(1, 'staff-barline-final');
+          dots(7);
+        }
+        if (m.marks?.end) dots(width - (isLast ? 10 : 7));
+        if (isLast) {
+          barline(width - 6, 'staff-barline');
+          barline(width - 1.7, 'staff-barline-final');
+        } else barline(width - 0.6, 'staff-barline');
+
+        const notesG = svgEl('g', { class: 'jianpu-notes' });
+        this._renderJianpuMeasureEvents(notesG, notes, s.events[i][ti], m, bar, s.defaultFifths, { top: 0, bottom: 0, lyricY });
+        trackG.appendChild(notesG);
+        svg.appendChild(trackG);
+        return;
+      }
+
       drawStaffLines(trackG, 0, width, 0);
 
       let x = 8;
@@ -926,40 +1040,194 @@ export class ScoreRenderer {
   }
 
   /** The left edge that stays: part names, clefs and the key at this place of the score. */
-  _drawGutter(fifths) {
-    this._strip.gutterKey = fifths;
-    this._strip.gutter.replaceChildren(this._gutterSvg(fifths));
+  _drawGutter(fifths, mode) {
+    this._strip.gutterKey = `${fifths}:${mode}`;
+    this._strip.gutter.replaceChildren(this._gutterSvg(fifths, mode));
   }
 
-  _gutterSvg(fifths, scale = this._strip.scale) {
+  _gutterSvg(fifths, mode, scale = this._strip.scale) {
     const s = this._strip;
     const width = Math.round(s.gutterUnits * scale);
     const svg = svgEl('svg', { class: 'staff-svg', viewBox: `0 0 ${width / scale} ${s.height}`, width, height: s.height * scale });
     if (s.rows.length > 1) {
-      const x = s.staffX, y1 = s.rows[0].staffTop, y2 = s.rows[s.rows.length - 1].staffTop + 40;
+      const x = s.staffX, y1 = s.rows[0].lineTop, y2 = s.rows[s.rows.length - 1].lineBottom;
       svg.appendChild(svgEl('line', { x1: x, y1, x2: x, y2, class: 'staff-system-barline' }));
       svg.appendChild(svgEl('path', {
         d: `M ${x - 3} ${y1 - 4} L ${x - 8} ${y1 - 2} L ${x - 8} ${y2 + 2} L ${x - 3} ${y2 + 4}`, fill: 'none', class: 'staff-bracket',
       }));
     }
-    s.rows.forEach(({ staffTop, clef, color }, ti) => {
-      const g = svgEl('g', { class: 'staff-track' });
-      g.style.setProperty('--part-color', color);
+    s.rows.forEach(({ staffTop, clef, color, jianpu, lineTop, lineBottom, pillY }, ti) => {
+      const g = svgEl('g', { class: jianpu ? 'staff-track jianpu-track' : 'staff-track' });
+      if (!s.lightPaper) g.style.setProperty('--part-color', color);
       const label = s.labels[ti];
       if (label) {
         g.appendChild(svgEl('title', {}, scorePartName(s.tracks[ti], this.options.lang)));
-        g.appendChild(svgEl('rect', { x: 4, y: staffTop + 8, width: s.pillW, height: 24, rx: 6, class: 'staff-part-pill' }));
-        g.appendChild(svgEl('text', {
-          x: 4 + s.pillW / 2, y: staffTop + 24, 'text-anchor': 'middle', class: 'staff-part-label', style: `font-size: ${label.size}px`,
-        }, label.text));
+        const pillAttrs = { x: 4, y: pillY, width: s.pillW, height: 24, rx: 6, class: 'staff-part-pill' };
+        const labelAttrs = {
+          x: 4 + s.pillW / 2, y: pillY + 16, 'text-anchor': 'middle', class: 'staff-part-label', style: `font-size: ${label.size}px`,
+        };
+        if (s.lightPaper) {
+          const pillFill = mixHex(color, '#ffffff', 0.16);
+          const labelFill = mixHex(color, '#0f172a', 0.42);
+          pillAttrs.fill = pillFill;
+          pillAttrs.stroke = color;
+          pillAttrs.style = `fill: ${pillFill}; stroke: ${color};`;
+          labelAttrs.fill = labelFill;
+          labelAttrs.style = `font-size: ${label.size}px; fill: ${labelFill};`;
+        }
+        g.appendChild(svgEl('rect', pillAttrs));
+        g.appendChild(svgEl('text', labelAttrs, label.text));
       }
-      drawStaffLines(g, s.staffX, width / scale, staffTop);
-      g.appendChild(svgEl('line', { x1: s.staffX, y1: staffTop, x2: s.staffX, y2: staffTop + 40, class: 'staff-barline' }));
-      drawClef(g, clef, s.staffX + 4, staffTop);
-      drawKey(g, clef, fifths, s.staffX + 36, staffTop);
+      g.appendChild(svgEl('line', { x1: s.staffX, y1: lineTop, x2: s.staffX, y2: lineBottom, class: 'staff-barline' }));
+      if (jianpu) {
+        g.appendChild(svgEl('text', { x: s.staffX + 8, y: staffTop - 1, class: 'jianpu-key' }, formatJianpuKey(fifths, mode)));
+      } else {
+        drawStaffLines(g, s.staffX, width / scale, staffTop);
+        drawClef(g, clef, s.staffX + 4, staffTop);
+        drawKey(g, clef, fifths, s.staffX + 36, staffTop);
+      }
       svg.appendChild(g);
     });
     return svg;
+  }
+
+  /** Draws Jianpu digits, accidentals, octave dots, underlines, sustain dashes, rests, and lyrics for one bar. */
+  _renderJianpuMeasureEvents(parent, notes, evs, measure, bar, defaultFifths, bounds) {
+    if (!evs.length) return;
+    const fifths = clampFifths(measure.fifths ?? defaultFifths);
+    const xs = evs.map((ev) => xInBar(bar, ev.startTick));
+    const minGap = Math.min(18, bar.room / evs.length);
+    for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i], xs[i - 1] + minGap);
+
+    const prepared = evs.map((ev, idx) => {
+      const dur = formatJianpuDuration(ev.rhythm.beats, ev.rhythm.type, ev.rhythm.dots);
+      const x = ev.wholeMeasure && !dur.dashes ? (bar.lead + bar.width) / 2 : xs[idx];
+      return { ev, dur, x, beatBucket: Math.floor(ev.beatOffset + 0.02) };
+    });
+
+    // Connect underlines across consecutive 8th/16th notes in the same beat.
+    if (parent) {
+      for (let i = 0; i < prepared.length; ) {
+        const p = prepared[i];
+        if (p.ev.kind === 'note' && p.dur.beams > 0) {
+          let j = i + 1;
+          while (j < prepared.length && prepared[j].ev.kind === 'note' && prepared[j].dur.beams > 0 && prepared[j].beatBucket === p.beatBucket) {
+            j++;
+          }
+          if (j - i >= 2) {
+            const maxBeams = Math.max(...prepared.slice(i, j).map((it) => it.dur.beams));
+            for (let level = 1; level <= maxBeams; level++) {
+              const ly = 4 + (level - 1) * 4;
+              for (let k = i; k < j; ) {
+                if (prepared[k].dur.beams < level) { k++; continue; }
+                let m = k + 1;
+                while (m < j && prepared[m].dur.beams >= level) m++;
+                parent.appendChild(svgEl('line', {
+                  x1: prepared[k].x - 6, y1: ly, x2: prepared[m - 1].x + 6, y2: ly, class: 'jianpu-underline',
+                }));
+                k = m;
+              }
+            }
+          }
+          i = j;
+        } else {
+          i++;
+        }
+      }
+    }
+
+    for (let i = 0; i < prepared.length; i++) {
+      const { ev, dur, x } = prepared[i];
+      const nextX = i + 1 < prepared.length ? prepared[i + 1].x : bar.width - 8;
+      const underBottom = dur.beams > 0 ? dur.beams * 4 + 2 : 0;
+
+      if (ev.kind === 'rest') {
+        bounds.top = Math.min(bounds.top, -13);
+        bounds.bottom = Math.max(bounds.bottom, underBottom + 2);
+        if (!parent) continue;
+        const g = svgEl('g', { class: 'jianpu-rest' });
+        const zeros = 1 + dur.dashes;
+        const span = nextX - x;
+        for (let z = 0; z < zeros; z++) {
+          const zx = z === 0 ? x : x + (span * z) / zeros;
+          g.appendChild(svgEl('text', { x: zx, y: 0, 'text-anchor': 'middle', class: 'jianpu-digit' }, '0'));
+        }
+        for (let b = 0; b < dur.beams; b++) {
+          const ly = 4 + b * 4;
+          g.appendChild(svgEl('line', { x1: x - 6, y1: ly, x2: x + 6, y2: ly, class: 'jianpu-underline' }));
+        }
+        if (dur.dot) g.appendChild(svgEl('circle', { cx: x + 7.5, cy: -3.5, r: 1.5, class: 'jianpu-rhythm-dot' }));
+        parent.appendChild(g);
+        continue;
+      }
+
+      // Stack chord tones from lowest pitch on the baseline upward so underlines/lyrics stay aligned.
+      const items = [...ev.notes]
+        .sort((a, b) => a.pitch - b.pitch)
+        .map((n) => ({ note: n, ...pitchToJianpu(n.pitch, fifths) }));
+
+      let cursorY = 0;
+      const placed = items.map((item, idx) => {
+        if (idx > 0) {
+          const prev = items[idx - 1];
+          const prevTop = cursorY - 12 - Math.max(0, prev.octaves) * 4.5;
+          const belowPad = Math.max(0, -item.octaves) * 4.5;
+          cursorY = prevTop - 5 - belowPad;
+        }
+        return { ...item, y: cursorY };
+      });
+
+      const topItem = placed[placed.length - 1];
+      const topReach = topItem.y - 13 - Math.max(0, topItem.octaves) * 4.5;
+      const bottomReach = underBottom + Math.max(0, -placed[0].octaves) * 4.5 + (placed[0].octaves < 0 ? 4 : 0);
+      bounds.top = Math.min(bounds.top, topReach);
+      bounds.bottom = Math.max(bounds.bottom, bottomReach);
+      if (ev.lyric) bounds.lyrics = true;
+      if (!parent) continue;
+
+      const noteG = svgEl('g', {
+        class: 'jianpu-note',
+        'data-note-id': String(placed[0].note.id),
+        'data-measure': measure.number,
+      });
+      for (const p of placed) notes.push([String(p.note.id), noteG]);
+
+      for (let idx = 0; idx < placed.length; idx++) {
+        const p = placed[idx];
+        noteG.appendChild(svgEl('text', { x, y: p.y, 'text-anchor': 'middle', class: 'jianpu-digit' }, String(p.degree)));
+        if (p.acc) {
+          noteG.appendChild(svgEl('text', { x: x - 7.5, y: p.y - 5, 'text-anchor': 'middle', class: 'jianpu-acc' }, p.acc));
+        }
+        if (p.octaves > 0) {
+          for (let d = 0; d < p.octaves; d++) {
+            noteG.appendChild(svgEl('circle', { cx: x, cy: p.y - 15.5 - d * 4.5, r: 1.5, class: 'jianpu-dot' }));
+          }
+        } else if (p.octaves < 0) {
+          const baseDotY = idx === 0 ? underBottom + 4.5 : p.y + 4;
+          for (let d = 0; d < -p.octaves; d++) {
+            noteG.appendChild(svgEl('circle', { cx: x, cy: baseDotY + d * 4.5, r: 1.5, class: 'jianpu-dot' }));
+          }
+        }
+      }
+
+      for (let b = 0; b < dur.beams; b++) {
+        const ly = 4 + b * 4;
+        noteG.appendChild(svgEl('line', { x1: x - 6, y1: ly, x2: x + 6, y2: ly, class: 'jianpu-underline' }));
+      }
+      if (dur.dot) {
+        noteG.appendChild(svgEl('circle', { cx: x + 7.5, cy: -3.5, r: 1.5, class: 'jianpu-rhythm-dot' }));
+      }
+      const span = nextX - x;
+      for (let d = 1; d <= dur.dashes; d++) {
+        const dx = x + (span * d) / (dur.dashes + 1);
+        noteG.appendChild(svgEl('text', { x: dx, y: -1, 'text-anchor': 'middle', class: 'jianpu-dash' }, '—'));
+      }
+      if (ev.lyric) {
+        noteG.appendChild(svgEl('text', { x, y: bounds.lyricY, 'text-anchor': 'middle', class: 'staff-lyric' }, ev.lyric));
+      }
+
+      parent.appendChild(noteG);
+    }
   }
 
   /** Draws the notes of one part in one bar. Without a parent it only finds how far they reach up and down. */
@@ -1204,4 +1472,190 @@ export class ScoreRenderer {
       parent.appendChild(noteG);
     }
   }
+}
+
+const SHEET_FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif";
+const SHEET_SVG_STYLE = `
+svg[data-paper="light"], svg[data-paper="light"] text { font-family: ${SHEET_FONT}; }
+svg[data-paper="light"] .sheet-title { fill: #0f172a; font-size: 20px; font-weight: 800; }
+svg[data-paper="light"] .sheet-meta { fill: #475569; font-size: 12px; font-weight: 600; }
+svg[data-paper="light"] .sheet-parts { fill: #64748b; font-size: 11px; font-weight: 600; }
+svg[data-paper="light"] .staff-measure-bg { fill: transparent; }
+svg[data-paper="light"] .staff-bar-num { fill: #64748b; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+svg[data-paper="light"] .staff-line { stroke: #94a3b8; stroke-width: 1; }
+svg[data-paper="light"] .staff-barline { stroke: #64748b; stroke-width: 1.2; }
+svg[data-paper="light"] .staff-barline-final { stroke: #0f172a; stroke-width: 3.4; }
+svg[data-paper="light"] .staff-repeat-dot { fill: #0f172a; }
+svg[data-paper="light"] .staff-system-barline { stroke: #475569; stroke-width: 1.8; }
+svg[data-paper="light"] .staff-bracket { stroke: #b45309; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg[data-paper="light"] .staff-part-pill { stroke-width: 1.2; }
+svg[data-paper="light"] .staff-part-label { font-size: 12px; font-weight: 800; }
+svg[data-paper="light"] .staff-glyph-fill, svg[data-paper="light"] .staff-key-acc, svg[data-paper="light"] .staff-timesig, svg[data-paper="light"] .staff-beam, svg[data-paper="light"] .staff-aug-dot { fill: #0f172a; }
+svg[data-paper="light"] .staff-glyph-stroke, svg[data-paper="light"] .staff-stem, svg[data-paper="light"] .staff-flag { stroke: #0f172a; }
+svg[data-paper="light"] .staff-clef-8 { fill: #475569; font-size: 10px; font-weight: 700; }
+svg[data-paper="light"] .staff-key-acc { font-size: 14px; font-weight: 600; }
+svg[data-paper="light"] .staff-timesig { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+svg[data-paper="light"] .staff-rest-fill { fill: #475569; }
+svg[data-paper="light"] .staff-rest-stroke { stroke: #475569; }
+svg[data-paper="light"] .staff-ledger { stroke: #64748b; stroke-width: 1.2; }
+svg[data-paper="light"] .staff-notehead { fill: #0f172a; stroke: #0f172a; stroke-width: 1.2; }
+svg[data-paper="light"] .staff-notehead.is-hollow { fill: #ffffff; stroke: #0f172a; stroke-width: 2.1; }
+svg[data-paper="light"] .staff-stem { stroke-width: 1.5; stroke-linecap: round; }
+svg[data-paper="light"] .staff-flag { stroke-width: 2; stroke-linecap: round; }
+svg[data-paper="light"] .staff-acc { fill: #92400e; font-size: 14px; font-weight: 700; }
+svg[data-paper="light"] .staff-lyric { fill: #1e293b; font-size: 12.5px; font-weight: 500; }
+svg[data-paper="light"].lang-zh .staff-lyric { font-size: 13px; }
+svg[data-paper="light"] .jianpu-key { fill: #92400e; font-size: 11.5px; font-weight: 800; }
+svg[data-paper="light"] .jianpu-timesig { fill: #0f172a; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+svg[data-paper="light"] .jianpu-digit { fill: #0f172a; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+svg[data-paper="light"] .jianpu-acc { fill: #92400e; font-size: 10.5px; font-weight: 700; }
+svg[data-paper="light"] .jianpu-dot, svg[data-paper="light"] .jianpu-rhythm-dot { fill: #0f172a; }
+svg[data-paper="light"] .jianpu-dash { fill: #0f172a; font-size: 13px; font-weight: 700; }
+svg[data-paper="light"] .jianpu-underline { stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square; }
+svg[data-paper="light"] .jianpu-rest .jianpu-digit, svg[data-paper="light"] .jianpu-rest .jianpu-dash, svg[data-paper="light"] .jianpu-rest .jianpu-rhythm-dot { fill: #475569; }
+svg[data-paper="light"] .jianpu-rest .jianpu-underline { stroke: #475569; }
+`.trim();
+
+function mixHex(hex, targetHex, weight) {
+  const parse = (h) => {
+    const clean = String(h || '#64748b').replace('#', '');
+    const full = clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean;
+    return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+  };
+  const a = parse(hex);
+  const b = parse(targetHex);
+  const mix = (i) => Math.round(a[i] * weight + b[i] * (1 - weight)).toString(16).padStart(2, '0');
+  return `#${mix(0)}${mix(1)}${mix(2)}`;
+}
+
+const escSvgAttr = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const escSvgText = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function nodeToSvg(el) {
+  const attrs = el.attrs || (el.attributes ? Object.fromEntries([...el.attributes].map((a) => [a.name, a.value])) : {});
+  const attrStr = Object.entries(attrs).map(([k, v]) => ` ${k}="${escSvgAttr(v)}"`).join('');
+  const children = el.children || [];
+  if (!children.length && (el.textContent === '' || el.textContent == null)) return `<${el.tagName}${attrStr}/>`;
+  const body = children.length ? [...children].map(nodeToSvg).join('') : escSvgText(el.textContent);
+  return `<${el.tagName}${attrStr}>${body}</${el.tagName}>`;
+}
+
+/**
+ * Renders standalone print-ready light-paper SVG systems for the selected parts.
+ * Reuses ScoreRenderer's strip layout and staff/Jianpu engraving without duplicating geometry.
+ */
+export function renderSheetSystems(score, parts, { lang = 'en', showLyrics = true, pageWidth = 960, transpose = 0 } = {}) {
+  const safeLang = lang === 'zh' ? 'zh' : 'en';
+  const measures = score?.measures || [];
+  const scoreTracks = score?.tracks || [];
+  const tracks = (parts || [])
+    .map((part) => {
+      const src = part.jianpu && part.copyOf != null
+        ? scoreTracks[part.copyOf]
+        : scoreTracks[part.index] ?? (part.copyOf != null ? scoreTracks[part.copyOf] : null);
+      return src ? { ...src, ...part } : null;
+    })
+    .filter((t) => t?.notes && t.notes.length > 0);
+
+  const m0 = measures[0] || {};
+  const ks0 = score?.keySignatures?.[0];
+  const ts0 = score?.timeSignatures?.[0];
+  const tm0 = score?.tempos?.[0];
+  const tOff = Math.round(Number(transpose) || 0);
+  const header = {
+    title: score?.title || '',
+    key: keyDisplayName(m0.fifths ?? ks0?.fifths ?? 0, m0.mode ?? ks0?.mode ?? 'major', safeLang),
+    time: `${m0.num ?? ts0?.num ?? 4}/${m0.den ?? ts0?.den ?? 4}`,
+    tempo: Math.round(m0.bpm ?? tm0?.bpm ?? 90),
+    transpose: tOff,
+    parts: tracks.map((tr) => scorePartName(tr, safeLang)),
+  };
+
+  if (!score || !measures.length || !tracks.length) {
+    return { width: pageWidth, header, systems: [], combinedSvg: '' };
+  }
+
+  const host = Object.assign(Object.create(ScoreRenderer.prototype), {
+    score,
+    options: { lang: safeLang, showLyrics: Boolean(showLyrics) },
+  });
+  const s = host._buildStrip(tracks, Boolean(showLyrics));
+  s.lightPaper = true;
+  host._strip = s;
+  host._layoutGutter(false);
+
+  const room = Math.max(200, pageWidth - s.gutterUnits - 4);
+  const lines = breakLines(s.layout, room);
+  const sysCls = safeLang === 'zh' ? 'sheet-system lang-zh' : 'sheet-system';
+  const systems = [];
+  const stacked = [];
+  const headerH = header.title ? 72 : 48;
+  const sysGap = 20;
+  let cursorY = headerH;
+
+  for (const line of lines) {
+    const k = line.shrink;
+    const height = Math.ceil(s.height * k);
+    const svg = svgEl('svg', {
+      xmlns: SVG_NS,
+      class: sysCls,
+      'data-paper': 'light',
+      style: `font-family: ${SHEET_FONT};`,
+      viewBox: `0 0 ${pageWidth} ${height}`,
+      width: pageWidth,
+      height,
+    });
+    svg.appendChild(svgEl('style', {}, SHEET_SVG_STYLE));
+    svg.appendChild(svgEl('rect', { x: 0, y: 0, width: pageWidth, height, fill: '#ffffff' }));
+
+    const scaleG = svgEl('g', { transform: `scale(${k})` });
+    const gutterSvg = host._gutterSvg(s.keys[line.from], s.modes[line.from], 1);
+    const gutterKids = [...(gutterSvg.children || [])];
+    const gutterG = svgEl('g', { transform: 'translate(0, 0)' });
+    for (const child of gutterKids) gutterG.appendChild(child);
+    scaleG.appendChild(gutterG);
+
+    const innerParts = [`<g transform="translate(0, 0)">${gutterKids.map(nodeToSvg).join('')}</g>`];
+    line.bars.forEach((bar, j) => {
+      const { svg: barSvg } = host._renderBar(line.from + j, bar.width, bar, j === 0);
+      const barKids = [...(barSvg.children || [])];
+      const bx = s.gutterUnits + bar.x;
+      const barG = svgEl('g', { transform: `translate(${bx}, 0)` });
+      for (const child of barKids) barG.appendChild(child);
+      scaleG.appendChild(barG);
+      innerParts.push(`<g transform="translate(${bx}, 0)">${barKids.map(nodeToSvg).join('')}</g>`);
+    });
+    svg.appendChild(scaleG);
+
+    systems.push({
+      svg,
+      width: pageWidth,
+      height,
+      fromMeasure: measures[line.from].number,
+      toMeasure: measures[line.from + line.bars.length - 1].number,
+    });
+    stacked.push(`<g transform="translate(0, ${cursorY}) scale(${k})">${innerParts.join('')}</g>`);
+    cursorY += height + sysGap;
+  }
+
+  const totalH = cursorY - sysGap + 24;
+  const txText = tOff ? ` (${tOff > 0 ? `+${tOff}` : `−${Math.abs(tOff)}`})` : '';
+  const metaText = `${header.key}${txText}  ·  ${header.time}  ·  ♩ = ${header.tempo}`;
+  const headerSvg = [
+    header.title ? `<text x="20" y="30" class="sheet-title">${escSvgText(header.title)}</text>` : '',
+    `<text x="20" y="${header.title ? 49 : 24}" class="sheet-meta">${escSvgText(metaText)}</text>`,
+    `<text x="20" y="${header.title ? 64 : 40}" class="sheet-parts">${escSvgText(header.parts.join(' · '))}</text>`,
+  ].join('');
+  const combinedSvg = [
+    `<svg xmlns="${SVG_NS}" class="${sysCls}" data-paper="light" style="font-family: ${escSvgAttr(SHEET_FONT)};" viewBox="0 0 ${pageWidth} ${totalH}" width="${pageWidth}" height="${totalH}">`,
+    `<style>${SHEET_SVG_STYLE}</style>`,
+    `<rect x="0" y="0" width="${pageWidth}" height="${totalH}" fill="#ffffff"/>`,
+    headerSvg,
+    stacked.join(''),
+    '</svg>',
+  ].join('\n');
+
+  return { width: pageWidth, header, systems, combinedSvg };
 }

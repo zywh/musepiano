@@ -112,6 +112,7 @@
               <span id="loop-badge-text">Loop 1–4</span>
               <button type="button" id="loop-badge-clear" class="icon-mini" title="Clear loop" aria-label="Clear loop">×</button>
             </span>
+            <button type="button" id="export-sheet-btn" class="pill-mini export-sheet-btn" data-testid="export-sheet-btn" aria-haspopup="dialog" aria-controls="export-dialog" data-i18n="exportSheetBtn">Export</button>
           </div>
         </div>
 
@@ -562,6 +563,34 @@
     <div id="help-content" class="help-content"></div>
     <p class="help-foot"><span id="help-version"></span> <a id="help-changes" href="https://github.com/zywh/musepiano/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What changed</a></p>
   </dialog>
+
+  <dialog id="export-dialog" class="dialog export-dialog" data-testid="export-dialog" aria-labelledby="export-title">
+    <div class="export-head">
+      <h2 id="export-title" data-i18n="exportTitle">Export music sheet</h2>
+      <button type="button" id="export-close" class="icon-close" data-testid="export-close" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="export-body">
+      <div class="export-controls">
+        <div id="export-presets" class="preset-chips" data-testid="export-presets" role="group" data-i18n-aria="exportPresets" aria-label="Quick selection"></div>
+        <div id="export-parts" class="export-parts" data-testid="export-parts" role="group" data-i18n-aria="exportParts" aria-label="Parts to include"></div>
+        <div class="export-options">
+          <label class="export-lyric-toggle">
+            <input type="checkbox" id="export-lyrics" class="switch" data-testid="export-lyrics" checked>
+            <span data-i18n="exportShowLyrics">Show lyrics</span>
+          </label>
+          <p id="export-jianpu-note" class="export-note" data-testid="export-jianpu-note" data-i18n="exportJianpuNote" hidden>Jianpu appears in Print / PDF and SVG. MusicXML exports standard pitches.</p>
+        </div>
+      </div>
+      <div id="export-preview" class="export-preview" data-testid="export-preview" aria-live="polite"></div>
+    </div>
+    <div class="export-actions">
+      <button type="button" id="export-print-btn" class="btn btn-gold btn-sm" data-testid="export-print-btn" data-i18n="exportPrint">Print / PDF</button>
+      <button type="button" id="export-svg-btn" class="btn btn-outline btn-sm" data-testid="export-svg-btn" data-i18n="exportSvg">Download SVG</button>
+      <button type="button" id="export-xml-btn" class="btn btn-outline btn-sm" data-testid="export-xml-btn" data-i18n="exportMusicXml">Download MusicXML</button>
+    </div>
+  </dialog>
+
+  <div id="print-sheet" aria-hidden="true"></div>
 
   <!-- Backward-compatible state & status mirrors for agents -->
   <output id="piano-state-json" data-testid="state-json" class="sr-only" aria-hidden="true"></output>

@@ -1,5 +1,5 @@
 // The mixing desk on the page: one strip for each channel, with meters while this page makes the sound.
-import { INSTRUMENTS } from './instruments.js';
+import { COMMON_INSTRUMENTS, INSTRUMENTS } from './instruments.js';
 import { PLAYS } from './backing.js';
 import { STRIP, clamp } from './mixer.js';
 import { MIC_COLORS } from './pitch-view.js';
@@ -24,7 +24,7 @@ export function fillInstruments(select, lang) {
   select.replaceChildren();
   const groups = new Map();
   for (const [id, [label, , group]] of Object.entries(INSTRUMENTS)) {
-    if (group === 'Percussion') continue; // Drums have their own controls
+    if (group === 'Percussion' || !COMMON_INSTRUMENTS.has(id)) continue; // Drums have their own controls
     if (!groups.has(group)) {
       const g = document.createElement('optgroup');
       g.label = timbreGroupName(group, lang);
@@ -150,7 +150,14 @@ export function createMixerView({ api, player, strips, master, lang }) {
       fill(s);
       s.onchange = () => send({ [key]: s.value });
       node.append(s);
-      updates.push((ch) => { if (document.activeElement !== s || !open) s.value = ch[key] ?? ''; });
+      updates.push((ch) => {
+        if (document.activeElement === s && open) return;
+        const val = ch[key] ?? '';
+        if (val && key === 'instrument' && ![...s.options].some((o) => o.value === val) && INSTRUMENTS[val]) {
+          s.append(new Option(timbreDisplayName(val, INSTRUMENTS[val][0], lang()), val));
+        }
+        s.value = val;
+      });
       return s;
     };
     if (c.kind === 'song' || c.kind === 'added') select('instrument', tr('instrument1'), (s) => fillInstruments(s, lang()));

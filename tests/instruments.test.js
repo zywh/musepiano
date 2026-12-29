@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GM_NUMBERS, INSTRUMENTS, LEVEL_DB, TIMBRE_ZH, instrumentFor } from '../public/js/instruments.js';
+import { COMMON_INSTRUMENTS, GM_NUMBERS, INSTRUMENTS, LEVEL_DB, TIMBRE_ZH, instrumentFor } from '../public/js/instruments.js';
 import { spacingFor } from '../public/js/sampler.js';
 import { parseScoreBuffer } from '../public/js/parser.js';
 import { ChoirPlayer } from '../public/js/player.js';
@@ -79,4 +79,17 @@ test('turning an instrument off finds it under any name', async () => {
   assert.equal(await heard({ off: ['violin'] }), 'Bass, Low');
   assert.equal(await heard({ on: ['Violin 1'] }), 'Violin 1, Bass, Low');
   assert.equal(await heard({ off: ['bass'] }), 'Violin 1, Low');
+});
+
+test('instrument picker keeps only key common instruments across categories without Effects clutter', () => {
+  const counts = {};
+  for (const id of COMMON_INSTRUMENTS) {
+    assert.ok(INSTRUMENTS[id], id);
+    const group = INSTRUMENTS[id][2];
+    assert.notEqual(group, 'Effects');
+    counts[group] = (counts[group] || 0) + 1;
+  }
+  assert.ok(COMMON_INSTRUMENTS.size <= 45);
+  assert.equal(counts.Percussion, 2);
+  for (const [group, n] of Object.entries(counts)) assert.ok(n <= 6, `${group}: ${n}`);
 });

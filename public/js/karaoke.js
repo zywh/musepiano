@@ -57,6 +57,10 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     return known === 'err_' + err.code ? err.message : known;
   }
   const fail = (err) => toast(errorText(err));
+  const unlockAudio = () => {
+    const audio = player.player?.audio;
+    if (audio && audio.outputMode !== 'midi' && !audio.midiOut) audio.ensureContext?.();
+  };
   const accessControls = ['queue-access', 'drawer-access'].map((id) =>
     createRoomAccess($(id), { mcp, lang, onError: fail, onSaved: () => { toast(tr('passwordSaved')); render(); } }));
   const along = new PlayAlong({
@@ -98,6 +102,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
         uploads = uploads.filter((x) => x !== u);
       } catch (err) {
         u.error = errorText(err);
+        if (!inKaraoke()) toast(u.error);
         if (['over_limit', 'room_full', 'site_full', 'busy', 'offline', 'locked', 'left_room', 'room_closed'].includes(err.code)) {
           // The rest would fail for the same reason, so say it once.
           const rest = batch.slice(batch.indexOf(u) + 1);
@@ -111,7 +116,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     }
   }
 
-  const canQueue = () => (inKaraoke() || along.active) && !!mcp.roomState;
+  const canQueue = () => !mcp.isPractice && !!mcp.roomState;
 
   // ===== Playing the queue on this device =====
   /** Load a room song into the player. Returns false if it is no longer wanted once it has arrived. */
@@ -171,14 +176,20 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     return opened;
   }
 
-  const switchTo = (song) => openHere(song).catch((err) => {
-    toast(tr('songFailed', { title: song.title, reason: err.message }));
-    renderSongMenu();
-  });
+  const switchTo = (song) => {
+    if (!song.data && !mcp.isPractice && mcp.roomState) {
+      queue('play', { id: song.id });
+      return;
+    }
+    openHere(song).catch((err) => {
+      toast(tr('songFailed', { title: song.title, reason: err.message }));
+      renderSongMenu();
+    });
+  };
 
   /** All songs that this page can switch to: its own files first, then the room's songs. */
   const allSongs = () => [...files.list, ...(mcp.roomState?.songs || [])];
-  const openId = () => fileId || practiceId || playing?.id || '';
+  const openId = () => fileId || practiceId || (along.active ? mcp.remoteState?.sync?.song : playing?.id) || mcp.roomState?.current || '';
 
   /** Open scores in the score view: the first one is shown, and the menu at the top has them all. */
   async function openScores(items) {
@@ -232,7 +243,14 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     $('song-intro').hidden = false;
     introTimer = setTimeout(() => {
       $('song-intro').hidden = true;
-      if (handledSeq === seq) player.applyCommand({ action: 'play' }, 'ui');
+      if (handledSeq !== seq) return;
+      player.applyCommand({ action: 'play' }, 'ui').then((st) => {
+        const ctx = player.player?.audio?.ctx;
+        if (handledSeq !== seq || !st?.usingSynth || !ctx || ctx.state === 'running') return;
+        introTimer = setTimeout(() => {
+          if (handledSeq === seq && ctx.state !== 'running' && player.state().playing) $('tap-to-start').hidden = false;
+        }, 200);
+      }).catch(fail);
     }, INTRO_MS);
   }
 
@@ -279,9 +297,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     }
     handledSeq = room.seq;
     hideIntro();
-    if (!inKaraoke()) player.setView('karaoke');
-    // A page that has just been opened gets the song ready, but waits for someone to press play.
-    loadSong(song, room.seq, !first);
+    // Stay in Score view when songs are added/switched there, and wait for Play.
+    loadSong(song, room.seq, inKaraoke() && !first);
   }
 
   window.addEventListener('piano:loaded', () => {
@@ -351,7 +368,10 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       b.title = label;
       b.setAttribute('aria-label', `${label}: ${song.title}`);
       b.dataset.op = op;
-      b.onclick = () => queue(op, { id: song.id });
+      b.onclick = () => {
+        if (op === 'play') unlockAudio();
+        queue(op, { id: song.id });
+      };
       actions.append(b);
     };
     button('▶', tr(current ? 'qRestart' : 'qPlayNow'), 'play');
@@ -451,8 +471,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     const listed = groups.flatMap(([, list]) => list);
     const open = songs.some((s) => s.id === openId()) ? openId() : '';
     const pick = $('song-select');
-    const hidden = inKaraoke() || along.active // The main device chooses the song
-      || !songs.length || (songs.length === 1 && !!open);
+    const hidden = inKaraoke() || !songs.length || (songs.length === 1 && !!open);
     document.body.classList.toggle('has-song-menu', !hidden);
     pick.hidden = hidden;
     const sig = JSON.stringify([groups, open ? '' : tr('chooseSong')]);
@@ -472,16 +491,46 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     pick.value = open;
     pick.title = listed.find(([id]) => id === open)?.[1] || '';
 
-    $('room-songs').hidden = inKaraoke() || along.active || !songs.length;
+    $('room-songs').hidden = inKaraoke() || !songs.length;
     $('room-song-list').replaceChildren(...songs.map((song, i) => {
-      const button = el('button', 'link-row', listed[i][1]);
+      const label = listed[i][1];
+      const button = el('button', 'link-row', label);
       button.type = 'button';
       button.onclick = () => {
         closeDrawer();
         switchTo(song);
       };
-      const li = el('li');
+      const li = el('li', 'imported-row');
       li.append(button);
+      if (song.data && mcp.roomState && !mcp.isPractice) {
+        const add = el('button', 'q-btn', '+');
+        add.type = 'button';
+        add.title = tr('qAddToRoom');
+        add.dataset.testid = 'imported-add-queue';
+        add.setAttribute('aria-label', `${tr('qAddToRoom')}: ${label}`);
+        add.onclick = async () => {
+          add.disabled = true;
+          await addItems([{ name: song.filename, load: async () => new File([song.data], song.filename) }]);
+          const failed = uploads.find((u) => u.name === song.filename && u.error);
+          if (!failed) toast(tr('qAddedToRoom', { title: label }));
+          else if (inKaraoke()) toast(failed.error);
+          add.disabled = false;
+        };
+        li.append(add);
+      }
+      const remove = el('button', 'q-btn', '✕');
+      remove.type = 'button';
+      remove.title = tr('qRemove');
+      remove.dataset.testid = 'imported-remove';
+      remove.setAttribute('aria-label', `${tr('qRemove')}: ${label}`);
+      remove.onclick = () => {
+        if (song.data) {
+          files.remove(song.id);
+          if (fileId === song.id) fileId = '';
+          renderSongMenu();
+        } else queue('remove', { id: song.id });
+      };
+      li.append(remove);
       return li;
     }));
   }
@@ -576,8 +625,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
       const song = allSongs().find((s) => s.id === e.target.value);
       if (song) switchTo(song);
     };
-    $('song-prev').onclick = () => queue('prev');
-    $('song-next').onclick = () => queue('next');
+    $('song-prev').onclick = () => { unlockAudio(); queue('prev'); };
+    $('song-next').onclick = () => { unlockAudio(); queue('next'); };
     $('dock-queue').onclick = togglePanel;
     $('queue-close').onclick = togglePanel;
     $('dock-drum').onclick = () => api.setKaraoke({ drum: !api.state().karaoke.drum });
@@ -612,7 +661,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     $('queue-demo').onclick = () => queue('demo', { lang: lang() });
     $('singer-name').onchange = (e) => mcp.setSinger(e.target.value);
     $('singer-name').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
-    $('take-stage').onclick = () => mcp.request({ type: 'stage' }).catch(fail);
+    $('take-stage').onclick = () => { unlockAudio(); mcp.request({ type: 'stage' }).catch(fail); };
     $('invite-btn').onclick = () => openInvite();
     $('qr-card').onclick = () => openInvite();
     $('organiser-btn').onclick = () => openInvite(true);
@@ -671,8 +720,9 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
 
     $('tap-to-start').onclick = () => {
       $('tap-to-start').hidden = true;
+      unlockAudio();
       if (along.active) return;
-      player.applyCommand({ action: 'play' }, 'ui');
+      player.applyCommand({ action: 'play' }, 'ui').catch(fail);
     };
 
     // Password prompt for a private room
@@ -705,6 +755,10 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   window.addEventListener('piano:room-notice', (e) => {
     const { by, op, title } = e.detail;
     if (inKaraoke() && (!by || by !== mcp.singer)) toast(`${by || tr('guest')}: ${tr('n_' + op, { title, n: title })}`);
+  });
+  window.addEventListener('piano:remote-play', (e) => {
+    if (!inKaraoke()) return;
+    toast(e.detail?.stageName ? tr('stageOther', { name: e.detail.stageName }) : tr('stageMain'));
   });
   let lastRoom = mcp.getRoom();
   window.addEventListener('piano:room', (e) => {

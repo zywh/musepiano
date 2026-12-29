@@ -1,7 +1,8 @@
 import { createPlayer } from './player.js';
-import { INSTRUMENTS } from './instruments.js';
+import { COMMON_INSTRUMENTS, INSTRUMENTS } from './instruments.js';
 import { DRUM_TIMBRES } from './drums.js';
-import { ScoreRenderer } from './notation.js';
+import { ScoreRenderer, renderSheetSystems } from './notation.js';
+import { EXPORT_PRESETS, selectPresetIndices, serializeMusicXml, exportFilename } from './sheet-export.js';
 import { createMcpClient, sanitizeRoom } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createKaraoke } from './karaoke.js';
@@ -46,6 +47,9 @@ let kbKeys = new Map();
 let kbRangeSig = '';
 let lastTrackSig = '';
 let lastAppliedLang = '';
+let exportSelection = new Set();
+let exportPreset = 'visible';
+let exportSheet = null;
 
 function currentLang(st) {
   const s = st || api.state();
@@ -78,16 +82,12 @@ function shortPartLabel(track, lang) {
   return shorten(nm) || `P${track.index + 1}`;
 }
 
-function getActiveTrackIndices(tracks) {
-  // A copy is on the same staff as the part that it was made from.
-  return [...new Set(shownParts(tracks).filter(tr => !tr.mute).map(tr => tr.copyOf ?? tr.index))];
-}
-
 /** `percussion`: true lists only the drum kits, false leaves them out, undefined lists everything. */
 function fillTimbreSelect(sel, lang, percussion) {
   sel.innerHTML = '';
   const groups = {};
   for (const [id, info] of Object.entries(INSTRUMENTS || {})) {
+    if (!COMMON_INSTRUMENTS.has(id)) continue;
     const enLabel = Array.isArray(info) ? info[0] : (info.label || id);
     const grp = Array.isArray(info) ? (info[2] || 'Other') : (info.group || 'Other');
     if (percussion != null && percussion !== (grp === 'Percussion')) continue;
@@ -392,6 +392,7 @@ function applyLanguageChrome(lang) {
   renderMcpUi();
   renderMcpLog();
   if (karaoke) karaoke.render();
+  if ($('export-dialog')?.open) renderExportDialog();
 }
 
 /* ===== ScoreRenderer Setup ===== */
@@ -407,11 +408,15 @@ function initScoreRenderer() {
   });
 }
 
-/** The staves that the parts are read from: one for a part and its copies, called after the first that is on. */
-function scoreParts(tracks) {
+/** The staves and Jianpu rows that the score shows. Jianpu rows stay distinct from their source staff. */
+function scoreParts(tracks, allTracks = tracks) {
   const staves = new Map();
-  const allColors = partColors(tracks);
+  const allColors = partColors(allTracks);
   for (const tr of shownParts(tracks)) {
+    if (tr.jianpu) {
+      staves.set(`j:${tr.index}`, { index: tr.index, copyOf: tr.copyOf, copyNo: tr.copyNo, label: tr.label, color: allColors[tr.index], jianpu: true });
+      continue;
+    }
     const index = tr.copyOf ?? tr.index;
     const found = staves.get(index);
     if (found && (!found.mute || tr.mute)) continue;
@@ -420,16 +425,172 @@ function scoreParts(tracks) {
   return [...staves.values()].map(({ mute, ...part }) => part);
 }
 
+/* ===== Export Music Sheet Dialog ===== */
+const selectedExportRows = (st) => shownParts(st.tracks).filter((tr) => exportSelection.has(tr.index));
+const sameIndices = (list, set) => list.length === set.size && list.every((i) => set.has(i));
+const exportableTracks = (st) => (st.tracks || []).map((tr) => ({
+  ...tr,
+  notes: currentScore?.tracks?.[tr.copyOf ?? tr.index]?.notes ?? tr.notes,
+}));
+
+function buildSheetHeader(header, lang, prefix) {
+  const head = document.createElement('div');
+  head.className = `${prefix}-head`;
+  const title = document.createElement('h3');
+  title.className = `${prefix}-title`;
+  title.textContent = header.title || t('untitledScore', lang);
+  const meta = document.createElement('p');
+  meta.className = `${prefix}-meta`;
+  const shift = header.transpose || 0;
+  meta.textContent = [
+    header.key ? formatKeyDisplay(header.key, lang) : '',
+    shift ? t('exportTranspose', lang, { shift: shift > 0 ? `+${shift}` : `−${-shift}` }) : '',
+    header.time || '',
+    header.tempo ? `♩=${Math.round(header.tempo)}` : '',
+  ].filter(Boolean).join(' · ');
+  head.append(title, meta);
+  if (header.parts?.length) {
+    const parts = document.createElement('p');
+    parts.className = `${prefix}-parts`;
+    parts.textContent = header.parts.join(lang === 'zh' ? '、' : ', ');
+    head.append(parts);
+  }
+  return head;
+}
+
+function downloadBlob(content, type, filename) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderExportDialog() {
+  const st = api.state();
+  if (!currentScore || !st.loaded) return;
+  const lang = currentLang(st);
+  const presetTracks = exportableTracks(st);
+
+  const presetsEl = $('export-presets');
+  if (presetsEl.dataset.lang !== lang) {
+    presetsEl.dataset.lang = lang;
+    presetsEl.replaceChildren(...EXPORT_PRESETS.map((preset) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.exportPreset = preset;
+      chip.dataset.testid = `export-preset-${preset}`;
+      chip.textContent = t(`exportPreset_${preset}`, lang);
+      chip.onclick = () => {
+        exportSelection = new Set(selectPresetIndices(exportableTracks(api.state()), preset));
+        exportPreset = preset;
+        renderExportDialog();
+      };
+      return chip;
+    }));
+  }
+  for (const chip of presetsEl.children) {
+    const indices = selectPresetIndices(presetTracks, chip.dataset.exportPreset);
+    chip.disabled = indices.length === 0;
+    const active = indices.length > 0 && sameIndices(indices, exportSelection);
+    chip.classList.toggle('is-active', active);
+    chip.setAttribute('aria-pressed', String(active));
+  }
+
+  const allColors = partColors(st.tracks);
+  const rows = shownParts(st.tracks);
+  const partsEl = $('export-parts');
+  const partsSig = JSON.stringify([lang, rows.map((tr) => [tr.index, partName(tr, lang), allColors[tr.index], !!tr.jianpu])]);
+  if (partsEl.dataset.sig !== partsSig) {
+    partsEl.dataset.sig = partsSig;
+    partsEl.replaceChildren(...rows.map((tr) => {
+      const row = document.createElement('label');
+      row.className = 'export-part-row';
+      row.dataset.testid = 'export-part-row';
+      row.dataset.trackIndex = String(tr.index);
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = String(tr.index);
+      box.dataset.testid = 'export-part-checkbox';
+      box.onchange = () => {
+        if (box.checked) exportSelection.add(tr.index);
+        else exportSelection.delete(tr.index);
+        exportPreset = '';
+        renderExportDialog();
+      };
+      const dot = document.createElement('span');
+      dot.className = 'track-dot';
+      dot.style.background = allColors[tr.index];
+      const name = document.createElement('span');
+      name.className = 'export-part-name';
+      name.textContent = partName(tr, lang);
+      row.append(box, dot, name);
+      if (tr.jianpu) {
+        const badge = document.createElement('span');
+        badge.className = 'track-kind-badge';
+        badge.textContent = t('partJianpuBadge', lang);
+        row.append(badge);
+      }
+      return row;
+    }));
+  }
+  for (const box of partsEl.querySelectorAll('input[type="checkbox"]')) {
+    box.checked = exportSelection.has(Number(box.value));
+  }
+
+  const chosenRows = selectedExportRows(st);
+  const hasSelection = chosenRows.length > 0;
+  $('export-jianpu-note').hidden = !chosenRows.some((tr) => tr.jianpu);
+
+  const preview = $('export-preview');
+  if (!hasSelection) {
+    exportSheet = null;
+    const empty = document.createElement('div');
+    empty.className = 'export-preview-empty';
+    empty.dataset.testid = 'export-preview-empty';
+    empty.textContent = t('exportEmpty', lang);
+    preview.replaceChildren(empty);
+  } else {
+    const parts = scoreParts(chosenRows, st.tracks);
+    exportSheet = renderSheetSystems(currentScore, parts, {
+      lang,
+      showLyrics: $('export-lyrics').checked,
+      pageWidth: 960,
+      transpose: st.transpose || 0,
+    });
+    const paper = document.createElement('div');
+    paper.className = 'export-paper';
+    paper.append(buildSheetHeader(exportSheet.header, lang, 'export-paper'));
+    for (const sys of exportSheet.systems) {
+      const wrap = document.createElement('div');
+      wrap.className = 'export-system';
+      wrap.append(sys.svg);
+      paper.append(wrap);
+    }
+    preview.replaceChildren(paper);
+  }
+  const hasSheet = Boolean(exportSheet?.systems.length);
+  $('export-print-btn').disabled = !hasSheet;
+  $('export-svg-btn').disabled = !hasSheet;
+  $('export-xml-btn').disabled = !hasSelection;
+}
+
 function syncScoreOptions(st) {
   if (!scoreRenderer || !currentScore) return;
-  const activeIndices = getActiveTrackIndices(st.tracks);
+  const displayed = shownParts(st.tracks).filter((tr) => !tr.hidden);
+  const lang = currentLang(st);
   scoreRenderer.setOptions({
     mode: 'staff',
-    trackFilter: 'active',
-    activeTrackIndices: activeIndices,
-    parts: isCustomized(st.tracks) ? scoreParts(st.tracks) : null,
+    trackFilter: 'all',
+    activeTrackIndices: [],
+    parts: scoreParts(displayed, st.tracks),
+    emptyMessage: t('scoreAllHidden', lang),
     showLyrics: true,
-    lang: currentLang(st)
+    lang
   });
 }
 
@@ -496,7 +657,7 @@ function updateKeyboardLegend(tracks, lang) {
   const bar = $('kb-bar');
   const legend = $('kb-legend');
   if (!legend || !bar) return;
-  const list = shownParts(tracks);
+  const list = shownParts(tracks).filter((tr) => !tr.jianpu);
   bar.hidden = list.length === 0;
   legend.innerHTML = '';
   const colors = partColors(tracks);
@@ -652,7 +813,7 @@ function renderKaraokeViz(tracks, sounding, lang) {
   const viz = $('karaoke-viz');
   if (!viz) return;
   const soundingTracks = sounding && new Set(sounding.map((e) => e.trackIdx));
-  const list = shownParts(tracks);
+  const list = shownParts(tracks).filter((tr) => !tr.jianpu);
   const sig = lang + looks(list);
   if (viz.dataset.sig !== sig) {
     viz.dataset.sig = sig;
@@ -679,7 +840,7 @@ function renderKaraokeViz(tracks, sounding, lang) {
 /* ===== Part Pills & Track Rows ===== */
 function renderPartPills(tracks, lang) {
   const wrap = $('part-pills');
-  const list = shownParts(tracks);
+  const list = shownParts(tracks).filter((tr) => !tr.jianpu);
   const sig = lang + document.body.dataset.view + '|' + looks(list);
   if (sig !== wrap.dataset.sig) {
     wrap.dataset.sig = sig;
@@ -691,7 +852,7 @@ function renderPartPills(tracks, lang) {
     allBtn.textContent = t('partAll', lang);
     allBtn.title = t('partAllTitle', lang);
     allBtn.onclick = () => {
-      const cur = shownParts(api.state().tracks);
+      const cur = shownParts(api.state().tracks).filter((tr) => !tr.jianpu);
       if (cur.length && cur.every(tr => !tr.mute)) cur.forEach((tr) => api.setMute(tr.index, true));
       else api.applyCommand({ action: 'status', part: 'all' }, 'ui');
     };
@@ -729,18 +890,21 @@ function renderPartPills(tracks, lang) {
   }
 }
 
+const EYE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.8 21.8 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-3.16 4.19"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
+
 /**
- * One line of the Tracks list. `onSolo` is left out for what is not a part of the song. With `onEdit`, the name
- * opens and closes what can be changed about the part.
+ * One line of the Tracks list. `onSolo` is left out for what is not a part of the song. `onDisplay` adds the score
+ * eye toggle. With `onEdit`, the name opens and closes what can be changed about the part.
  */
-function createTrackRow({ testid, percussion, lang, onVolume, onMute, onSolo, onTimbre, onEdit }) {
+function createTrackRow({ testid, percussion, lang, jianpu = false, onVolume, onMute, onSolo, onDisplay, onTimbre, onEdit }) {
   const make = (tag, className, id) => {
     const node = document.createElement(tag);
     node.className = className;
     if (id) node.dataset.testid = id;
     return node;
   };
-  const row = make('div', 'track-row', testid);
+  const row = make('div', `track-row${onDisplay ? ' has-display' : ''}${jianpu ? ' is-jianpu' : ''}`, testid);
   const dot = make('span', 'track-dot');
   const label = make(onEdit ? 'button' : 'span', 'track-name', onEdit && 'track-edit');
   label.append(make('span', 'track-title'));
@@ -749,6 +913,21 @@ function createTrackRow({ testid, percussion, lang, onVolume, onMute, onSolo, on
     label.title = t('partEdit', lang);
     label.setAttribute('aria-expanded', 'false');
     label.onclick = onEdit;
+  }
+
+  const displayBtn = onDisplay ? make('button', 'strip-btn is-display', 'track-display') : null;
+  if (displayBtn) {
+    displayBtn.type = 'button';
+    displayBtn.dataset.control = 'partHideInScore';
+    displayBtn.onclick = () => onDisplay(displayBtn.getAttribute('aria-pressed') === 'true');
+  }
+
+  if (jianpu) {
+    const badge = make('span', 'track-kind-badge', 'track-jianpu-badge');
+    badge.textContent = t('partJianpuBadge', lang);
+    row.append(dot, label, badge);
+    if (displayBtn) row.append(displayBtn);
+    return row;
   }
 
   const timbre = make('select', 'input', 'track-timbre');
@@ -780,21 +959,44 @@ function createTrackRow({ testid, percussion, lang, onVolume, onMute, onSolo, on
   vol.onchange = () => onVolume(Number(vol.value), true);
   level.append(vol, badge, value);
 
-  row.append(dot, label, timbre, mute, solo, level);
+  row.append(dot, label, timbre);
+  if (displayBtn) row.append(displayBtn);
+  row.append(mute, solo, level);
   return row;
 }
 
-function updateTrackRow(row, { name, color, pct, muted, soloed = false, timbre, loadState = '' }, lang) {
+function updateTrackRow(row, { name, color, pct, muted = false, soloed = false, hidden = false, jianpu = false, timbre, loadState = '' }, lang) {
   const find = (id) => row.querySelector(`[data-testid="track-${id}"]`);
   setText(row.querySelector('.track-title'), name);
   row.querySelector('.track-dot').style.background = color;
+  const display = find('display');
+  if (display) {
+    const shownInScore = !hidden;
+    const tip = t(shownInScore ? 'partHideInScore' : 'partShowInScore', lang);
+    display.dataset.control = shownInScore ? 'partHideInScore' : 'partShowInScore';
+    display.setAttribute('aria-pressed', String(shownInScore));
+    display.title = tip;
+    if (display.dataset.shown !== String(shownInScore)) {
+      display.dataset.shown = String(shownInScore);
+      display.innerHTML = shownInScore ? EYE_SVG : EYE_OFF_SVG;
+    }
+  }
   row.querySelectorAll('[data-control]').forEach((node) => node.setAttribute('aria-label', `${t(node.dataset.control, lang)}: ${name}`));
+  if (jianpu) return;
   const vol = find('volume');
   if (document.activeElement !== vol) vol.value = String(pct);
   row.querySelector('.track-vv').textContent = `${vol.value}%`;
   find('mute').setAttribute('aria-pressed', String(muted));
   find('solo')?.setAttribute('aria-pressed', String(soloed));
-  if (timbre && find('timbre').value !== timbre) find('timbre').value = timbre;
+  if (timbre) {
+    const sel = find('timbre');
+    if (sel.value !== timbre) {
+      if (![...sel.options].some((o) => o.value === timbre) && INSTRUMENTS[timbre]) {
+        sel.appendChild(new Option(timbreDisplayName(timbre, INSTRUMENTS[timbre][0], lang), timbre));
+      }
+      sel.value = timbre;
+    }
+  }
   row.classList.toggle('muted', muted);
   // Only what needs attention is shown: a sound that is ready says nothing.
   const badge = row.querySelector('.track-badge');
@@ -873,20 +1075,23 @@ function createPartEditor(id, lang) {
 
   const actions = document.createElement('div');
   actions.className = 'part-actions';
+  const addJianpu = button(t('partAddJianpuBtn', lang), 'part-add-jianpu', () => api.setParts({ add: [{ copyOf: id, jianpu: true }] }), 'partAddJianpuBtn');
   actions.append(
     button('↑', 'part-up', () => change({ position: Math.max(1, place() - 1) }), 'partUp'),
     button('↓', 'part-down', () => change({ position: place() + 1 }), 'partDown'),
+    addJianpu,
     button(t('partRemove', lang), 'part-remove', () => { editedPart = ''; api.setParts({ remove: [id] }); }, 'partRemove'),
   );
   editor.append(name, swatches, actions);
-  editor.update = (tr, position, count) => {
+  editor.update = (tr, position, count, audioCount) => {
     if (document.activeElement !== name) name.value = tr.label;
     name.placeholder = partName({ ...tr, label: '' }, lang);
     for (const swatch of swatches.children) swatch.setAttribute('aria-pressed', String(swatch.dataset.color === (tr.color || 'auto')));
-    const [up, down, remove] = actions.children;
+    const [up, down, jianpuBtn, remove] = actions.children;
     up.disabled = position === 1;
     down.disabled = position === count;
-    remove.disabled = count === 1;
+    jianpuBtn.hidden = tr.copyOf != null || !!tr.percussionPart || !!tr.jianpu;
+    remove.disabled = !tr.jianpu && audioCount === 1;
   };
   return editor;
 }
@@ -919,7 +1124,7 @@ function renderTrackRows(st, lang) {
   }
   const added = st.view === 'karaoke' ? (st.mixer?.channels || []).filter((c) => c.kind === 'added') : [];
 
-  const sig = JSON.stringify([lang, st.view, editedPart, list.map((tr) => [tr.index, tr.scoreName]), added.map((c) => c.id)]);
+  const sig = JSON.stringify([lang, st.view, editedPart, list.map((tr) => [tr.index, tr.scoreName, !!tr.jianpu]), added.map((c) => c.id)]);
   if (sig !== lastTrackSig) {
     lastTrackSig = sig;
     // Keep the place of somebody who works with the keyboard.
@@ -940,10 +1145,11 @@ function renderTrackRows(st, lang) {
     container.replaceChildren(...list.map((tr) => {
       const i = tr.index;
       const row = createTrackRow({
-        testid: 'track-row', percussion: tr.percussionPart ? true : undefined, lang,
+        testid: 'track-row', percussion: tr.percussionPart ? true : undefined, lang, jianpu: !!tr.jianpu,
         onVolume: (pct, last) => { if (!last) api.setVolume(i, pct); },
         onMute: (muted) => api.setMute(i, muted),
         onSolo: (on) => api.applyCommand({ action: 'status', part: on ? `part${i + 1}` : 'all' }, 'ui'),
+        onDisplay: st.view === 'score' ? (hidden) => api.setParts({ change: [{ part: `part${i + 1}`, hidden }] }) : null,
         onTimbre: (id) => api.setTimbre(i, id),
         onEdit: edit(`part${i + 1}`),
       });
@@ -963,17 +1169,20 @@ function renderTrackRows(st, lang) {
     if (focus) container.querySelector(`[data-part="${focus[0]}"] [data-testid="${focus[1]}"]`)?.focus();
   }
 
-  const soloCount = list.filter(tr => !tr.mute).length;
+  const audioCount = list.filter((tr) => !tr.jianpu).length;
+  const soloCount = list.filter((tr) => !tr.jianpu && !tr.mute).length;
   const rowOf = (id) => container.querySelector(`[data-part="${id}"]`);
   list.forEach((tr, position) => {
     const row = rowOf(`part${tr.index + 1}`);
-    row.querySelector('.track-editor')?.update(tr, position + 1, list.length);
+    row.querySelector('.track-editor')?.update(tr, position + 1, list.length, audioCount);
     updateTrackRow(row, {
       name: partName(tr, lang),
       color: colors[tr.index],
       pct: Math.round((tr.vol != null ? tr.vol : 0.8) * 100),
       muted: !!tr.mute,
-      soloed: list.length > 1 && soloCount === 1 && !tr.mute,
+      soloed: !tr.jianpu && audioCount > 1 && soloCount === 1 && !tr.mute,
+      hidden: !!tr.hidden,
+      jianpu: !!tr.jianpu,
       timbre: tr.timbre,
       loadState: tr.loadState,
     }, lang);
@@ -994,7 +1203,7 @@ function renderPartsMenu(st, lang) {
   const customized = isCustomized(st.tracks);
   select.hidden = !parts.length;
   more.hidden = !customized;
-  const sig = JSON.stringify([lang, st.view, customized, (st.tracks || []).map((tr) => [tr.name, tr.removed, tr.order])]);
+  const sig = JSON.stringify([lang, st.view, customized, (st.tracks || []).map((tr) => [tr.name, tr.removed, !!tr.hidden, !!tr.jianpu, tr.order])]);
   if (select.dataset.sig === sig) return;
   select.dataset.sig = sig;
 
@@ -1006,10 +1215,12 @@ function renderPartsMenu(st, lang) {
     return [node];
   };
   const option = (verb) => (tr) => new Option(partName(tr, lang), `${verb}:part${tr.index + 1}`);
+  const melodic = parts.filter((tr) => tr.copyOf == null && !tr.percussionPart);
   select.replaceChildren(
     new Option(t('partAdd', lang), ''),
     ...group('partAddBack', removed.map(option('restore'))),
-    ...group('partAddCopy', parts.filter((tr) => tr.copyOf == null && !tr.percussionPart).map(option('copy'))),
+    ...group('partAddJianpu', melodic.map(option('jianpu'))),
+    ...group('partAddCopy', melodic.map(option('copy'))),
     ...group('partAddPlayAlong', st.view === 'karaoke' ? PLAYS.map((p) => new Option(t(`plays_${p}`, lang), `play:${p}`)) : []),
   );
 
@@ -1033,6 +1244,7 @@ function renderPartsMenu(st, lang) {
 function addPart(choice) {
   const [verb, what] = choice.split(':');
   if (verb === 'restore') api.setParts({ restore: [what] });
+  else if (verb === 'jianpu') api.setParts({ add: [{ copyOf: what, jianpu: true }] });
   else if (verb === 'copy') api.setParts({ add: [{ copyOf: what }] });
   else if (verb === 'play') api.setMixer({ add: [{ plays: what }] });
 }
@@ -1309,11 +1521,11 @@ function bindEvents() {
   $('empty-file-btn').onclick = triggerFile;
   $('drawer-file-btn').onclick = triggerFile;
   $('f').accept = SCORE_ACCEPT;
-  // In karaoke, songs join the room's queue; in the score view, they open right here.
+  // When connected to a room (non-practice), songs join the shared queue for every device.
   const openFiles = async (files) => {
     if (!files.length) return;
     closeDrawer();
-    if (api.state().view !== 'karaoke' && !mcp.along.active) { // Playing along, only the room's songs count
+    if (mcp.isPractice) {
       await karaoke.openScores(files.map((file) => ({ name: file.name, load: async () => file })));
       return;
     }
@@ -1322,12 +1534,7 @@ function bindEvents() {
       await karaoke.addFiles(files);
       return;
     }
-    try {
-      await api.load(await files[0].arrayBuffer(), files[0].name);
-      if (files.length > 1) showToast(t('openedFirstOnly', currentLang()));
-    } catch (err) {
-      showToast(t('fileUnreadable', currentLang(), { reason: err.message }));
-    }
+    await karaoke.openScores(files.map((file) => ({ name: file.name, load: async () => file })));
   };
   $('f').onchange = async (e) => {
     const files = [...e.target.files];
@@ -1458,10 +1665,12 @@ function bindEvents() {
   });
 
   // Transport controls
-  $('play').onclick = () => {
+  const togglePlay = () => {
     const st = api.state();
-    api.applyCommand({ action: st.playing ? 'pause' : 'play' }, 'ui');
+    api.applyCommand({ action: st.playing ? 'pause' : 'play' }, 'ui')
+      .catch((err) => showToast(playerErrorText(err, currentLang())));
   };
+  $('play').onclick = togglePlay;
   $('stop').onclick = () => api.applyCommand({ action: 'stop' }, 'ui');
 
   $('tempo-down').onclick = () => {
@@ -1479,14 +1688,21 @@ function bindEvents() {
   $('transpose-val').onclick = () => shiftKey(0);
 
   // View toggle: one button flips between Karaoke and Score
-  $('view-toggle').onclick = () => {
+  $('view-toggle').onclick = (e) => {
+    if (e.detail > 0) e.currentTarget.blur();
     api.applyCommand({ action: 'status', view: api.state().view === 'karaoke' ? 'score' : 'karaoke' }, 'ui');
   };
 
   // Sound output: one button cycles Auto -> MIDI -> Speakers -> Auto
-  $('output-toggle').onclick = () => {
+  $('output-toggle').onclick = async (e) => {
+    if (e.detail > 0) e.currentTarget.blur();
     const cur = OUTPUT_CYCLE.indexOf(api.state().output || 'auto');
-    api.applyCommand({ action: 'status', output: OUTPUT_CYCLE[(cur + 1) % OUTPUT_CYCLE.length] }, 'ui');
+    const next = OUTPUT_CYCLE[(cur + 1) % OUTPUT_CYCLE.length];
+    api.applyCommand({ action: 'status', output: next }, 'ui');
+    if (next === 'midi') {
+      const devices = await api.initMidi().catch(() => []);
+      if (!devices?.length) showToast(t('errNoMidi', currentLang()));
+    }
   };
 
   // Header MCP pill, Setup button
@@ -1523,6 +1739,59 @@ function bindEvents() {
   const clearLoop = () => api.applyCommand({ action: 'status', clearLoop: true }, 'ui');
   $('loop-clear').onclick = clearLoop;
   $('loop-badge-clear').onclick = clearLoop;
+
+  // Export music sheet dialog
+  $('export-sheet-btn').onclick = () => {
+    const st = api.state();
+    if (!currentScore || !st.loaded) return;
+    exportSelection = new Set(selectPresetIndices(exportableTracks(st), 'visible'));
+    exportPreset = 'visible';
+    $('export-lyrics').checked = true;
+    renderExportDialog();
+    $('export-dialog').showModal();
+  };
+  $('export-close').onclick = () => $('export-dialog').close();
+  $('export-dialog').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+  $('export-lyrics').onchange = renderExportDialog;
+  $('export-print-btn').onclick = () => {
+    if (!exportSheet?.systems.length) return;
+    const printRoot = $('print-sheet');
+    printRoot.replaceChildren(
+      buildSheetHeader(exportSheet.header, currentLang(), 'print-sheet'),
+      ...exportSheet.systems.map((sys) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'print-system';
+        wrap.append(sys.svg.cloneNode(true));
+        return wrap;
+      }),
+    );
+    window.print();
+  };
+  window.addEventListener('afterprint', () => { $('print-sheet').replaceChildren(); });
+  $('export-svg-btn').onclick = () => {
+    if (!exportSheet?.systems.length) return;
+    const st = api.state();
+    const parts = scoreParts(selectedExportRows(st), st.tracks);
+    downloadBlob(
+      exportSheet.combinedSvg,
+      'image/svg+xml;charset=utf-8',
+      exportFilename(st.title || currentScore.title, parts, 'svg', exportPreset),
+    );
+  };
+  $('export-xml-btn').onclick = () => {
+    const st = api.state();
+    if (!currentScore || !exportSelection.size) return;
+    const parts = scoreParts(selectedExportRows(st), st.tracks);
+    downloadBlob(
+      serializeMusicXml(currentScore, parts, {
+        lang: currentLang(st),
+        showLyrics: $('export-lyrics').checked,
+        transpose: st.transpose || 0,
+      }),
+      'application/vnd.recordare.musicxml+xml;charset=utf-8',
+      exportFilename(st.title || currentScore.title, parts, 'musicxml', exportPreset),
+    );
+  };
 
   // MCP Agent controls
   $('mcp-room-form').onsubmit = (e) => {
@@ -1589,10 +1858,9 @@ function bindEvents() {
     if (e.code === 'Space') {
       if (tag === 'BUTTON') return;
       e.preventDefault();
-      const st = api.state();
-      api.applyCommand({ action: st.playing ? 'pause' : 'play' }, 'ui');
+      togglePlay();
     } else if (/^[1-9]$/.test(e.key)) {
-      const tr = shownParts(api.state().tracks)[parseInt(e.key, 10) - 1];
+      const tr = shownParts(api.state().tracks).filter((t) => !t.jianpu)[parseInt(e.key, 10) - 1];
       if (tr) api.setMute(tr.index, !tr.mute);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
@@ -1612,6 +1880,8 @@ function bindEvents() {
 window.addEventListener('piano:loaded', () => {
   currentScore = api.getScore();
   lastLyrics = '';
+  exportSheet = null;
+  if ($('export-dialog').open) $('export-dialog').close();
   const st = api.state();
   if (scoreRenderer && currentScore) {
     scoreRenderer.setScore(currentScore);
@@ -1624,6 +1894,7 @@ window.addEventListener('piano:loaded', () => {
 
 window.addEventListener('piano:transposed', () => {
   if (scoreRenderer && currentScore) scoreRenderer.setScore(currentScore);
+  if ($('export-dialog').open) renderExportDialog();
 });
 
 window.addEventListener('piano:statechange', () => renderState(api.state()));
@@ -1673,6 +1944,11 @@ window.addEventListener('piano:tick', (e) => {
   renderKaraokeViz(st.tracks, sounding, lang);
   updateKeyboardNotes(sounding);
   karaokeBg.pulseFromNotes(pitches.length, !!st.playing);
+});
+
+window.addEventListener('piano:notice', (e) => {
+  const key = { 'no-midi': 'errNoMidi', 'no-song': 'errNoSong' }[e.detail?.code];
+  if (key) showToast(t(key, currentLang()));
 });
 
 window.addEventListener('piano:command', (e) => {

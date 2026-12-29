@@ -204,6 +204,9 @@
 .link-row[hidden] { display: none; }
 .link-row input { flex: none; width: 18px; height: 18px; accent-color: var(--gold); }
 .link-row span { min-width: 0; }
+.imported-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.imported-row .link-row { flex: 1; min-width: 0; border-bottom: 0; }
+.imported-row .q-btn { flex: none; }
 
 /* ===== Public or private room ===== */
 .room-access { display: flex; flex-direction: column; gap: 8px; }

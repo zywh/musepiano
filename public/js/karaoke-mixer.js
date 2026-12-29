@@ -197,7 +197,7 @@ export class KaraokeMixer {
     const { player } = this;
     const k = player.karaoke;
     const base = (id, kind, strip) => ({ id, kind, ...strip, solo: this.solos.has(id) });
-    const list = shownParts(player.tracks).map((tr) => {
+    const list = shownParts(player.tracks).filter((tr) => !tr.jianpu).map((tr) => {
       const { index } = tr;
       const drums = player.isDrumPart(index);
       return {

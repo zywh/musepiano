@@ -26,3 +26,12 @@ test('an exact title wins over a longer one that contains it', () => {
   assert.equal(findSong(songs, ' '), undefined);
   assert.equal(findSong(songs, 'Gloria'), undefined);
 });
+
+test('remove deletes only the matching opened song', () => {
+  const songs = new OpenSongs();
+  const a = songs.add({ data: data(1), filename: 'a.mid', title: 'A' });
+  const b = songs.add({ data: data(2), filename: 'b.mid', title: 'B' });
+  assert.equal(songs.remove('missing'), false);
+  assert.equal(songs.remove(a.id), true);
+  assert.deepEqual(songs.list, [b]);
+});

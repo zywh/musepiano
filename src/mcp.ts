@@ -56,6 +56,7 @@ const THEME_PROP = {
 const PART_LOOK_PROPS = {
   name: { type: "string", description: "Name to show, up to 40 characters. '' is the usual name again." },
   color: { type: "string", description: "Colour such as '#38bdf8', or 'auto' for the usual one." },
+  hidden: { type: "boolean", description: "Score mode: hide or show this part on the page without changing its sound." },
 };
 
 const LANG_PROP = {
@@ -259,6 +260,7 @@ const TOOLS: McpTool[] = [
                 properties: {
                   copyOf: { type: "string", description: "The part to copy." },
                   timbre: { type: "string", description: "Its sound: an instrument id, from `instruments` of karaoke_mixer." },
+                  jianpu: { type: "boolean", description: "Set true to add a display-only Jianpu (numbered notation) row for this part, with no audio or MIDI channel." },
                   ...PART_LOOK_PROPS,
                 },
               },

@@ -160,6 +160,20 @@ test('MuseScore repeats, endings and a tempo', async () => {
   assert.equal(score.durationSec, 20);
 });
 
+test('MuseScore reads tempo markings placed on later staves and keeps the first staff at the same tick', async () => {
+  const chord = () => '<Chord><durationType>whole</durationType><Note><pitch>60</pitch></Note></Chord>';
+  const mark = (bps, text) => `<Tempo><tempo>${bps}</tempo><text>${text}</text></Tempo>`;
+  const score = await parseScoreBuffer(bytes(`<museScore version="4.60"><Score><Division>480</Division>
+    <Part><Staff id="1"/><trackName>Lead Vocal</trackName></Part>
+    <Part><Staff id="2"/><trackName>Piano RH</trackName></Part>
+    <Staff id="1"><Measure><voice>${chord()}</voice></Measure><Measure><voice>${mark(1.5, '= 90')}${chord()}</voice></Measure></Staff>
+    <Staff id="2"><Measure><voice>${mark(1.116667, '= 67')}${chord()}</voice></Measure><Measure><voice>${mark(2, '= 120')}${chord()}</voice></Measure></Staff>
+    </Score></museScore>`), 'later-staff.mscx');
+  assert.deepEqual(score.tempos.map((t) => ({ tick: t.tick, bpm: t.bpm })), [{ tick: 0, bpm: 67 }, { tick: 1920, bpm: 90 }]);
+  assert.equal(score.measures[0].bpm, 67);
+  assert.equal(score.measures[1].bpm, 90);
+});
+
 test('ABC repeats and endings', async () => {
   const abc = async (tune) => playedBars(await parseScoreBuffer(bytes(`X:1\nT:t\nM:4/4\nL:1/1\nK:C\n${tune}\n`), 'x.abc'));
   assert.equal(await abc('|: C | D :| E |]'), '1 2 1 2 3');

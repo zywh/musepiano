@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ChoirPlayer } from '../public/js/player.js';
-import { shownParts } from '../public/js/parts.js';
+import { isCustomized, shownParts } from '../public/js/parts.js';
 import { partColors } from '../public/js/part-colors.js';
 import { trackDisplayName } from '../public/js/i18n.js';
 
@@ -201,4 +201,170 @@ test('copies leave a MIDI channel for the guide voice', async () => {
   await parts(player, { add: [{ copyOf: 'alto' }, { copyOf: 'alto' }] });
   assert.deepEqual(player.tracks.slice(-2).map((tr) => tr.channel), [14, null]);
   assert.equal(player.guideChannel, 15);
+});
+
+test('hidden controls display independently of mute, solo, soundAlone and persists across reload', async (t) => {
+  withStore(t);
+  const player = await open();
+  assert.equal(isCustomized(player.state().tracks), false);
+
+  await parts(player, { change: [{ part: 'piano', hidden: true }] });
+  assert.equal(isCustomized(player.state().tracks), true);
+  let tr = player.state().tracks[3];
+  assert.equal(tr.hidden, true);
+  assert.equal(tr.mute, false);
+  assert.equal(tr.on, true);
+  assert.equal(tr.removed, false);
+
+  // Hiding the only unmuted part keeps it audible and in solo grand-piano mode.
+  player.setTimbre(0, 'choir');
+  player.solo('soprano');
+  await parts(player, { change: [{ part: 'soprano', hidden: true }] });
+  assert.equal(player.state().tracks[0].hidden, true);
+  assert.equal(player.state().tracks[0].mute, false);
+  assert.equal(player.state().tracks[0].solo, true);
+  assert.equal(player.tracks[0].timbre, 'grand-piano');
+  assert.equal(player.alone?.index, 0);
+
+  // Persistence for original parts and copies.
+  await parts(player, { add: [{ copyOf: 'alto', timbre: 'flute', hidden: true }] });
+  const again = await open();
+  assert.equal(again.state().tracks[0].hidden, true);
+  assert.equal(again.state().tracks[3].hidden, true);
+  assert.equal(again.state().tracks[4].hidden, true);
+  assert.equal(again.state().tracks[1].hidden, false);
+
+  // mirrorParts propagates hidden cleanly onto a fresh follower.
+  const savedStore = globalThis.localStorage;
+  globalThis.localStorage = undefined;
+  const follower = await open();
+  globalThis.localStorage = savedStore;
+  assert.equal(follower.mirrorParts(again.state().tracks), true);
+  assert.equal(follower.state().tracks[0].hidden, true);
+  assert.equal(follower.state().tracks[3].hidden, true);
+  assert.equal(follower.state().tracks[4].hidden, true);
+  assert.equal(follower.mirrorParts(again.state().tracks), false);
+
+  await parts(again, { reset: true });
+  assert.ok(again.state().tracks.every((track) => track.hidden === false));
+});
+
+test('legacy saved parts without hidden or jianpu load cleanly', async (t) => {
+  withStore(t);
+  const player = await open();
+  await parts(player, { add: [{ copyOf: 'soprano', timbre: 'flute' }], change: [{ part: 'alto', name: 'A2' }] });
+  const saved = JSON.parse(globalThis.localStorage.getItem('piano.parts.v1'));
+  for (const p of saved[0][1].parts) delete p.hidden;
+  for (const c of saved[0][1].copies) { delete c.hidden; delete c.jianpu; }
+  globalThis.localStorage.setItem('piano.parts.v1', JSON.stringify(saved));
+
+  const again = await open();
+  assert.ok(again.state().tracks.every((tr) => tr.hidden === false));
+  assert.ok(again.state().tracks.every((tr) => tr.jianpu === false));
+  assert.equal(again.state().tracks[4].timbre, 'flute');
+  assert.equal(again.state().tracks[1].label, 'A2');
+});
+
+test('a jianpu part is a display-only copy with no audio, events, MIDI channel or mixer row', async (t) => {
+  withStore(t);
+  const player = await open();
+  const baseEvents = player.flatEvents.length;
+  const usedChannels = player.tracks.map((tr) => tr.channel);
+
+  await parts(player, { add: [{ copyOf: 'soprano', timbre: 'flute' }, { copyOf: 'soprano', jianpu: true }] });
+  assert.equal(player.flatEvents.length, baseEvents + player.flatEvents.filter((e) => e.track === 0).length);
+  const jp = player.state().tracks[5];
+  assert.equal(jp.jianpu, true);
+  assert.equal(jp.copyOf, 0);
+  assert.equal(jp.copyNo, 1);
+  assert.equal(jp.hidden, false);
+  assert.equal(jp.removed, false);
+  assert.equal(jp.mute, false);
+  assert.equal(jp.vol, 0.8);
+  assert.equal(jp.on, false);
+  assert.equal(jp.loadState, '');
+  assert.equal(player.tracks[5].channel, null);
+  assert.deepEqual(player.tracks.slice(0, 4).map((tr) => tr.channel), usedChannels);
+  assert.equal(player.partSounds(5), false);
+  assert.equal(player.soundsHere(5), false);
+  assert.equal(player.setMute(5, true), false);
+  assert.equal(player.toggleMute(5), false);
+  assert.equal(player.setVolume(5, 0.2), false);
+  assert.equal(player.setTimbre(5, 'cello'), false);
+  assert.equal(player.solo('part6'), false);
+  assert.ok(!player.mixer.channels().some((c) => c.index === 5));
+  assert.equal(trackDisplayName(player.state().tracks[4], 'zh'), '女高音 副本');
+  assert.equal(trackDisplayName(jp, 'zh'), '女高音 · 简谱');
+  assert.equal(trackDisplayName(jp, 'en'), 'Soprano · Jianpu');
+
+  // Soloing another part and checking soundAlone ignores the Jianpu row.
+  player.setTimbre(0, 'choir');
+  player.solo('soprano');
+  assert.equal(player.alone?.index, 0);
+  assert.equal(player.state().tracks[5].solo, false);
+
+  // Persist, restore, hide, mirror, remove and reset.
+  await parts(player, { change: [{ part: 'part6', hidden: true, name: 'Melody J' }] });
+  const again = await open();
+  assert.equal(again.state().tracks[5].jianpu, true);
+  assert.equal(again.state().tracks[5].hidden, true);
+  assert.equal(again.state().tracks[5].label, 'Melody J');
+  assert.equal(again.tracks[5].channel, null);
+  assert.equal(again.flatEvents.length, player.flatEvents.length);
+
+  const savedStore = globalThis.localStorage;
+  globalThis.localStorage = undefined;
+  const follower = await open();
+  globalThis.localStorage = savedStore;
+  assert.equal(follower.mirrorParts(again.state().tracks), true);
+  assert.equal(follower.state().tracks[5].jianpu, true);
+  assert.equal(follower.state().tracks[5].hidden, true);
+  assert.equal(follower.tracks[5].channel, null);
+  assert.equal(follower.flatEvents.length, again.flatEvents.length);
+
+  await parts(again, { remove: ['part6'] });
+  assert.equal(again.tracks.length, 5);
+  assert.ok(again.flatEvents.some((e) => e.track === 0));
+
+  await parts(again, { add: [{ copyOf: 'alto', jianpu: true }] });
+  assert.equal(again.state().tracks.some((tr) => tr.jianpu), true);
+  await parts(again, { reset: true });
+  assert.equal(again.tracks.length, 4);
+  assert.ok(again.state().tracks.every((tr) => !tr.jianpu));
+});
+
+test('the last audio part cannot be removed when only a jianpu copy would remain', async () => {
+  const player = await open({ names: ['Soprano', 'Alto'] });
+  await parts(player, { add: [{ copyOf: 'soprano', jianpu: true }] });
+  await parts(player, { remove: ['alto'] });
+  await assert.rejects(parts(player, { remove: ['soprano'] }), /At least one/);
+  assert.equal(shown(player), 'Soprano, Soprano · Jianpu');
+  await parts(player, { remove: ['part3'] });
+  assert.equal(shown(player), 'Soprano');
+  await assert.rejects(parts(player, { remove: ['soprano'] }), /At least one/);
+});
+
+test('play early returns emit piano:notice with updated guidance', async () => {
+  const notices = [];
+  const oldWindow = globalThis.window;
+  const oldNav = globalThis.navigator;
+  globalThis.window = { dispatchEvent: (ev) => notices.push(ev) };
+  Object.defineProperty(globalThis, 'navigator', { value: { requestMIDIAccess: async () => ({ outputs: new Map(), inputs: new Map() }) }, configurable: true });
+  try {
+    const empty = new ChoirPlayer();
+    await empty.play();
+    assert.equal(notices.at(-1)?.type, 'piano:notice');
+    assert.equal(notices.at(-1)?.detail?.code, 'no-song');
+
+    const midi = await open();
+    midi.setOutputMode('midi');
+    midi.audio.midiOut = null;
+    await midi.play();
+    assert.equal(notices.at(-1)?.type, 'piano:notice');
+    assert.equal(notices.at(-1)?.detail?.code, 'no-midi');
+    assert.doesNotMatch(midi.statusText, /Setup/);
+  } finally {
+    globalThis.window = oldWindow;
+    Object.defineProperty(globalThis, 'navigator', { value: oldNav, configurable: true });
+  }
 });

@@ -721,6 +721,170 @@ button, select, input {
   color: var(--gold-bright);
 }
 
+.export-sheet-btn {
+  white-space: nowrap;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.dialog.export-dialog {
+  width: min(920px, calc(100vw - 24px));
+  max-width: min(920px, calc(100vw - 24px));
+  max-height: min(860px, calc(100dvh - 24px));
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.dialog.export-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.export-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.export-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.export-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.export-dialog .chip.is-active,
+.export-dialog .chip[aria-pressed="true"] {
+  background: var(--gold-dim);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.export-dialog .chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.export-dialog .chip:disabled:hover {
+  color: var(--dim);
+  border-color: var(--line);
+}
+
+.export-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.export-part-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.export-part-row:hover {
+  border-color: var(--line-strong);
+}
+
+.export-part-row:has(input:checked) {
+  border-color: var(--line-strong);
+  background: var(--well);
+}
+
+.export-part-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+  flex: none;
+}
+
+.export-part-name {
+  white-space: nowrap;
+}
+
+.export-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.export-lyric-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dialog.export-dialog .export-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+.export-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.export-actions .btn {
+  white-space: nowrap;
+}
+
+.export-actions .btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.export-actions .btn-gold:disabled:hover {
+  background: var(--gold);
+}
+
+.export-actions .btn-outline:disabled:hover {
+  background: var(--outline-fill);
+  border-color: var(--line-strong);
+}
+
 .score-container {
   flex: 1;
   min-height: 0;
@@ -1797,6 +1961,49 @@ body[data-lyric-size="l"] .ly-next {
   padding: 7px 10px 5px;
 }
 
+/* Score mode adds a display toggle beside mute and solo. */
+.track-row.has-display {
+  grid-template-columns: 9px minmax(0, 1fr) minmax(0, 122px) 28px 28px 28px;
+}
+
+.track-row.is-jianpu {
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  padding-bottom: 7px;
+}
+
+.track-row.is-jianpu.has-display {
+  grid-template-columns: 9px minmax(0, 1fr) auto 28px;
+}
+
+.track-kind-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--gold-dim);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.strip-btn.is-display {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--muted);
+}
+
+.strip-btn.is-display[aria-pressed="true"] {
+  color: var(--agent-ink);
+  border-color: var(--agent-ink);
+}
+
+.strip-btn.is-display[aria-pressed="false"] {
+  opacity: 0.6;
+}
+
 .track-row + .track-row {
   border-top: 1px solid var(--line);
 }
@@ -1959,6 +2166,14 @@ button.track-name[aria-expanded="true"]::after {
 @media (max-width: 820px) {
   .track-row {
     grid-template-columns: 9px minmax(0, 1fr) minmax(0, 136px) 38px 38px;
+  }
+
+  .track-row.has-display {
+    grid-template-columns: 9px minmax(0, 1fr) minmax(0, 96px) 36px 36px 36px;
+  }
+
+  .track-row.is-jianpu.has-display {
+    grid-template-columns: 9px minmax(0, 1fr) auto 36px;
   }
 
   .track-row select,
@@ -2167,6 +2382,30 @@ kbd {
   .agent-toast {
     bottom: 204px;
     right: 12px;
+  }
+
+  .export-sheet-btn {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+
+  .export-head,
+  .export-controls {
+    padding: 12px 14px;
+  }
+
+  .export-part-row,
+  .export-dialog .chip {
+    min-height: 40px;
+  }
+
+  .export-actions {
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .export-actions .btn {
+    flex: 1 1 auto;
+    min-height: 42px;
   }
 }
 

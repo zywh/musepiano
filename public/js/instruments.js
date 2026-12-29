@@ -137,6 +137,21 @@ const GENERAL_MIDI = [
 
 const GROUPS = ['Keys', 'Voices', 'Strings', 'Guitars', 'Winds', 'Brass', 'East Asian', 'World', 'Mallets', 'Synth', 'Effects'];
 
+/** Key and commonly used instruments shown in dropdown pickers (all 128 GM entries stay in INSTRUMENTS for playback). */
+export const COMMON_INSTRUMENTS = new Set([
+  'grand-piano', 'epiano', 'harpsichord', 'organ', 'accordion',
+  'choir', 'oohs',
+  'violin', 'viola', 'cello', 'contrabass', 'harp', 'strings',
+  'guitar', 'steel-guitar', 'electric-guitar', 'bass', 'electric-bass',
+  'flute', 'clarinet', 'oboe', 'bassoon', 'sax', 'harmonica',
+  'trumpet', 'trombone', 'horn', 'tuba',
+  'koto', 'shakuhachi', 'dulcimer',
+  'fiddle', 'kalimba',
+  'musicbox', 'celesta', 'vibraphone', 'marimba',
+  'pad', 'synth-strings',
+  'drum-kit', 'electronic-drums',
+]);
+
 /** Id to [English name, name of its sound file, group], in the order in which people choose from them. */
 export const INSTRUMENTS = {};
 export const TIMBRE_ZH = { 'drum-kit': '原声鼓组', 'electronic-drums': '电子鼓组' };

@@ -27,6 +27,24 @@ export const STRINGS = {
     staffBadge: '𝄞 Staff Score',
     loopBadge: 'Loop {start}–{end}',
     clearLoopTitle: 'Clear loop',
+    exportSheetBtn: 'Export',
+
+    // Export music sheet dialog
+    exportTitle: 'Export music sheet',
+    exportPresets: 'Quick selection',
+    exportPreset_visible: 'Visible',
+    exportPreset_all: 'All',
+    exportPreset_piano: 'Piano only',
+    'exportPreset_vocal-piano-rh': 'Vocal + Piano RH',
+    exportPreset_vocals: 'Vocals only',
+    exportParts: 'Parts to include',
+    exportShowLyrics: 'Show lyrics',
+    exportJianpuNote: 'Jianpu appears in Print / PDF and SVG. MusicXML exports standard pitches.',
+    exportEmpty: 'Select at least one part to preview and export.',
+    exportPrint: 'Print / PDF',
+    exportSvg: 'Download SVG',
+    exportMusicXml: 'Download MusicXML',
+    exportTranspose: 'Transpose {shift}',
 
     // Karaoke
     barPos: 'Bar {cur} / {total}',
@@ -62,6 +80,8 @@ export const STRINGS = {
     qRestart: 'Start again',
     qTop: 'Move to the front',
     qRemove: 'Remove',
+    qAddToRoom: 'Add to room queue',
+    qAddedToRoom: 'Added “{title}” to the room queue.',
     upNext: 'Next: {title} · {singer}',
     introLabel: 'Coming up',
     tapToStart: 'Tap to start the music',
@@ -326,10 +346,20 @@ export const STRINGS = {
     partsAndInstruments: 'Parts & Instruments',
     partAdd: '+ Add a part…',
     partAddCopy: 'Copy a part, for a second sound',
+    partAddJianpu: 'Numbered notation (Jianpu)',
+    partAddJianpuBtn: '+ Jianpu',
     partAddBack: 'Bring back',
     partAddPlayAlong: 'New instrument that plays along',
     partCopy: '{name} copy',
     partCopyN: '{name} copy {n}',
+    partJianpuCopy: '{name} · Jianpu',
+    partJianpuCopyN: '{name} · Jianpu {n}',
+    partJianpuBadge: 'Jianpu',
+    partShowInScore: 'Show in score',
+    partHideInScore: 'Hide in score',
+    scoreAllHidden: 'All parts are hidden. Click an eye button in Setup → Tracks to show one.',
+    errNoMidi: 'No MIDI device connected — switch output to Audio or Auto to use laptop speakers.',
+    errNoSong: 'Load a score file or Demo first.',
     partEdit: 'Name, colour, order, remove',
     partNameLabel: 'Name',
     partColor: 'Colour',
@@ -459,6 +489,24 @@ export const STRINGS = {
     staffBadge: '𝄞 五线谱',
     loopBadge: '循环 {start}–{end}',
     clearLoopTitle: '清除循环',
+    exportSheetBtn: '导出',
+
+    // Export music sheet dialog
+    exportTitle: '导出乐谱',
+    exportPresets: '快捷选择',
+    exportPreset_visible: '当前显示',
+    exportPreset_all: '全部',
+    exportPreset_piano: '仅钢琴',
+    'exportPreset_vocal-piano-rh': '人声 + 钢琴右手',
+    exportPreset_vocals: '仅人声',
+    exportParts: '包含的声部',
+    exportShowLyrics: '显示歌词',
+    exportJianpuNote: '简谱会包含在打印 / PDF 和 SVG 中；MusicXML 导出为标准音高。',
+    exportEmpty: '请至少选择一个声部以预览和导出。',
+    exportPrint: '打印 / PDF',
+    exportSvg: '下载 SVG',
+    exportMusicXml: '下载 MusicXML',
+    exportTranspose: '移调 {shift}',
 
     // Karaoke
     barPos: '第 {cur} / {total} 小节',
@@ -494,6 +542,8 @@ export const STRINGS = {
     qRestart: '重新开始',
     qTop: '置顶',
     qRemove: '删除',
+    qAddToRoom: '加入房间队列',
+    qAddedToRoom: '已将「{title}」加入房间队列。',
     upNext: '下一首：{title} · {singer}',
     introLabel: '即将演唱',
     tapToStart: '点一下开始播放',
@@ -758,10 +808,20 @@ export const STRINGS = {
     partsAndInstruments: '声部与音色',
     partAdd: '+ 添加声部…',
     partAddCopy: '复制一个声部，换另一种音色',
+    partAddJianpu: '简谱（仅显示）',
+    partAddJianpuBtn: '+ 简谱',
     partAddBack: '恢复',
     partAddPlayAlong: '新的伴奏乐器',
     partCopy: '{name} 副本',
     partCopyN: '{name} 副本 {n}',
+    partJianpuCopy: '{name} · 简谱',
+    partJianpuCopyN: '{name} · 简谱 {n}',
+    partJianpuBadge: '简谱',
+    partShowInScore: '在乐谱中显示',
+    partHideInScore: '在乐谱中隐藏',
+    scoreAllHidden: '所有声部已隐藏。请在「设置 → 声部」中点击眼睛图标显示。',
+    errNoMidi: '未连接 MIDI 设备 — 请将顶部输出切换为「扬声器」或「自动」。',
+    errNoSong: '请先加载乐谱文件或示例曲。',
     partEdit: '名称、颜色、顺序、移除',
     partNameLabel: '名称',
     partColor: '颜色',
@@ -915,6 +975,7 @@ export function scorePartName(track, lang = 'en') {
 
 /** Marks the name of a part that somebody made as a copy of another. */
 export function copyName(track, name, lang = 'en') {
+  if (track.jianpu) return t(track.copyNo > 1 ? 'partJianpuCopyN' : 'partJianpuCopy', lang, { name, n: track.copyNo });
   return track.copyNo ? t(track.copyNo > 1 ? 'partCopyN' : 'partCopy', lang, { name, n: track.copyNo }) : name;
 }
 
@@ -925,7 +986,12 @@ export function trackDisplayName(track, lang = 'en', karaoke = false) {
   if (karaoke && track.role === 'piano') return copyName(track, t('partInstrument', lang), lang);
   if (lang !== 'zh') return track.name || '';
   const role = (track.role || '').toLowerCase();
-  const voice = { soprano: '女高音', alto: '女低音', tenor: '男高音', bass: '男低音', piano: '钢琴' }[role];
+  const rawName = String(track.scoreName ?? track.name ?? '');
+  const isRH = /(^|[^a-z])(r\.?\s*h\.?|right([-\s]*hand)?|treble)([^a-z]|$)|右手|高音谱/i.test(rawName);
+  const isLH = /(^|[^a-z])(l\.?\s*h\.?|left([-\s]*hand)?|bass)([^a-z]|$)|左手|低音谱/i.test(rawName);
+  const voice = role === 'piano'
+    ? (isRH && !isLH ? '钢琴右手' : isLH && !isRH ? '钢琴左手' : '钢琴')
+    : { soprano: '女高音', alto: '女低音', tenor: '男高音', bass: '男低音' }[role];
   if (voice) return copyName(track, voice, lang);
   return scorePartName(track, lang) || '';
 }

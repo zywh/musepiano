@@ -4,15 +4,17 @@ const MAX_SONGS = 100;
 
 export const MAX_COPIES = 8;
 export const MAX_NAME = 40;
-export const NOT_CUSTOMIZED = { label: '', color: '', removed: false, copyOf: null, copyNo: 0 };
+export const NOT_CUSTOMIZED = { label: '', color: '', removed: false, hidden: false, copyOf: null, copyNo: 0, jianpu: false };
 
 /** The parts that were not removed, in the order chosen for them. Each keeps its own `index`. */
 export const shownParts = (tracks) => (tracks || []).filter((tr) => !tr.removed).sort((a, b) => (a.order ?? a.index) - (b.order ?? b.index));
 
-export const isCustomized = (tracks) => (tracks || []).some((tr) => tr.removed || tr.label || tr.color || tr.copyOf != null || (tr.order ?? tr.index) !== tr.index);
+export const isCustomized = (tracks) => (tracks || []).some((tr) => tr.removed || tr.hidden || tr.label || tr.color || tr.copyOf != null || tr.jianpu || (tr.order ?? tr.index) !== tr.index);
 
 /** The name of a part for commands and for AI agents. The page has its own, in the reader's language. */
-export const partTitle = (tr) => tr.label || (tr.copyNo ? `${tr.name} copy${tr.copyNo > 1 ? ` ${tr.copyNo}` : ''}` : tr.name);
+export const partTitle = (tr) => tr.label || (tr.jianpu
+  ? `${tr.name} · Jianpu${tr.copyNo > 1 ? ` ${tr.copyNo}` : ''}`
+  : (tr.copyNo ? `${tr.name} copy${tr.copyNo > 1 ? ` ${tr.copyNo}` : ''}` : tr.name));
 
 const keys = new WeakMap();
 
@@ -50,8 +52,8 @@ export function saveParts(score, tracks) {
   if (isCustomized(tracks)) {
     const kept = tracks.filter((tr) => tr.copyOf == null || !tr.removed); // A removed copy is gone for good
     songs.push([key, {
-      parts: kept.filter((tr) => tr.copyOf == null).map(({ label, color, removed }) => ({ label, color, removed })),
-      copies: kept.filter((tr) => tr.copyOf != null).map(({ copyOf, copyNo, timbre, label, color }) => ({ copyOf, copyNo, timbre, label, color })),
+      parts: kept.filter((tr) => tr.copyOf == null).map(({ label, color, removed, hidden }) => ({ label, color, removed, hidden: !!hidden })),
+      copies: kept.filter((tr) => tr.copyOf != null).map(({ copyOf, copyNo, timbre, label, color, hidden, jianpu }) => ({ copyOf, copyNo, timbre, label, color, hidden: !!hidden, jianpu: !!jianpu })),
       order: [...kept].sort((a, b) => a.order - b.order).map((tr) => kept.indexOf(tr)),
     }]);
   }
