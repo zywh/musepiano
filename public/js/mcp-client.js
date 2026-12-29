@@ -437,7 +437,7 @@ export class McpClient {
       this.retryMs = 1000;
       this._setStatus('connected');
       const { key, hostKey } = this._secrets();
-      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, practice: this.isPractice, along: this.along?.report(), state: this._sharedState() });
+      this._send({ type: 'hello', room: this.room, clientId: this.tabId, name: this.singer, key, hostKey, remote: this.isPhone, practice: this.isPractice, along: this.along?.report(), resting: !!this.along?.resting, state: this._sharedState() });
       this._checkConnection(); // At once, because the room only misses a page that has pinged before
     };
 

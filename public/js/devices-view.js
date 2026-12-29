@@ -54,6 +54,7 @@ export function createDevicesView({ root, mcp, along, lang, onError }) {
     head.setAttribute('aria-expanded', String(open.has(device.id)));
     const title = el('span', 'device-name', { textContent: mine ? tr('thisDevice') : name });
     if (device.stage) title.append(el('span', 'device-tag', { textContent: tr('mainDevice') }));
+    if (device.resting) title.append(el('span', 'device-tag', { textContent: tr('devicePaused'), data: { testid: 'device-paused' } }));
     const parts = device.parts ? device.parts.map(label).join(lang() === 'zh' ? '、' : ', ') || tr('playsNothing') : tr('playsRest');
     head.append(title, el('span', 'device-parts', { textContent: device.output === 'midi' ? `${parts} · ${device.midiDevice || 'MIDI'}` : parts }));
     box.append(head);

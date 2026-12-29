@@ -33,7 +33,7 @@ The on-screen controls cover all three modes — and everything they do can also
 Or start from your AI: *"Create a karaoke room"* returns an address such as `https://musepiano.ca/room/K7PM`. Open it on the main display and send it to your friends: everyone is in the same room as the AI.
 
 - **Shared queue** — add several files at once, play now, move to the front, remove, previous / next song. The next song starts by itself.
-- **Every device is part of the band** — all phones and computers in the room play in time. One plays the drums, a laptop the piano over MIDI, and the others the rest. Everyone follows the same play, pause, tempo and mix. A device that loses its connection comes back by itself.
+- **Every device is part of the band** — all phones and computers in the room play in time. One plays the drums, a laptop the piano over MIDI, and the others the rest. Everyone follows the same song, position, tempo and mix. Pause silences only your own device, and Play brings it back in where the others are. A device that loses its connection comes back by itself.
 - **Private rooms** — the organiser can set a password and limit the waiting songs per person.
 - **Backing band** — a drum track generated to fit the song (two kits, six rhythms), a main instrument, and a guide melody in a woman's or a man's voice. The guide hums, or sings the words in Chinese and English with a realistic voice.
 - **Mixing desk** — add instruments that play along with the song's harmony, plug in up to four microphones, and set tone, reverb, pan and level for each. Auto balance matches voices and instruments, and a pitch guide shows how the singing follows the tune.

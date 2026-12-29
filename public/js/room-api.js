@@ -34,6 +34,8 @@ export function createRoomApi(player, mcp, onError) {
       return { ...shared, view, lang, profile, ...Object.fromEntries(OWN_OUTPUT_STATE.map((k) => [k, local[k]])) };
     },
     applyCommand: async (cmd, source) => {
+      // Play and pause on a device of the room are for this device. The room says what to do.
+      if (source === 'ui' && Object.keys(cmd).length === 1 && await mcp.along?.pressed?.(cmd.action)) return overrides.state();
       if (!remote()) return player.applyCommand(cmd, source);
       const own = {};
       const shared = {};

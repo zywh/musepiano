@@ -59,6 +59,13 @@
       </div>
     </header>
 
+    <!-- Connection, devices online and what the room's music does -->
+    <div id="room-status" class="room-status" data-testid="room-status" data-status="connecting">
+      <span class="room-link"><span class="room-dot" aria-hidden="true"></span><span data-part="link"></span></span>
+      <span data-part="music"></span>
+      <span class="room-here" data-part="here" hidden></span>
+    </div>
+
     <!-- Non-intrusive Agent Command Toast -->
     <div id="agent-toast" class="agent-toast" data-testid="agent-toast" role="status" aria-live="polite" hidden>
       <span class="toast-spark" aria-hidden="true">✦</span>

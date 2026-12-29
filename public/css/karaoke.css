@@ -254,3 +254,17 @@
 .device-timing strong { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 .device > .help-text { padding: 6px 0 10px; }
 .device > .btn { margin-bottom: 12px; }
+
+/* ===== Connection and play state of the room ===== */
+.room-status {
+  position: relative; z-index: 19; /* Above the moving background of karaoke */
+  flex: none; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 16px;
+  padding: 4px 12px; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums;
+  color: var(--dim); background: var(--bar); border-bottom: 1px solid var(--line);
+}
+.room-status[hidden], .room-status [hidden] { display: none; }
+.room-link { display: inline-flex; align-items: center; gap: 7px; }
+.room-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
+.room-status[data-status="connected"] .room-dot { background: var(--green); }
+.room-status[data-status="offline"] .room-dot { background: var(--red); }
+.room-here { color: var(--gold-bright); }

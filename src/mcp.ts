@@ -584,7 +584,7 @@ TOOLS.push({
 TOOLS.push({
   name: "karaoke_devices",
   description:
-    "Several phones and computers playing one song together in the room (多台设备同步播放), each with its own parts and output, e.g. a phone as the drums and a laptop with a MIDI piano as the piano. Every device that opens the room plays along by itself. With no arguments: every device, whether it plays, and which parts. With `devices`: let a device play along or fall silent, choose its parts, output, volume and timing. The main device leads, and all others follow its play, pause, position, tempo, key and mix, which the other tools change. A device that has chosen parts takes them over from the devices set to 'rest', so in the example only the phone and the laptop need setting.",
+    "Several phones and computers playing one song together in the room (多台设备同步播放), each with its own parts and output, e.g. a phone as the drums and a laptop with a MIDI piano as the piano. Every device that opens the room plays along by itself. With no arguments: every device, whether it plays, and which parts. With `devices`: let a device play along or fall silent, choose its parts, output, volume and timing. The main device leads, and all others follow its play, pause, position, tempo, key and mix, which the other tools change for all devices. A person who presses pause on a device pauses only that one; it is listed as paused. A device that has chosen parts takes them over from the devices set to 'rest', so in the example only the phone and the laptop need setting.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

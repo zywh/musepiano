@@ -5,6 +5,7 @@ import { ScoreRenderer, renderSheetSystems } from './notation.js';
 import { EXPORT_PRESETS, selectPresetIndices, serializeMusicXml, exportFilename } from './sheet-export.js';
 import { createMcpClient, sanitizeRoom } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
+import { createRoomStatus } from './room-status.js';
 import { createKaraoke } from './karaoke.js';
 import { fitLyrics, followWord, whoLabel, writeLine, writeRows, writeText } from './lyric-view.js';
 import { openHelp } from './help.js';
@@ -1961,6 +1962,7 @@ window.addEventListener('piano:command', (e) => {
 });
 
 window.addEventListener('piano:mcp-status', renderMcpUi);
+createRoomStatus({ root: $('room-status'), mcp, player: window.PlayerAPI, lang: currentLang });
 window.addEventListener('piano:mcp-log', renderMcpLog);
 
 if (window.ResizeObserver) {
