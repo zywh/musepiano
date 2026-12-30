@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.24.2 - 2026-12-30
+
+### Fixed
+
+- **Play works again on a page opened as `http://musepiano.ca`.** In a room, Play did nothing there but show "crypto.randomUUID is not a function", because browsers hold back some functions from pages without https. The page now goes to `https://` by itself, and Play no longer needs that function, which also helps copies of the site in a home network without https.
+
 ## 1.24.1 - 2026-12-29
 
 ### Fixed

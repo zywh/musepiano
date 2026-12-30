@@ -18,11 +18,14 @@ const CONNECT_MS = 8000;
 const JUST_STARTED_MS = 2000;
 const secretsKey = (room) => `piano.room.${room}`;
 
+/** Not crypto.randomUUID: browsers have that only on https pages. */
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 /** This tab's identity, kept over a reload so the playing page gets its role back. */
 function tabId() {
   let id = sessionStorage.getItem('piano.tabId');
   if (!id) {
-    id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    id = randomId();
     sessionStorage.setItem('piano.tabId', id);
   }
   return id;
@@ -329,7 +332,7 @@ export class McpClient {
         reject(Object.assign(new Error('offline'), { code: 'offline' }));
         return;
       }
-      const reqId = crypto.randomUUID();
+      const reqId = randomId();
       const timer = setTimeout(() => {
         this.requests.delete(reqId);
         reject(Object.assign(new Error('timeout'), { code: 'offline' }));
