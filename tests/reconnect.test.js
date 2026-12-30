@@ -54,3 +54,13 @@ test('a network that comes back replaces a connection that was begun before', (t
   client._reconnectNow();
   assert.equal(count(), 1);
 });
+
+test('a page without https can ask the room too', async (t) => {
+  t.mock.method(crypto, 'randomUUID', () => { throw new TypeError('crypto.randomUUID is not a function'); });
+  const client = Object.create(McpClient.prototype);
+  const sent = [];
+  Object.assign(client, { requests: new Map(), ws: { readyState: WebSocket.OPEN }, _send: (msg) => sent.push(msg) });
+  for (const type of ['transport', 'along']) client.request({ type });
+  assert.equal(new Set(sent.map((m) => m.reqId)).size, 2);
+  for (const { timer } of client.requests.values()) clearTimeout(timer);
+});
