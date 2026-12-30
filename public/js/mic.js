@@ -1,5 +1,6 @@
 // Singers' microphones for the karaoke mixer, and the pitch they are singing.
 
+import { withMicrophoneSession } from './audio-session.js';
 import { t } from './i18n.js';
 
 const BUILT_IN = /built-?in|internal|macbook|array|内置|阵列|iphone|ipad/i;
@@ -16,9 +17,9 @@ export async function listMicrophones() {
 /** Opens a microphone. The sound stays on this device: it goes to the mixer and is not recorded or sent. */
 export async function openMicrophone({ deviceId = '', echo = null } = {}) {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) throw new Error(t('err_mic_unsupported'));
-  const ask = (echoCancellation) => navigator.mediaDevices.getUserMedia({
+  const ask = (echoCancellation) => withMicrophoneSession(() => navigator.mediaDevices.getUserMedia({
     audio: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), echoCancellation, noiseSuppression: false, autoGainControl: false },
-  }).catch((err) => {
+  })).catch((err) => {
     const known = { NotAllowedError: 'err_mic_denied', NotFoundError: 'err_mic_missing', OverconstrainedError: 'err_mic_missing' }[err.name];
     throw new Error(known ? t(known) : `The microphone could not be opened: ${err.message}`);
   });

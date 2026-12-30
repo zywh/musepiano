@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.24.3 - 2026-12-30
+
+### Fixed
+
+- **An iPhone or iPad in Silent Mode now plays.** It treated the page's sound like a ringtone and muted it, while the page seemed to play. The page now says that it plays music (iOS 17 and later). It also stops music from other apps while it plays.
+
 ## 1.24.2 - 2026-12-30
 
 ### Fixed
