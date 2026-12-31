@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { breakLines, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from '../public/js/score-strip.js';
+import { breakLines, fitPage, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from '../public/js/score-strip.js';
 
 const TPB = 480;
 const width = (s) => s.length * 13;
@@ -106,4 +106,19 @@ test('the page of lines stands still until the playhead comes to its last line',
   assert.equal(pageTop(7, 5, 3, 8), 5);
   assert.equal(pageTop(0, 5, 3, 8), 0); // A repeat goes back
   assert.equal(pageTop(1, 0, 2, 2), 0);
+});
+
+test('the music fills the page: more lines where they fit, one larger line otherwise', () => {
+  const large = { viewW: 1400, viewH: 740 };
+  assert.ok(fitPage({ ...large, height: 240 }).rowsShown >= 2);
+  const one = fitPage({ ...large, height: 450 });
+  assert.equal(one.rowsShown, 1);
+  assert.ok(one.scale > 1.35 && one.scale * 450 <= 740);
+  // Many parts stay readable, and the page scrolls down to the others.
+  assert.deepEqual(fitPage({ viewW: 970, viewH: 440, height: 800 }), { scale: 0.8, rowsShown: 1 });
+  assert.ok(fitPage({ ...large, height: 450, zoom: 1.5 }).scale > one.scale);
+  for (const viewH of [300, 500, 740, 1200]) {
+    const { scale, rowsShown } = fitPage({ viewW: 1000, viewH, height: 240 });
+    assert.ok(Math.ceil(240 * scale) * rowsShown <= viewH + 18);
+  }
 });

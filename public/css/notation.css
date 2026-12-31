@@ -142,7 +142,7 @@
   top: 0;
 }
 
-/* One part alone: its music goes on in more lines below. */
+/* Where the page has room for it, the music goes on in more lines below. */
 .score-strip.has-lines {
   overflow-x: hidden;
   overflow-y: auto;

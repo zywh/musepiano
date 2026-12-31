@@ -15,8 +15,9 @@
   <link rel="stylesheet" href="/css/hers.css">
   <link rel="stylesheet" href="css/karaoke.css">
   <link rel="stylesheet" href="css/mixer.css">
+  <link rel="stylesheet" href="css/focus.css">
 </head>
-<body data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop a score file to open it">
+<body data-controls="closed" data-keys="closed" data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop a score file to open it">
   <input type="file" id="f" data-testid="file-input" multiple aria-label="Open score files" hidden>
   <input type="file" id="queue-files" data-testid="queue-files" multiple aria-label="Add songs to the queue" hidden>
 
@@ -275,7 +276,7 @@
           <button type="button" class="part-pill is-active" data-part="all" aria-pressed="true">All</button>
         </div>
 
-        <div class="transport-right">
+        <div id="transport-extra" class="transport-right">
           <div class="tempo-stepper" role="group" aria-labelledby="transpose-label">
             <span id="transpose-label" class="step-label" data-i18n="transposeLabel">Key</span>
             <button type="button" id="transpose-down" class="step-btn" data-testid="transpose-down" aria-label="Lower by a semitone">−</button>
@@ -288,6 +289,24 @@
             <span id="tv" class="tempo-val" data-testid="tempo-value">100%</span>
             <button type="button" id="tempo-up" class="step-btn" data-testid="tempo-up" aria-label="Faster tempo">+</button>
           </div>
+          <div class="tempo-stepper size-stepper" role="group" aria-labelledby="size-label">
+            <span id="size-label" class="step-label" data-i18n="scoreSize">Size</span>
+            <button type="button" id="size-down" class="step-btn" data-testid="size-down" data-i18n-aria="scoreSmaller" aria-label="Smaller music">−</button>
+            <span id="size-val" class="tempo-val" data-testid="size-value" aria-live="polite">100%</span>
+            <button type="button" id="size-up" class="step-btn" data-testid="size-up" data-i18n-aria="scoreLarger" aria-label="Larger music">+</button>
+          </div>
+        </div>
+
+        <!-- What the page shows besides the music; js/focus.js -->
+        <div class="view-tools" role="group" data-i18n-aria="viewTools" aria-label="Display">
+          <button type="button" id="keys-toggle" class="tool-btn" data-testid="keys-toggle" aria-pressed="false" aria-controls="kb-dock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v8M15 5v8M9 13v6M15 13v6"/></svg></button>
+          <button type="button" id="full-toggle" class="tool-btn" data-testid="full-toggle" aria-pressed="false">
+            <svg class="when-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+            <svg class="when-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+          </button>
+          <button type="button" id="controls-toggle" class="tool-btn tool-controls" data-testid="controls-toggle" aria-expanded="false" aria-controls="part-pills transport-extra">
+            <span data-i18n="controls">Controls</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+          </button>
         </div>
       </div>
 
@@ -495,6 +514,8 @@
             <div><kbd>1</kbd>–<kbd>9</kbd> <span data-i18n="scMute">Mute / Unmute part</span></div>
             <div><kbd>↑</kbd> / <kbd>↓</kbd> <span data-i18n="scTempo">Tempo ±5%</span></div>
             <div><kbd>C</kbd> <span data-i18n="scMetronome">Metronome click</span></div>
+            <div><kbd>F</kbd> <span data-i18n="scFull">Full screen</span></div>
+            <div><kbd>H</kbd> <span data-i18n="scControls">Show / hide controls</span></div>
             <div><kbd>Esc</kbd> <span data-i18n="scClose">Close Setup</span></div>
           </div>
         </details>
