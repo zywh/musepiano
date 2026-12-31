@@ -2,12 +2,24 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
-## 1.24.3 - 2026-12-30
+## 1.25.1 - 2026-12-31
 
 ### Fixed
 
 - **An iPhone or iPad in Silent Mode now plays.** It treated the page's sound like a ringtone and muted it, while the page seemed to play. The page now says that it plays music (iOS 17 and later). It also stops music from other apps while it plays.
 - **A room no longer waits for a main device that is asleep.** When an AI asked about a room in which the only page left was asleep, that page became the main device. Everybody who joined later saw "Waiting for the main device…" and heard nothing. Now a page that is asleep never leads, and rooms that are stuck this way recover by themselves within seconds.
+
+## 1.25.0 - 2026-12-31
+
+### Added
+
+- **Full screen on the main page.** A button in the bottom bar turns it on and off, in Score and in Karaoke, and so does the **F** key. An iPhone has no full screen for web pages, so the button is not shown there.
+- **Size of the music.** Under **Controls**, − and + make the score smaller or larger, from 70% to 200%.
+
+### Changed
+
+- **The score has most of the page.** The Score view starts with one slim bar: play, stop, position, and buttons for the piano keyboard, full screen and **Controls**. **Controls** (or the **H** key) opens the parts, key, tempo, size and export, and closes them again. The status line is hidden with them while the room is connected. Each device remembers its choice.
+- **Several parts fill the page too.** Where the window has room, a score with several parts goes on in more lines below, as one part alone already did. Otherwise its one line may grow larger than before.
 
 ## 1.24.2 - 2026-12-30
 

@@ -8,6 +8,7 @@ import { createRoomApi } from './room-api.js';
 import { createRoomStatus } from './room-status.js';
 import { createKaraoke } from './karaoke.js';
 import { fitLyrics, followWord, whoLabel, writeLine, writeRows, writeText } from './lyric-view.js';
+import { createFocus } from './focus.js';
 import { openHelp } from './help.js';
 import { drawQr } from './qr.js';
 import { openLinks } from './links.js';
@@ -36,6 +37,7 @@ if (mcp.isPractice) {
 }
 const api = createRoomApi(window.PlayerAPI, mcp, (err) => showToast(playerErrorText(err, currentLang())));
 let karaoke = null;
+let focus = null; // What the page shows besides the music
 
 let scoreRenderer = null;
 let currentScore = null;
@@ -393,6 +395,7 @@ function applyLanguageChrome(lang) {
   renderMcpUi();
   renderMcpLog();
   if (karaoke) karaoke.render();
+  focus?.render();
   if ($('export-dialog')?.open) renderExportDialog();
 }
 
@@ -1834,10 +1837,8 @@ function bindEvents() {
   window.addEventListener('piano:theme-changed', syncThemeBtns);
   syncThemeBtns();
 
-  $('fullscreen-btn').onclick = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen();
-  };
+  focus = createFocus({ onSize: (zoom) => scoreRenderer.setOptions({ zoom }), lang: () => currentLang() });
+  $('fullscreen-btn').onclick = focus.toggleFull;
 
   $('part-add').onchange = () => {
     const choice = $('part-add').value;
@@ -1869,6 +1870,10 @@ function bindEvents() {
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       api.applyCommand({ action: 'status', tempoPct: Math.max(40, (api.state().tempoPct || 100) - 5) }, 'ui');
+    } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      focus.toggleFull();
+    } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (api.state().view !== 'karaoke' && api.state().loaded) focus.toggleControls();
     } else if (e.key === 'c' || e.key === 'C') {
       api.applyCommand({ action: 'status', click: !api.state().click }, 'ui');
     }

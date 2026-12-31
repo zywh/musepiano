@@ -20,6 +20,8 @@ That's it. Everything below is refinement.
 
 One button at the top switches between **Karaoke** and **Score**. Beside it, the output button cycles **Auto → MIDI → Speakers**: **Auto** plays on a MIDI piano/keyboard when one is connected, otherwise through your speakers/headphones.
 
+**Large music.** In Score, the page shows the music and one slim bar. **Controls** (or the **H** key) opens the part buttons, key, tempo, the **size** of the music and **Export**; press it again to give the room back to the music. The button with the keys shows or hides the piano keyboard. The button with the four corners (or the **F** key) turns **full screen** on and off, also in Karaoke. iPhones have no full screen for web pages. Each device remembers its choice.
+
 The **?** button at the top opens a short help guide in the page's language.
 
 ## Parts

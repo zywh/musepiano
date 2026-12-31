@@ -4,7 +4,7 @@ import { verseForPass } from './repeats.js';
 import { scorePartName } from './i18n.js';
 import { formatJianpuDuration, formatJianpuKey, pitchToJianpu } from './jianpu.js';
 import { partColors } from './part-colors.js';
-import { breakLines, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from './score-strip.js';
+import { breakLines, fitPage, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from './score-strip.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COMPACT_MAX_WIDTH = 560;
@@ -846,18 +846,7 @@ export class ScoreRenderer {
     const viewW = Math.floor(box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) - 2;
     const header = this._root.querySelector('.score-header');
     const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - 30;
-    // As large as the width suggests, but small enough to show all parts at once if that stays readable.
-    const wide = Math.max(1, Math.min(1.35, viewW / 1040));
-    let scale = this.options.zoom * Math.min(wide, Math.max(0.8, viewH / s.height));
-    // One part alone fills the page with lines. A little smaller is fine when one more line fits then.
-    const linesH = viewH + 18; // Lines have no scrollbar below them
-    let rowsShown = 1;
-    if (s.tracks.length === 1) {
-      const more = Math.ceil(linesH / (s.height * scale));
-      const smaller = (linesH / more - 1) / s.height;
-      if (more > 1 && smaller >= scale * 0.85) scale = Math.min(scale, smaller);
-      rowsShown = Math.max(1, Math.floor(linesH / Math.ceil(s.height * scale)));
-    }
+    const { scale, rowsShown } = fitPage({ viewW, viewH, height: s.height, zoom: this.options.zoom });
     // A few pixels more or less, such as a lyric in another script, must not resize the music while someone reads it.
     const sameRoom = s.viewW === viewW && s.zoom === this.options.zoom && Math.abs(s.viewH - viewH) <= 12;
     if (sameRoom || (s.viewW === viewW && s.scale === scale && s.rowsFit === rowsShown)) return;
