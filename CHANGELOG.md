@@ -2,6 +2,18 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.25.0 - 2026-12-31
+
+### Added
+
+- **Full screen on the main page.** A button in the bottom bar turns it on and off, in Score and in Karaoke, and so does the **F** key. An iPhone has no full screen for web pages, so the button is not shown there.
+- **Size of the music.** Under **Controls**, − and + make the score smaller or larger, from 70% to 200%.
+
+### Changed
+
+- **The score has most of the page.** The Score view starts with one slim bar: play, stop, position, and buttons for the piano keyboard, full screen and **Controls**. **Controls** (or the **H** key) opens the parts, key, tempo, size and export, and closes them again. The status line is hidden with them while the room is connected. Each device remembers its choice.
+- **Several parts fill the page too.** Where the window has room, a score with several parts goes on in more lines below, as one part alone already did. Otherwise its one line may grow larger than before.
+
 ## 1.24.2 - 2026-12-30
 
 ### Fixed

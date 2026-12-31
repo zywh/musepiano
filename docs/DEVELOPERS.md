@@ -40,6 +40,7 @@ The other pages **play along** with the stage by themselves, unless somebody has
 
 | File | Role |
 |---|---|
+| `public/js/focus.js`, `public/css/focus.css` | The slim bar of the score view: controls and keyboard on request, size of the music, full screen |
 | `public/js/karaoke.js` | Queue panel, karaoke controls, playing the queue on the stage |
 | `public/join.html`, `public/js/join.js` | The page behind the QR code: instructions, prompts and addresses for AI agents |
 | `public/js/qr.js` | QR code encoder |

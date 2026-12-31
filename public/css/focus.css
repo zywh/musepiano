@@ -1,0 +1,77 @@
+/* The score view gives its room to the music: controls and keyboard open on request (js/focus.js). */
+
+.view-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+.tool-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; height: 44px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.tool-btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.tool-btn[aria-pressed="true"], .tool-btn[aria-expanded="true"] { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-bright); }
+.tool-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool-controls[aria-expanded="true"] svg { transform: scaleY(-1); }
+#full-toggle[aria-pressed="false"] .when-on, #full-toggle[aria-pressed="true"] .when-off { display: none; }
+
+/* Karaoke has its own bar; only full screen is offered there. */
+body:not([data-view="score"]) :is(#keys-toggle, #controls-toggle, .size-stepper),
+body[data-loaded="false"] :is(#keys-toggle, #controls-toggle, .size-stepper) { display: none; }
+
+body[data-view="score"][data-loaded="true"][data-keys="closed"] .kb-dock { display: none; }
+body[data-view="score"] .score-container { padding-block: 10px; }
+
+/* Controls closed */
+body[data-view="score"][data-loaded="true"][data-controls="closed"] {
+  /* A repeat that is on stays in sight, and so does a lost connection. */
+  .score-toolbar:has(#loop-badge[hidden]), .export-sheet-btn,
+  .score-container .score-header, .room-status[data-status="connected"],
+  .part-pills, #transport-extra { display: none; }
+  .score-toolbar { padding-block: 4px; min-height: 0; }
+  .topbar { padding-block: 6px; }
+  .score-container { padding: 8px clamp(8px, 1.2vw, 16px); }
+  .transport-bar { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Wide enough: position and buttons share one line. */
+@media (min-width: 821px) {
+  body[data-view="score"][data-loaded="true"][data-controls="closed"] {
+    .transport-bar { display: flex; align-items: center; gap: 16px; padding-top: 8px; }
+    .transport-row { display: contents; }
+    .progress-wrap { flex: 1; order: 1; margin: 0; }
+    .view-tools { order: 2; }
+  }
+}
+
+/* Controls open: the parts get a line of their own, so they do not stack up between the others. */
+body[data-view="score"][data-controls="open"] .part-pills { order: 3; flex: 1 0 100%; }
+
+@media (max-width: 820px) {
+  .transport-left { flex: 1; }
+  .view-tools { gap: 6px; }
+  .tool-controls span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .transport-right { order: 4; }
+}
+@media (max-width: 480px) {
+  .btn-play { min-width: 48px; padding: 0 14px; }
+  .btn-play .play-label { display: none; }
+}
+
+/* A phone on its side: parts, key, tempo and size share a line. */
+@media (max-height: 480px) and (min-width: 600px) {
+  body[data-view="score"][data-controls="open"] {
+    .transport-row { gap: 6px 8px; }
+    .part-pills { flex: 1 1 0; min-width: 200px; margin: 0; padding: 2px 0; }
+    #transport-extra { order: 4; gap: 6px; flex-wrap: nowrap; }
+    .step-btn { width: 34px; }
+  }
+}
+
+/* Small computers and tablets: play, key, tempo and size fit on one line. */
+@media (min-width: 821px) and (max-width: 1160px) {
+  body[data-view="score"][data-controls="open"] {
+    .transport-row { gap: 10px; }
+    #transport-extra { gap: 6px; }
+    .step-btn { width: 32px; }
+    .btn-play { min-width: 104px; padding: 0 16px; }
+  }
+}
