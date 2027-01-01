@@ -768,7 +768,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   private welcome(ws: WebSocket, newHostKey?: string, state?: unknown): void {
     const att = this.att(ws);
     const others = this.members(ws);
-    if (!att.practice && this.shouldLead(att, others.find((o) => this.att(o).stage), state)) this.makeStage(ws);
+    const stage = others.find((o) => this.att(o).stage && !this.att(o).stale);
+    if (!att.practice && this.shouldLead(att, stage, state)) this.makeStage(ws);
     this.send(ws, {
       type: "welcome",
       room: this.roomCode,
@@ -779,8 +780,8 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       state: this.latestState,
     });
     if (this.latestState == null) {
-      const stage = others.find((o) => this.att(o).stage);
-      if (stage) this.send(stage, { type: "sync" });
+      const leads = others.find((o) => this.att(o).stage);
+      if (leads) this.send(leads, { type: "sync" });
     }
     this.checkMembers(ws);
     // Those that were asked just now have answered by then, or the newcomer need not wait for them.
@@ -825,9 +826,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     let lead: WebSocket | undefined;
     for (const ws of this.members(asker)) {
       const att = this.att(ws);
+      const quiet = now - this.lastHeard(ws) > QUIET_MS;
+      if (att.stale && att.stage && quiet) { // Nobody else would ever take the lead
+        lead = ws;
+        changed = true;
+        continue;
+      }
       if (att.replaced) continue;
       const lost = this.isLost(ws);
-      const quiet = now - this.lastHeard(ws) > QUIET_MS;
       if (!quiet) this.asked.delete(ws);
       if (att.stale && !quiet) this.back(ws);
       else if (!att.stale && lost) {
@@ -1594,7 +1600,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
 
   // ===== Commands to the stage page =====
   private stageSocket(): WebSocket | null {
-    const members = this.members();
+    const members = this.reachable(); // A page that is asleep must not lead, or all others would wait for it
     const stage = members.find((ws) => this.att(ws).stage);
     if (stage) return stage;
     if (members.length !== 1 || this.att(members[0]).remote) return null;

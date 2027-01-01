@@ -1,3 +1,4 @@
+import { updateAudioSession } from './audio-session.js';
 import { DrumSynth, DRUM_KITS, DRUM_TIMBRES } from './drums.js';
 import { HumVoice } from './hum.js';
 import { SampledInstrument, SoundBank, isRecorded, spacingFor } from './sampler.js';
@@ -197,6 +198,7 @@ export class AudioEngine {
   }
 
   ensureContext() {
+    updateAudioSession();
     if (!this.ctx) {
       const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
       if (!Ctx) return null;

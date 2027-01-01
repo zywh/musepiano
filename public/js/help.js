@@ -55,7 +55,7 @@ const HELP = {
       ['Sound', `<ul>
         <li>Use the output button at the top: it cycles <b>Auto → MIDI → Speakers</b>. <b>Auto</b> plays on a MIDI device when one is connected, otherwise through the speakers. With MIDI, drums go out on channel 10 and the mixing is up to your equipment.</li>
         <li>All sounds are free: VSCO 2 Community Edition (CC0), Splendid Grand Piano (public domain) and Musyng Kite (CC BY-SA 3.0). The real singing voice is CHiAKi v1.8.3 (DiffSinger), under its own terms. <a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">Sources and licences</a></li>
-        <li><b>No sound on an iPhone?</b> Turn off the silent switch.</li>
+        <li><b>No sound on an iPhone or iPad?</b> Turn the volume up while a song plays. On iOS 16 and older, also turn off Silent Mode.</li>
         <li><b>No MIDI device listed?</b> Use Chrome or Edge, and allow MIDI when asked.</li></ul>`],
     ],
   },
@@ -110,7 +110,7 @@ const HELP = {
       ['声音', `<ul>
         <li>用顶部的声音输出按钮：依次切换「自动 → MIDI → 扬声器」。「自动」在连接了 MIDI 设备时用它，否则用扬声器。用 MIDI 时，鼓走第 10 通道，混音由您的音响设备处理。</li>
         <li>所有音色都是免费的：VSCO 2 Community Edition（CC0）、Splendid Grand Piano（公有领域）、Musyng Kite（CC BY-SA 3.0）。真人声是 CHiAKi v1.8.3（DiffSinger），按其自有条款使用。<a href="https://github.com/zywh/musepiano/blob/main/public/sounds/README.md" target="_blank" rel="noopener">来源和许可</a></li>
-        <li><b>iPhone 没有声音？</b>请关闭侧面的静音开关。</li>
+        <li><b>iPhone 或 iPad 没有声音？</b>请在播放时调高音量。iOS 16 及更早的版本还要关闭静音模式。</li>
         <li><b>找不到 MIDI 设备？</b>请用 Chrome 或 Edge，并允许使用 MIDI。</li></ul>`],
     ],
   },

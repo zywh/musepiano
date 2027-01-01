@@ -176,11 +176,11 @@ MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Sc
 
 ## iPhone note
 
-On an iPhone, the player's built-in audio obeys the hardware **silent switch**: if the switch is on (orange showing), the page plays but you hear nothing — in Safari and Chrome alike. Turn the silent switch off to hear the sound. (Computers have no such switch.)
+On an iPhone or iPad with iOS 17 or later, the player sounds even in **Silent Mode**, like other music. Older versions mute it in Silent Mode: the page plays but you hear nothing, in Safari and Chrome alike. Turn Silent Mode off there, with the switch on the side or in Control Center.
 
 ## Troubleshooting
 
-- **No sound at all** — check the iPhone silent switch (above); check that a MIDI device is selected if you expect the piano to sound; built-in audio needs the page to have been clicked/tapped once (browser rule).
+- **No sound at all** — turn the volume up while a song plays; check Silent Mode on an older iPhone or iPad (above); check that a MIDI device is selected if you expect the piano to sound; built-in audio needs the page to have been clicked/tapped once (browser rule).
 - **MIDI piano stays silent** — swap the cable plugs (IN↔OUT crossing, above); use Chrome or Edge; re-grant the MIDI permission.
 - **The AI says no player is connected** — the player page must be open, and the room code in your AI's config must match the code shown on the page (Setup → Connect AI).
 - **A file won't load** — check that it is one of the formats listed under Getting started. Guitar Pro, Capella, MEI and Humdrum files need an internet connection the first time.
