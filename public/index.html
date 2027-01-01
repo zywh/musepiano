@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="piano-api-version" content="4">
   <meta name="theme-color" content="#091426">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MusePiano">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/musepiano-180.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091426'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23e2bc63'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
   <title>Choir Practice & Karaoke — musepiano.ca</title>
   <script src="/js/https.js"></script>
@@ -16,6 +21,7 @@
   <link rel="stylesheet" href="css/karaoke.css">
   <link rel="stylesheet" href="css/mixer.css">
   <link rel="stylesheet" href="css/focus.css">
+  <link rel="stylesheet" href="/css/library.css">
 </head>
 <body data-controls="closed" data-keys="closed" data-playing="false" data-loaded="false" data-view="score" data-notation="staff" data-lyric-size="m" data-lang="en" data-drop-hint="Drop a score file to open it">
   <input type="file" id="f" data-testid="file-input" multiple aria-label="Open score files" hidden>
@@ -37,6 +43,7 @@
       </div>
 
       <div class="topbar-right">
+        <button type="button" id="library-btn" class="pill" aria-haspopup="dialog" data-i18n="libraryShort" hidden>Library</button>
         <button type="button" id="view-toggle" class="pill view-toggle" data-testid="view-toggle" data-view="karaoke" aria-label="Switch to Karaoke">Karaoke</button>
 
         <button type="button" id="output-toggle" class="pill output-pill" data-testid="output-toggle" data-output="auto" aria-label="Play through" title="Uses a MIDI device when one is connected, otherwise the speakers.">Auto</button>
@@ -96,6 +103,7 @@
               <span aria-hidden="true">↑</span> <span data-i18n="emptyLoadFile">Open your own song</span>
             </button>
           </div>
+          <button type="button" id="empty-library" class="btn btn-outline" aria-haspopup="dialog" data-i18n="libraryTitle">Offline scores</button>
           <form id="empty-join" class="empty-join" data-testid="empty-join">
             <label for="empty-join-code" data-i18n="emptyJoin">Have a room code? Join a karaoke room</label>
             <div class="inline-form">
@@ -385,6 +393,7 @@
       <section class="drawer-panel" id="panel-song" role="tabpanel" aria-labelledby="tab-song" data-panel="song" data-testid="panel-song">
         <div class="panel-group">
           <h3 class="panel-label" data-i18n="loadSong">Load Song</h3>
+          <button type="button" id="drawer-library" class="btn btn-outline" aria-haspopup="dialog" data-i18n="libraryTitle">Offline scores</button>
           <div class="button-grid">
             <button type="button" id="drawer-file-btn" class="btn btn-gold btn-sm" data-testid="drawer-file-btn" data-i18n="loadLocalFile">Choose files…</button>
             <button type="button" id="drawer-link-btn" class="btn btn-outline btn-sm" data-testid="drawer-link-btn" data-i18n="fromLink">From a link</button>
@@ -573,6 +582,36 @@
         <button type="button" id="practice-copy" class="btn btn-outline btn-sm" data-testid="practice-copy" data-i18n="copyPractice">Copy practice link</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="library-dialog" class="dialog" aria-labelledby="library-title">
+    <div class="link-head">
+      <img src="/icons/musepiano-180.png" alt="" width="40" height="40">
+      <h2 id="library-title" data-i18n="libraryTitle">Offline scores</h2>
+      <button type="button" id="library-close" class="icon-close" data-i18n-aria="closeBtn">✕</button>
+    </div>
+    <p id="library-ready" role="status"></p>
+    <div class="library-actions">
+      <button type="button" id="library-save" class="btn btn-gold" data-i18n="librarySave" hidden>Save current score</button>
+      <button type="button" id="library-add" class="btn btn-outline" data-i18n="libraryAdd">Add files</button>
+      <input type="file" id="library-files" multiple hidden>
+    </div>
+    <p id="library-status" role="status"></p>
+    <p id="library-empty" data-i18n="libraryEmpty" hidden>Save a score or add files to read them here.</p>
+    <ul id="library-list"></ul>
+    <p id="library-local" data-i18n="libraryLocal">Opening a saved score leaves the live room.</p>
+    <details id="library-install">
+      <summary data-i18n="libraryInstall">Install on iPhone or iPad</summary>
+      <p data-i18n="librarySteps"></p>
+    </details>
+    <form id="library-practice" hidden>
+      <label for="library-code" data-i18n="libraryPractice">Open a choir practice room</label>
+      <div class="inline-form">
+        <input id="library-code" class="input mono" data-i18n-placeholder="roomCode" maxlength="24" pattern="[A-Za-z0-9_\-]+" autocapitalize="characters" required>
+        <button type="submit" class="btn btn-outline" data-i18n="joinRoom">Join</button>
+      </div>
+      <a href="/" data-i18n="libraryOnline">Open MusePiano online</a>
+    </form>
   </dialog>
 
   <dialog id="link-dialog" class="dialog link-dialog" data-testid="link-dialog" aria-labelledby="link-title">

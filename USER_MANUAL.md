@@ -13,6 +13,15 @@ The short version: **open the website → load a score → press play.**
 
 That's it. Everything below is refinement.
 
+## Read scores offline on iPhone and iPad
+
+1. In Safari, open [MusePiano](https://musepiano.ca/), tap **Share**, then **Add to Home Screen**. Turn on **Open as Web App** if shown and tap **Add**.
+2. While online, launch **MusePiano** from the new icon. Wait for **Ready for offline reading on this device**. Save scores inside the installed app because Safari can have a separate library.
+3. Choose **Add files** to import one or more scores directly from Files. To save a choir score, enter the practice room code, open the song and choose **Setup → Song → Offline scores → Save current score**. Repeat for each song.
+4. Before rehearsal, try opening the app in airplane mode. Tap a title to read it and swipe left or right to browse. Tap **Library** to switch scores.
+
+Saved scores stay on this device. Opening a saved copy leaves the live room. **Remove** deletes only the local copy after confirmation. Keep the originals, as clearing site data or running low on device storage can erase offline copies. Live rooms, some file importers and some instrument sounds require a connection.
+
 ## The two views
 
 - **Score** — follow the staff notation and practise part by part (below).

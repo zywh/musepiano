@@ -1,0 +1,45 @@
+#empty-library { margin-top: 12px; }
+#drawer-library { width: 100%; margin-bottom: 12px; }
+#library-btn, #drawer-library, #empty-library { min-height: 44px; }
+body[data-library][data-loaded="false"] #library-dialog::backdrop { background: var(--bg); }
+body[data-library][data-loaded="false"] #library-dialog { box-shadow: 0 12px 40px var(--shadow); }
+body[data-library] :is(#mcp-pill, #tab-mcp, #empty-join) { display: none; }
+#library-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 16px 20px;
+  overscroll-behavior: contain;
+}
+#library-dialog[open] { display: flex; flex-direction: column; height: fit-content; gap: 16px; }
+#library-dialog > * { flex: none; min-width: 0; }
+#library-dialog h2 { font-size: 21px; }
+#library-dialog .link-head { gap: 12px; }
+#library-title { flex: 1; }
+#library-dialog img { border-radius: 10px; }
+#library-dialog p { font-size: 16px; overflow-wrap: anywhere; }
+#library-dialog :is(button, input, a, summary) { min-height: 44px; font-size: 16px; }
+#library-close, .library-remove { min-width: 44px; }
+#library-close { height: 44px; }
+#library-ready { margin-top: -12px; }
+#library-ready[data-ready="true"] { color: var(--green); }
+#library-status:empty, #library-list:empty { display: none; }
+#library-status[data-error="true"] { color: var(--error-ink); }
+.library-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.library-actions .btn { flex: auto; padding-inline: 12px; }
+#library-save[hidden] + #library-add { background: var(--gold); color: var(--on-gold); }
+#library-list { margin: 0; padding: 0; list-style: none; }
+#library-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+#library-list button { border: 0; background: transparent; cursor: pointer; }
+#library-list button:hover { background: var(--surface-2); }
+#library-list .library-open { flex: 1; min-width: 0; padding: 12px 4px; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.library-open small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; color: var(--dim); }
+.library-remove { color: var(--dim); padding: 8px 4px; }
+#library-install, #library-practice { border-top: 1px solid var(--line); padding-top: 8px; }
+#library-install summary { cursor: pointer; line-height: 44px; }
+#library-practice a, #library-install summary { color: var(--gold); }
+#library-practice a { display: flex; align-items: center; justify-content: center; }
+#library-practice input { min-width: 0; flex: 1; }
+#library-practice { padding-top: 16px; }
+@media (display-mode: standalone) {
+  .app-shell { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+}

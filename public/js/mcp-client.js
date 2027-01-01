@@ -134,9 +134,15 @@ export class McpClient {
     this.closed = false;
     this.log = [];
     // Opened to learn the room's songs: this page plays only for itself, and leaves the room's music alone.
-    this.isPractice = new URLSearchParams(location.search).get('practice') === '1';
-    this.room = this._resolveInitialRoom();
-    this._takeUrlHostKey();
+    const params = new URLSearchParams(location.search);
+    this.localOnly = params.get('library') === '1' || (navigator.onLine === false && !readUrlRoom());
+    this.isPractice = this.localOnly || params.get('practice') === '1';
+    if (this.localOnly) {
+      this.closed = true;
+      this.status = 'offline';
+    }
+    this.room = this.localOnly ? '' : this._resolveInitialRoom();
+    if (!this.localOnly) this._takeUrlHostKey();
     this.tabId = tabId();
     this.singer = localStorage.getItem('piano.singer') || '';
     this.roomState = null; // The shared room as the server last sent it; null while offline or locked out.
@@ -149,6 +155,11 @@ export class McpClient {
     this.songTitles = () => []; // The songs that this page can switch to, once it has set them up
     this.along = null; // Playing together with other devices, once the page has set it up
     this.loadedSong = () => ''; // The room song that is open on this page
+
+    if (this.localOnly) {
+      this.registerWebMcpTools();
+      return;
+    }
 
     this._onStatePush = () => this.sendState();
     this._onHashChange = () => {
@@ -665,6 +676,18 @@ export class McpClient {
     const mc = navigator.modelContext;
     const tools = [
       {
+        name: 'piano_offline_scores',
+        description: 'Show the offline library or save the current score on this device. In the local reader, list scores or open one by ID.',
+        inputSchema: {
+          type: 'object', required: ['action'],
+          properties: {
+            action: { type: 'string', enum: this.localOnly ? ['show', 'save', 'list', 'open'] : ['show', 'save'] },
+            id: { type: 'string', description: 'ID returned by list, required for open.' },
+          },
+        },
+        execute: params => this.offlineScores(params)
+      },
+      {
         name: 'piano_control',
         description: 'Control choir practice playback: play, pause, stop, next/prev part, solo/all part (SATB/女高/女低/男高/男低/钢琴), jump to measure, tempoPct, transpose, click, output, timbre, masterVol, view (karaoke/score), lang (zh/en), profile, loopStart/loopEnd.',
         inputSchema: {
@@ -801,6 +824,7 @@ export class McpClient {
     ];
 
     for (const tool of tools) {
+      if (this.localOnly && tool.name === 'piano_switch_room') continue;
       try {
         mc.registerTool(tool);
       } catch {

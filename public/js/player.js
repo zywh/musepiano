@@ -552,10 +552,16 @@ export class ChoirPlayer {
   async load(arrayBuffer, filename = '') {
     this.stop(true);
     const score = await parseScoreBuffer(arrayBuffer, filename);
+    return this.loadParsed(score, { data: arrayBuffer, filename });
+  }
+
+  // IndexedDB preserves the shared notes and measures in the parsed score. Reopening
+  // it does not need the network converters used by some import formats.
+  loadParsed(score, source, transpose = 0) {
     this.score = score;
-    this.source = { data: arrayBuffer, filename };
+    this.source = source;
     this.tempoMap = createTempoMap(score.played.tempos, score.tpb);
-    this.transpose = 0;
+    this.transpose = transpose;
     this.alone = null;
     this.tracks = score.tracks.map((t, order) => ({
       ...t,
@@ -575,7 +581,7 @@ export class ChoirPlayer {
           tick: n.startTick,
           d: n.durationTicks,
           pitch: n.pitch,
-          basePitch: n.pitch,
+          basePitch: n.basePitch ?? n.pitch,
           vel: n.velocity,
           ch: tr.channel,
           track: ti,

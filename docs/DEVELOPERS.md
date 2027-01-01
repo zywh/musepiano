@@ -74,6 +74,12 @@ Open the local URL, load a score, play. `npm run typecheck` type-checks the Work
 
 A parsed score holds the page as written; `score.played` holds the same music with repeats written out, and is what the player times.
 
+## Offline reader
+
+Run `npm run shell` after editing the main HTML, client modules, styles, manifest or icons. Commit the regenerated `public/shell.js` with those changes. The offline test detects a stale revision. The service worker installs the public reader atomically and switches revisions after older tabs close. Room and API responses stay outside its cache.
+
+The installed app opens `/?library=1` without a room connection. IndexedDB keeps a catalogue, original files and structured clones of parsed scores on that device. The local WebMCP tool `piano_offline_scores` can show the library or save the current score. Only the isolated reader supports listing and opening saved copies by ID. Remote room tools have no access to the library.
+
 ## Deploy your own copy (optional)
 
 You only need this if you want your own instance — the hosted one at musepiano.ca is free to use.

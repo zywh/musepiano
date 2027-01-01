@@ -308,7 +308,8 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   window.addEventListener('piano:loaded', () => {
     practising = false;
     practiceId = '';
-    fileId = opening ? '' : files.add({ ...player.getSource(), title: player.state().title }).id;
+    // Library scores have their own picker and must not be offered for room upload.
+    fileId = opening || player.getSource()?.offline ? '' : files.add({ ...player.getSource(), title: player.state().title }).id;
     if (!ownLoad) playing = null;
     renderSongMenu();
     if (!ownLoad) mcp.sendState();

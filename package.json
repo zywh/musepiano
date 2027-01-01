@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "test": "node --test tests/*.test.js",
     "typecheck": "tsc --noEmit",
-    "types": "wrangler types"
+    "types": "wrangler types",
+    "shell": "node scripts/offline-shell.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260301.0",

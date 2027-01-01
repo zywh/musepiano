@@ -2,7 +2,7 @@
 // Room codes and keys travel in page addresses, so only the path and campaign tags are reported.
 (() => {
   const MEASUREMENT_ID = 'G-T3ZF5GNWD1';
-  if (location.hostname !== 'musepiano.ca') return;
+  if (location.hostname !== 'musepiano.ca' || !navigator.onLine || new URLSearchParams(location.search).get('library') === '1') return;
 
   const publicAddress = (address) => {
     const url = new URL(address);
