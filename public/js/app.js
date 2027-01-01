@@ -613,10 +613,22 @@ function syncScoreOptions(st) {
 /* ===== Persistent Live Piano Keyboard ===== */
 // Score focus is independent of the part colours updated on every playback tick.
 function highlightPreviewKey(target) {
-  $('kb').querySelector('.is-preview')?.classList.remove('is-preview');
-  if (target?.matches('.score-pitch, .key')) {
-    kbKeys.get(Number(target.dataset.pitch))?.classList.add('is-preview');
-  }
+  const kb = $('kb');
+  kb.querySelector('.is-preview')?.classList.remove('is-preview');
+  kb.querySelector('.key-name')?.remove();
+  if (!target?.matches('.score-pitch, .key')) return;
+  const key = kbKeys.get(Number(target.dataset.pitch));
+  if (!key) return;
+  key.classList.add('is-preview');
+
+  // Keep the score's spelling (e.g. G♭ rather than F♯) and centre the label even on narrow keys.
+  const label = document.createElement('span');
+  label.className = 'key-name';
+  label.setAttribute('aria-hidden', 'true');
+  label.textContent = target.dataset.noteName ?? key.title;
+  const centre = parseFloat(key.style.left) + parseFloat(key.style.width) / 2;
+  label.style.left = `clamp(19px, ${centre}%, 100% - 19px)`;
+  kb.appendChild(label);
 }
 
 function clearKeyPreview() {

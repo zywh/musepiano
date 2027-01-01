@@ -24,7 +24,7 @@ One button at the top switches between **Karaoke** and **Score**. Beside it, the
 
 To jump to a bar, click or tap the bar number at the bottom, type the new number and press **Enter** or tap **Go**. Press **Esc** to cancel.
 
-Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. If the keyboard is visible, the matching key stays highlighted while the note has focus. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
+Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. With the keyboard visible, clicking a note or a key shows its name and octave on the highlighted key. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
 
 Click or tap a piano key to hear it and highlight every matching note in the same octave across the displayed parts. You can also use **←** and **→** to choose a key, then **Enter** or **Space** to play it. Press **Esc** to clear the highlights.
 

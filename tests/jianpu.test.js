@@ -334,7 +334,10 @@ test('each pitch in a chord can be focused and heard without seeking, in staff a
     el.getClientRects = () => [{}];
     el.focus = () => { focused = el; };
     el.closest = (selector) => selector === '.score-pitch' ? el : null;
-    if (el.dataset.pitch === '70') assert.match(el.getAttribute('aria-label'), /B♭4/);
+    if (el.dataset.pitch === '70') {
+      assert.match(el.getAttribute('aria-label'), /B♭4/);
+      assert.equal(el.getAttribute('data-note-name'), 'B♭4');
+    }
     renderer._onPress({ target: el });
     renderer._onClick({ target: renderer.container, detail: 1 });
     assert.equal(focused, el);

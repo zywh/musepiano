@@ -1027,19 +1027,23 @@ button, select, input {
   transition: none;
 }
 
-.key.is-preview::after {
-  content: '';
+.key-name {
   position: absolute;
-  left: 50%;
-  bottom: 5px;
+  z-index: 3;
+  bottom: 2px;
   transform: translateX(-50%);
-  width: min(7px, 65%);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--on-gold);
-  box-shadow: 0 0 0 2px var(--gold);
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
+.key.b.is-preview ~ .key-name { bottom: 38%; }
 .key.is-preview span { visibility: hidden; }
 
 /* ===== View 2: Karaoke Stage View + Animated Concert Background ===== */

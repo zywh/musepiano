@@ -509,7 +509,7 @@ export class ScoreRenderer {
     const label = this.options.lang === 'zh' ? `用钢琴试听 ${name}` : `Play ${name} on piano`;
     const target = svgEl('g', {
       class: 'score-pitch', role: 'button', tabindex: -1, 'aria-label': label,
-      'data-preview-id': note.id, 'data-pitch': note.pitch,
+      'data-preview-id': note.id, 'data-pitch': note.pitch, 'data-note-name': name,
     });
     // Bars that scroll into view should match the selected piano key too.
     if (note.pitch === this._previewPitch) target.classList.add('is-key-match');
