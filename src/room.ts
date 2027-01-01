@@ -469,6 +469,12 @@ export class PianoRoom extends DurableObject<PianoEnv> {
         if (body.method === "close") return reply(await this.agentClose(params, isHost, name));
         if (body.method === "devices") return reply(await this.agentDevices(params, name));
         if (body.method === "room") return reply(await this.agentRoom(params, isHost, body.origin));
+        if (body.method === "switchRoom") {
+          const stage = this.stageSocket();
+          if (!isHost || (stage && !this.att(stage).host)) {
+            throw new RoomError("host_only", "Only the organiser's agent can move the organiser's main display to another room.");
+          }
+        }
         return Response.json(
           await this.dispatchRpc(body.method, body.method === "applyCommand" && name ? { ...params, by: name } : params)
         );

@@ -12,7 +12,7 @@ Use when the user, by voice or text in any agent (Muse, Antigravity, Codex, Clau
 - The hosted player lives at `https://musepiano.ca`.
 - A published copy of this skill lives at `https://musepiano.ca/SKILL.md` (source: `public/SKILL.md` in the MusePiano repo).
 - **Streamable HTTP MCP server**: `https://musepiano.ca/mcp?room=XXXX` bridges any MCP-capable agent directly to the live browser tab over a Cloudflare Durable Object WebSocket — the agent does **not** need browser automation or to be on the same laptop!
-  - Find or edit the room code in the player header pill (`MCP · XXXX`) or **Setup → Connect AI**.
+  - Find or edit the room code in the player header pill (`Room XXXX`) or **Setup → Connect AI**.
   - Pass the room via `?room=XXXX` in the MCP URL, `X-Piano-Room: XXXX` header, or the optional `room` argument on any tool call (defaults to `DEFAULT`).
 - **Bilingual UI (Chinese / English)**:
   - Full Chinese (`lang: 'zh'`) and English (`lang: 'en'`) support across the header, staff score headers/badges, Karaoke stage, Setup drawer, agent toasts, and built-in demos (a Chinese SATB demo for `zh`, *Amazing Grace* for `en`).
@@ -70,7 +70,9 @@ Available MCP tools:
    - `tracks`: `[{ index, mute, vol, timbre }]` changes single tracks (each part plays one sound); `midiDevice`, `speaker` (name or part of it), `testSound`, `lyricSize` (`'s' | 'm' | 'l'`), `theme` (`'dark' | 'light'`), `saveProfile` (name), `deleteProfile` (ID)
    - `parts`: add, remove and customize the song's parts, in both views: `{ remove: ['alto'] }`, `{ restore: ['alto'] }`, `{ add: [{ copyOf: 'soprano', timbre: 'flute' }] }` (the same notes with another sound), `{ change: [{ part: 'part2', name: 'Amy', color: '#38bdf8', position: 1 }] }`, `{ reset: true }`. The song file does not change, and the page remembers this for the song. To silence a part for a moment, use `off`
    - `room`: optional room code override; `password`: for a private room
-2. **`piano_get_state`** — returns live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`). When parts sing different words at the same time, `currentLyric` has them all, with ` / ` between them.
+   - `parts.change` with `hidden: true` collapses the row in place. Use `false` to expand it. This also updates Setup → Tracks without changing the sound. Use `parts.add` with `copyOf` and `jianpu: true` for a separate numbered notation row.
+   - `focusMode` and `scoreHighlights` take booleans in both `piano_control` and `piano_set_view`. Focus mode hides the toolbars on a loaded score. Highlights follow the current measure, sounding notes and sung words.
+2. **`piano_get_state`** — returns `room`, `connectionStatus`, `focusMode`, `scoreHighlights`, `highlightedMeasure`, `highlightedNoteIds`, `highlightedLyrics` and live player state (`loaded`, `title`, `playing`, `paused`, `measure`, `totalMeasures`, `tempoPct`, `transpose`, `bpm`, `keyLabel`, `timeSig`, `tracks`, `view`, `lang`, `profile`, `loop`, `currentLyric`, `nextLyric`). When parts sing different words at the same time, `currentLyric` has them all, with ` / ` between them.
 3. **`piano_set_view`** — switch `view` (`karaoke` | `score`), `lang` (`zh` | `en`), `theme` (`dark` | `light`), or `profile` without restarting playback.
 4. **`piano_list_tracks`** — list all tracks/parts (SATB & piano) with `on` (heard now), mute, solo, volume, and timbre. A part with `removed: true` was taken away.
 5. **`piano_get_measures`** — get measure metadata (bar number, time/key sig, tempo, lyrics) for optional `{ start, end }` so you can locate lyrics or sections before jumping. Parts that sing different words in a bar are separated by ` / `.
@@ -81,6 +83,7 @@ Available MCP tools:
 10. **`karaoke_close_room`** — ends the room for good: deletes its songs and sends everyone out. Organiser's agent only. Call it with no arguments first, tell the user what would be deleted, and call it with `confirm: true` only after they agree.
 11. **`karaoke_mixer`** — the karaoke mixing desk. No arguments: all channels with settings, `instruments`, `plays`, `microphones`, and for each microphone `pitch` (`note`, `cents`, `match`: `'in tune' | 'too high' | 'too low'`). `add`: `[{ instrument, plays }]` (`plays`: `'chords' | 'rhythm' | 'arpeggio' | 'bass' | 'melody' | 'harmony'`) or `[{ microphone: 'default', name }]`; `remove`: ids such as `['added1']`; `channels`: `[{ channel, vol 0–100, pan -100–100, low/mid/high -12–12 dB, reverb 0–100, mute, solo, instrument, plays, octave }]`, where `channel` is an id or a name; `autoBalance`, `pitchGuide`, `reset`. Works in Karaoke view.
 12. **`karaoke_devices`** — several phones and computers playing one song in time, each with its own parts. No arguments: every device with `plays`, `parts`, `output`, `shiftMs`. `devices`: `[{ device, play, parts, output, midiDevice, volume, shiftMs }]`, where `device` is an id, a name or `'main'`. "Amy's phone plays the drums, the laptop the piano over MIDI" is `[{ device: 'Amy', play: true, parts: ['drums'] }, { device: 'Laptop', play: true, parts: ['piano'], output: 'midi' }]`; the main device leaves those parts to them. `parts: ['rest']` is what no other device chose. Play, pause, tempo, key and mix are shared, so change them with the other tools. If a result says `waiting`, ask that device's user to tap its screen once.
+13. **`piano_switch_room`** — move the organiser's main display only when requested. Pass the current `room`, its `organiserKey` as `password` or the organiser connection, and the destination `toRoom` as a string. Keep leading zeros. The response acknowledges the switch request. Check `piano_get_state` in the destination before reporting success. A private room can prompt on the display. Use the destination's credentials for later calls. To control another room without moving the display, just pass `room` with that call.
 
 ### Route 2 — Browser JavaScript fallback (same laptop)
 
@@ -123,6 +126,9 @@ Hash tokens: `play stop pause next prev all solo=<part> jump=<bar> from=<bar> te
 | all together / piano only / voices only | `part: 'all'` · `part: 'piano'` · `part: 'voices'` |
 | built-in audio / laptop speakers | `piano_control({ action: 'play', output: 'audio' })` |
 | tenor as strings | `piano_control({ action: 'status', timbre: 'tenor:strings' })` |
+| hide / show alto on the score | `piano_control({ parts: { change: [{ part: 'alto', hidden: true }] } })` / use `false` to show |
+| enter / exit focus mode | `piano_set_view({ view: 'score', focusMode: true })` / use `false` to exit |
+| highlight the music | `piano_set_view({ scoreHighlights: true })` |
 | score mode | `piano_set_view({ view: 'score' })` |
 | karaoke mode | `piano_set_view({ view: 'karaoke' })` |
 | switch to Chinese / switch to English | `piano_set_view({ lang: 'zh' })` · `piano_set_view({ lang: 'en' })` |

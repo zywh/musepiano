@@ -9,7 +9,7 @@ export const STRINGS = {
     untitledScore: 'Untitled Score',
 
     // Header
-    mcpTitle: 'Connect an AI — click for the QR code',
+    roomLabel: 'Room',
     editRoom: 'Edit room code and press Enter to switch',
     setupBtn: 'Setup',
     langToggleTitle: 'Switch language (中文 / English)',
@@ -498,7 +498,7 @@ export const STRINGS = {
     untitledScore: '未命名乐谱',
 
     // Header
-    mcpTitle: '连接 AI — 点击显示二维码',
+    roomLabel: '房间',
     editRoom: '编辑房间号，按回车键切换房间',
     setupBtn: '设置',
     langToggleTitle: '切换语言（中文 / English）',

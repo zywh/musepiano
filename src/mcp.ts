@@ -28,7 +28,7 @@ const SERVER_INFO = {
 
 const SERVER_INSTRUCTIONS =
   "Controls the live MusePiano choir practice player at https://musepiano.ca. " +
-  "Match the 4-character room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
+  "Match the room code shown in the player header (via ?room=XXXX, X-Piano-Room header, or the optional `room` tool argument; defaults to DEFAULT). " +
   "Combine voice commands into a single `piano_control` call whenever possible. " +
   "To turn single instruments or voices on or off, use its `on` and `off` with their names. " +
   "When someone asks for a new karaoke room (开一个卡拉OK房间), call `karaoke_create_room`, give them its `roomLink`, and pass the new room code with every later call. " +
@@ -38,7 +38,7 @@ const SERVER_INSTRUCTIONS =
 const ROOM_PROP = {
   type: "string",
   description:
-    "Optional room code: the one from karaoke_create_room, or the one of the open musepiano.ca browser tab (shown in the header MCP pill and Setup → Connect AI). Overrides ?room= and X-Piano-Room.",
+    "Current room code shown beside Room in the header or in Setup → Connect AI. Overrides ?room= and X-Piano-Room. To move the display, use piano_switch_room.",
 };
 
 const PASSWORD_PROP = {
@@ -53,10 +53,15 @@ const THEME_PROP = {
   description: "Colour theme of the page on the main display.",
 };
 
+const SCORE_OPTIONS = {
+  focusMode: { type: "boolean", description: "Hide both toolbars on a loaded score, or restore them. Set view to score if needed." },
+  scoreHighlights: { type: "boolean", description: "Highlight the current measure, sounding notes and sung words during playback. Defaults to true." },
+};
+
 const PART_LOOK_PROPS = {
   name: { type: "string", description: "Name to show, up to 40 characters. '' is the usual name again." },
   color: { type: "string", description: "Colour such as '#38bdf8', or 'auto' for the usual one." },
-  hidden: { type: "boolean", description: "Score mode: hide or show this part on the page without changing its sound." },
+  hidden: { type: "boolean", description: "Collapse this part in place (+) or expand it (−) without changing its sound. Synced with Setup → Tracks." },
 };
 
 const LANG_PROP = {
@@ -216,6 +221,7 @@ const TOOLS: McpTool[] = [
         testSound: { type: "boolean", description: "Play a few test notes through the current output." },
         lyricSize: { type: "string", enum: ["s", "m", "l"], description: "Size of the karaoke lyrics on the display." },
         theme: THEME_PROP,
+        ...SCORE_OPTIONS,
         off: {
           type: "array",
           items: { type: "string" },
@@ -267,7 +273,7 @@ const TOOLS: McpTool[] = [
             },
             change: {
               type: "array",
-              description: "New name, colour or place for parts. For sound and volume, use `tracks`.",
+              description: "Change visibility, name, colour or place. Example: [{ part: 'part2', hidden: true }]. For sound and volume, use `tracks`.",
               items: {
                 type: "object",
                 additionalProperties: false,
@@ -290,9 +296,23 @@ const TOOLS: McpTool[] = [
     },
   },
   {
+    name: "piano_switch_room",
+    description: "Move the organiser's main display to the destination in `toRoom`. Requires the current organiserKey as password or organiser connection. Only the display moves. The response confirms the request, not admission. Verify with piano_get_state in the new room. Private rooms may prompt on screen.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["toRoom"],
+      properties: {
+        room: ROOM_PROP,
+        password: PASSWORD_PROP,
+        toRoom: { type: "string", pattern: "^[A-Za-z0-9_-]{1,24}$", description: "Destination code. Keep leading zeros." },
+      },
+    },
+  },
+  {
     name: "piano_get_state",
     description:
-      "Read live player state from the connected musepiano.ca tab: song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view ('karaoke'|'score'), lang ('zh'|'en'), profile, loop, currentLyric (parts that sing different words at the same time are separated by ' / '), nextLyric, and songs (titles of the songs that this page can switch to with piano_load_song `song`).",
+      "Read room, connectionStatus, focusMode, scoreHighlights, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -305,7 +325,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_set_view",
     description:
-      "Switch the player view ('karaoke' | 'score'), UI language ('zh' (Chinese) | 'en' (English)), colour theme ('dark' | 'light'), or apply a rehearsal profile without interrupting playback.",
+      "Switch score focus mode, playback highlights, player view, language, theme or rehearsal profile without interrupting playback.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -317,6 +337,7 @@ const TOOLS: McpTool[] = [
         },
         lang: LANG_PROP,
         theme: THEME_PROP,
+        ...SCORE_OPTIONS,
         profile: {
           type: "string",
           description:
@@ -330,7 +351,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_list_tracks",
     description:
-      "List all tracks/parts (女高/女低/男高/男低/钢琴 SATB & Piano) in the currently loaded choir score with index, name, role, `on` (whether it is heard now), mute, solo, volume, and timbre. Turn them on or off with `on` and `off` of piano_control; add, remove, rename or reorder them with its `parts`. A part with `removed: true` was taken away and can be brought back.",
+      "List all tracks/parts (女高/女低/男高/男低/钢琴 SATB & Piano) in the currently loaded choir score with index, name, order, hidden (collapsed in place), jianpu, role, `on` (whether it is heard now), mute, solo, volume, and timbre. Turn them on or off with `on` and `off` of piano_control; add, remove, rename or reorder them with its `parts`. A part with `removed: true` was taken away and can be brought back.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -750,6 +771,14 @@ async function executeTool(
   let rpcParams: Record<string, unknown> = {};
 
   switch (name) {
+    case "piano_switch_room": {
+      if (typeof rest.toRoom !== "string" || !/^[A-Za-z0-9_-]{1,24}$/.test(rest.toRoom)) {
+        return toolResult("Provide a destination room code of 1–24 letters, digits, underscores or hyphens.", true);
+      }
+      rpcMethod = "switchRoom";
+      rpcParams = { toRoom: rest.toRoom.toUpperCase() };
+      break;
+    }
     case "piano_control": {
       rpcMethod = "applyCommand";
       rpcParams = { action: "status", ...rest };

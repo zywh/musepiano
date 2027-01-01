@@ -15,6 +15,23 @@ export function createFocus({ onSize, lang }) {
   dataset.controls = load('piano.controls') === 'open' ? 'open' : 'closed';
   dataset.keys = load('piano.keys') === 'open' ? 'open' : 'closed';
 
+  // Reading is temporary. Keep the previous toolbar, keyboard and full-screen choices.
+  function setReading(on) {
+    if (on && (dataset.view !== 'score' || dataset.loaded !== 'true' || !$('setup-drawer').hidden)) return;
+    if (on) {
+      dataset.reading = 'true';
+      $('score-container').focus({ preventScroll: true });
+    } else {
+      delete dataset.reading;
+    }
+  }
+  $('view-score').addEventListener('click', (e) => {
+    if (dataset.reading !== 'true' || e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setReading(false);
+  }, true);
+
   const label = (button, key) => {
     button.title = t(key, lang());
     button.setAttribute('aria-label', button.title);
@@ -60,5 +77,5 @@ export function createFocus({ onSize, lang }) {
   document.addEventListener('fullscreenchange', render);
   onSize(SIZES[size]);
   render();
-  return { render, toggleControls, toggleFull };
+  return { render, toggleControls, toggleFull, setReading };
 }

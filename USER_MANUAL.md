@@ -20,6 +20,10 @@ That's it. Everything below is refinement.
 
 One button at the top switches between **Karaoke** and **Score**. Beside it, the output button cycles **Auto → MIDI → Speakers**: **Auto** plays on a MIDI piano/keyboard when one is connected, otherwise through your speakers/headphones.
 
+**Score controls.** Click a part name with **−** to collapse its staff. The name stays in place with a **+** to restore it. This matches **Setup → Tracks** and leaves the sound unchanged. During playback, gold marks the current bar, notes and sung words.
+
+**Focus mode.** Double-click or double-tap the score to hide the toolbars. Tap once or press **Esc** to bring them back. **Shift+F** toggles focus mode. To change rooms, click the number beside **Room** and press **Enter** after editing. **Esc** cancels the edit.
+
 **Large music.** In Score, the page shows the music and one slim bar. **Controls** (or the **H** key) opens the part buttons, key, tempo, the **size** of the music and **Export**; press it again to give the room back to the music. The button with the keys shows or hides the piano keyboard. The button with the four corners (or the **F** key) turns **full screen** on and off, also in Karaoke. iPhones have no full screen for web pages. Each device remembers its choice.
 
 The **?** button at the top opens a short help guide in the page's language.

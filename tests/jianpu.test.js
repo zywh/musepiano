@@ -273,9 +273,13 @@ test('score display buttons follow Setup and can restore the last hidden part in
   button('Copy').onclick();
   assert.deepEqual(changes.pop(), [2, true]);
 
-  renderer.setOptions({ parts: [jianpu], hiddenParts: [staff] });
+  renderer.setOptions({ parts: [jianpu], hiddenParts: [{ ...staff, position: 0 }] });
   assert.equal(button('Copy').getAttribute('aria-expanded'), 'false');
   assert.equal(button('Digits').getAttribute('aria-expanded'), 'true');
+  assert.ok(parseFloat(button('Copy').style.top) < parseFloat(button('Digits').style.top));
+  assert.equal(container.querySelector('.score-part-controls'), null);
+  renderer.setOptions({ hiddenParts: [{ ...staff, position: 1 }] });
+  assert.ok(parseFloat(button('Copy').style.top) > parseFloat(button('Digits').style.top));
   button('Digits').onclick();
   assert.deepEqual(changes.pop(), [1, true]);
 
@@ -286,4 +290,13 @@ test('score display buttons follow Setup and can restore the last hidden part in
   renderer.setOptions({ parts: [staff, jianpu], hiddenParts: [] });
   assert.equal(container.querySelector('.score-part-controls'), null);
   assert.equal(container.querySelectorAll('.score-part-toggle').length, 2);
+  renderer.updatePlayhead({ tick: 10, measure: 1, activeNoteIds: ['a'], playing: true });
+  assert.equal(container.querySelectorAll('.is-active').length, 2);
+  assert.deepEqual(renderer.highlightState().highlightedNoteIds, ['a']);
+  renderer.setHighlights(false);
+  assert.equal(container.querySelectorAll('.is-active').length, 0);
+  assert.equal(renderer.highlightState().highlightedMeasure, null);
+  renderer.setHighlights(true);
+  assert.equal(renderer.highlightState().highlightedMeasure, 1);
+  assert.equal(container.querySelectorAll('.is-active').length, 2);
 });

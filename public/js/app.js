@@ -406,6 +406,7 @@ function setPartHidden(index, hidden) {
 function initScoreRenderer() {
   scoreRenderer = new ScoreRenderer($('score-container'), {
     onPartDisplay: setPartHidden,
+    onFocusRequest: () => focus.setReading(true),
     onMeasureClick: (measureNum) => {
       const st = api.state();
       api.applyCommand({
@@ -592,14 +593,18 @@ function syncScoreOptions(st) {
   if (!scoreRenderer || !currentScore) return;
   const parts = shownParts(st.tracks);
   const lang = currentLang(st);
+  const visible = scoreParts(parts.filter((tr) => !tr.hidden), st.tracks);
+  // Several instruments can share the same staff. Count that staff only once.
+  const displayed = new Set(visible.map((part) => part.displayIndex ?? part.index));
+  const rows = parts.filter((tr) => tr.hidden || displayed.has(tr.index));
   scoreRenderer.setOptions({
     mode: 'staff',
     trackFilter: 'all',
     activeTrackIndices: [],
-    parts: scoreParts(parts.filter((tr) => !tr.hidden), st.tracks),
-    hiddenParts: parts.filter((tr) => tr.hidden).map((tr) => ({
-      index: tr.index, label: scorePartName(tr, lang), color: colors[tr.index],
-    })),
+    parts: visible,
+    hiddenParts: rows.flatMap((tr, position) => tr.hidden ? [{
+      position, index: tr.index, label: scorePartName(tr, lang), color: colors[tr.index],
+    }] : []),
     emptyMessage: t('scoreAllHidden', lang),
     showLyrics: true,
     lang
@@ -1285,6 +1290,7 @@ function renderMcpUi() {
     : status === 'connecting'
       ? t('mcpConnecting', lang, { room })
       : t('mcpReconnecting', lang, { room });
+  $('mcp-connect').setAttribute('aria-label', `${t('roomSettings', lang)} · ${$('drawer-mcp-status').textContent}`);
 
   const roomInput = $('mcp-room-input');
   if (document.activeElement !== roomInput) roomInput.value = room;
@@ -1365,6 +1371,7 @@ function renderState(st) {
   document.body.dataset.loaded = String(!!st.loaded);
   document.body.dataset.measure = String(st.measure || 0);
   document.body.dataset.view = st.view || 'score';
+  if (!st.loaded || st.view === 'karaoke') focus?.setReading(false);
   document.body.dataset.notation = 'staff';
 
   const keyDisplay = formatKeyDisplay(st.keyName || 'C major', lang);
@@ -1872,6 +1879,14 @@ function bindEvents() {
   syncThemeBtns();
 
   focus = createFocus({ onSize: (zoom) => scoreRenderer.setOptions({ zoom }), lang: () => currentLang() });
+  mcp.scoreDisplay = ({ focusMode, scoreHighlights } = {}) => {
+    if (focusMode != null) focus.setReading(focusMode);
+    if (scoreHighlights != null) scoreRenderer.setHighlights(scoreHighlights);
+    return {
+      focusMode: document.body.dataset.reading === 'true',
+      ...scoreRenderer.highlightState(),
+    };
+  };
   $('fullscreen-btn').onclick = focus.toggleFull;
 
   $('part-add').onchange = () => {
@@ -1885,6 +1900,7 @@ function bindEvents() {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape' && karaoke.closeOverlay()) return;
     if (e.key === 'Escape') {
+      focus.setReading(false);
       closeDrawer();
       return;
     }
@@ -1905,7 +1921,8 @@ function bindEvents() {
       e.preventDefault();
       api.applyCommand({ action: 'status', tempoPct: Math.max(40, (api.state().tempoPct || 100) - 5) }, 'ui');
     } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      focus.toggleFull();
+      if (e.shiftKey) focus.setReading(document.body.dataset.reading !== 'true');
+      else focus.toggleFull();
     } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (api.state().view !== 'karaoke' && api.state().loaded) focus.toggleControls();
     } else if (e.key === 'c' || e.key === 'C') {

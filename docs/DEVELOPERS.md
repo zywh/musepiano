@@ -16,7 +16,7 @@ MusePiano is a static web app plus a small Cloudflare Worker:
   - `POST /api/links` and `POST /api/links/file` — list the score files behind a link, and fetch one of them. Both take `{ "url": "…" }` and need the `X-Room-Key` header, which may be empty.
   - `POST /api/rooms/XXXX/join` — what the phone join page asks: checks the password and returns the room key.
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
-- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_close_room`, `karaoke_mixer`, `karaoke_devices`).
+- **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_switch_room`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_close_room`, `karaoke_mixer`, `karaoke_devices`).
 
 There is no account system. A room's queue, songs (at most 30 playing or waiting, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 7 days after the room was last used.
 
@@ -108,7 +108,7 @@ You only need this if you want your own instance — the hosted one at musepiano
 
 ### The room concept
 
-Every open player page displays a short **room code** (header pill `MCP · XXXX`, or Setup → Connect AI). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. An AI can also open a room first with `karaoke_create_room`, and the page then joins it at `https://musepiano.ca/room/XXXX`. Without an open page, nothing plays; the song queue is kept for 7 days.
+Every open player page displays a short **room code** (header pill `Room XXXX`, or Setup → Connect AI). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. An AI can also open a room first with `karaoke_create_room`, and the page then joins it at `https://musepiano.ca/room/XXXX`. Without an open page, nothing plays; the song queue is kept for 7 days.
 
 The page behind the QR code builds each person's address. It adds `&name=` (shown as the singer on songs the agent adds), `&key=` (the room key, needed once the room is private) and, for the organiser, `&host=` (allows changing the room settings). An agent that is already connected can move to another room by passing `room`, and `password` (the password or the room key), with a tool call.
 
@@ -151,9 +151,10 @@ These routes follow the MCP standard and should work, but they are **not persona
 | Tool | What it does |
 |---|---|
 | `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single instruments on and off by name (`on`, `off`); adding, removing, renaming, colouring and reordering parts (`parts`); single tracks, MIDI device, speaker, lyric size, saved profiles |
-| `piano_get_state` | Live player state (loaded song, position, parts, tempo, view, profile, loop, current lyric) |
-| `piano_set_view` | Switch view (karaoke/score), UI language, or profile without restarting playback |
-| `piano_list_tracks` | All parts with on (heard now) / mute / solo / volume / timbre |
+| `piano_get_state` | Live player state including room, connection status, score focus, highlight settings, highlighted measure, note IDs and lyrics |
+| `piano_set_view` | Set view, language, theme, profile, `focusMode` or `scoreHighlights` without restarting playback. The two flags also work in `piano_control`. |
+| `piano_switch_room` | Move the organiser's main display to `toRoom`. HTTP MCP requires organiser access in the source room and acknowledges before disconnecting. Check the destination with `piano_get_state`. WebMCP switches the current tab and reports whether it joined. |
+| `piano_list_tracks` | All parts with order, hidden (collapse in place via `parts.change`), on (heard now) / mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |
 | `piano_load_song` | Load the built-in demo, or a score from a URL (Google Drive, Dropbox and GitHub file links work too), straight into the player; or switch to a song that is already open on the page or in the room (`song`) |
 | `karaoke_queue` | The room's shared queue: list, next, prev, play, add (file, folder or zip URL, file content or demo), browse (list the files behind a URL), top, remove, clear |

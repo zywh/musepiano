@@ -108,6 +108,14 @@ test('the page of lines stands still until the playhead comes to its last line',
   assert.equal(pageTop(1, 0, 2, 2), 0);
 });
 
+test('each wrapped system reserves the same space for collapsed parts at every zoom', () => {
+  const fixedHeight = 3 * 44;
+  for (const zoom of [0.7, 1, 1.5]) {
+    const { scale, rowsShown } = fitPage({ viewW: 1440, viewH: 750, height: 120, zoom, fixedHeight });
+    assert.ok(rowsShown * Math.ceil(scale * 120 + fixedHeight) <= 768);
+  }
+});
+
 test('the music fills the page: more lines where they fit, one larger line otherwise', () => {
   const large = { viewW: 1400, viewH: 740 };
   assert.ok(fitPage({ ...large, height: 240 }).rowsShown >= 2);

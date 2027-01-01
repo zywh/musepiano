@@ -139,6 +139,7 @@
 
 .score-strip-inner > .staff-svg {
   position: absolute;
+  z-index: 1;
   top: 0;
 }
 
@@ -170,28 +171,27 @@
 }
 
 .score-part-controls {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 4px;
+  display: grid;
+  gap: 12px;
+  padding: 8px 4px 16px;
+  overflow: hidden;
 }
 
 .score-part-toggle {
   position: relative;
-  flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.3em;
-  height: 36px;
-  max-width: 100%;
-  padding: 0 8px;
-  border: 1px solid var(--part-color);
-  border-radius: 0.5em;
-  background: color-mix(in srgb, var(--part-color) 18%, var(--field));
-  color: color-mix(in srgb, var(--part-color) var(--part-ink-mix), var(--score-ink));
+  justify-content: space-between;
+  gap: 4px;
+  width: 140px;
+  height: 38px;
+  padding: 0 6px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--part-color) 44%, var(--score-surface));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--part-color) 10%, var(--score-surface));
+  color: color-mix(in srgb, var(--part-color) 32%, var(--score-ink));
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -201,7 +201,18 @@
   white-space: nowrap;
 }
 
-.score-part-toggle b { font-size: 1.15em; }
+.score-part-toggle b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--part-color) 20%, var(--score-surface));
+  color: color-mix(in srgb, var(--part-color) 25%, var(--score-ink));
+  font: 600 17px/1 var(--font);
+}
+
 .score-part-toggle::before {
   content: '';
   position: absolute;
@@ -209,18 +220,37 @@
   transform: translateY(-50%);
   height: 44px;
 }
-.score-part-toggle[aria-expanded="false"] { background: var(--field); }
+
+.score-part-toggle[aria-expanded="false"] {
+  height: 32px;
+  background: var(--score-surface);
+}
+
+.score-part-toggle[aria-expanded="false"]::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 8px);
+  width: var(--rule-width, 100vw);
+  height: 1px;
+  background: color-mix(in srgb, var(--part-color) 26%, var(--line));
+  pointer-events: none;
+}
+
 .score-part-toggle:hover { border-color: currentColor; }
+.score-part-toggle:hover b { background: color-mix(in srgb, var(--part-color) 35%, var(--score-surface)); }
 .score-gutter .score-part-toggle {
   position: absolute;
-  padding: 0 0.2em;
-  border-width: 0.1em;
+  transform: translateY(-50%);
 }
-.score-gutter .score-part-toggle span { flex: 1; }
+@media (max-width: 560px) {
+  .score-part-toggle { padding: 0 4px 0 6px; height: 34px; }
+  .score-part-toggle b { width: 20px; height: 20px; }
+}
 
 .score-playhead {
   position: absolute;
-  z-index: 1;
+  /* Keep the moving line behind the words and noteheads. */
+  z-index: 0;
   top: 24px;
   bottom: 6px;
   left: -1px;
@@ -250,8 +280,8 @@
 }
 
 .staff-measure.is-current .staff-measure-bg {
-  fill: rgba(226, 188, 99, 0.12);
-  stroke: rgba(226, 188, 99, 0.45);
+  fill: color-mix(in srgb, #D6B35B 14%, transparent);
+  stroke: color-mix(in srgb, var(--score-gold) 45%, transparent);
   stroke-width: 1.2;
 }
 
@@ -416,15 +446,16 @@
 
 /* Active sounding note in Staff SVG */
 .staff-note.is-active .staff-notehead {
-  fill: var(--score-gold);
+  fill: #D6B35B;
   stroke: var(--note-edge);
-  filter: drop-shadow(0 0 6px var(--score-gold-glow));
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 3px var(--score-gold-glow));
 }
 
 .staff-note.is-active .staff-notehead.is-hollow {
-  fill: rgba(226, 188, 99, 0.28);
+  fill: var(--score-surface);
   stroke: var(--score-gold);
-  stroke-width: 2.6;
+  stroke-width: 3;
 }
 
 .staff-note.is-active .staff-stem,
@@ -432,8 +463,7 @@
   stroke: var(--score-gold);
 }
 
-.staff-note.is-active .staff-aug-dot,
-.staff-note.is-active .staff-lyric:not([data-verse]) {
+.staff-note.is-active .staff-aug-dot {
   fill: var(--score-gold);
   font-weight: 700;
 }
@@ -503,13 +533,13 @@
 
 .jianpu-note.is-active .jianpu-digit {
   fill: var(--score-gold);
+  font-weight: 900;
   filter: drop-shadow(0 0 5px var(--score-gold-glow));
 }
 
 .jianpu-note.is-active .jianpu-dot,
 .jianpu-note.is-active .jianpu-rhythm-dot,
-.jianpu-note.is-active .jianpu-dash,
-.jianpu-note.is-active .staff-lyric:not([data-verse]) {
+.jianpu-note.is-active .jianpu-dash {
   fill: var(--score-gold);
   font-weight: 700;
 }
@@ -721,6 +751,12 @@
   fill: var(--score-gold);
   font-weight: 700;
 }
-.score-root .is-active .staff-lyric.current-verse {
-  text-decoration: underline;
+.staff-word-bg { display: none; }
+.score-root:not(.hide-lyrics) .is-active .staff-word-bg:has(+ .staff-lyric:is(:not([data-verse]), .current-verse)) {
+  display: block;
+  fill: #D6B35B;
+}
+.score-root .is-active .staff-lyric:is(:not([data-verse]), .current-verse) {
+  fill: #1B1B1B;
+  font-weight: 700;
 }

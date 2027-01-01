@@ -35,6 +35,16 @@ export function sanitizeRoom(raw) {
   return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
 }
 
+function destination(code) {
+  if (typeof code !== 'string' || !/^[a-zA-Z0-9_-]{1,24}$/.test(code)) throw new Error('Provide a valid destination room code.');
+  return sanitizeRoom(code);
+}
+
+const scoreOptions = {
+  focusMode: { type: 'boolean', description: 'Hide the toolbars on a loaded score, or restore them without interrupting playback.' },
+  scoreHighlights: { type: 'boolean', description: 'Highlight the current measure, sounding notes and sung words in the score.' },
+};
+
 function randomRoom() {
   let out = '';
   for (let i = 0; i < 4; i++) {
@@ -105,6 +115,8 @@ function formatCommandSummary(method, params, state) {
   if (p.off?.length) bits.push(`${lang === 'zh' ? '关' : 'Off'}: ${[p.off].flat().join(', ')}`);
   if (p.on?.length) bits.push(`${lang === 'zh' ? '开' : 'On'}: ${[p.on].flat().join(', ')}`);
   if (p.parts) bits.push(lang === 'zh' ? '声部' : 'Parts');
+  if (p.focusMode != null) bits.push(lang === 'zh' ? '专注模式' : 'Focus mode');
+  if (p.scoreHighlights != null) bits.push(lang === 'zh' ? '乐谱高亮' : 'Score highlights');
   if (p.mixer) bits.push(t('mixer', lang));
   if (p.output) bits.push(`${lang === 'zh' ? '输出' : 'Output'}: ${p.output}`);
   if (p.click != null) bits.push(p.click ? (lang === 'zh' ? '开节拍器' : 'Click On') : (lang === 'zh' ? '关节拍器' : 'Click Off'));
@@ -531,6 +543,9 @@ export class McpClient {
 
     if (method === 'applyCommand' || method === 'setView') {
       const { by, ...cmd } = params || {};
+      for (const key of Object.keys(scoreOptions)) {
+        if (key in cmd && typeof cmd[key] !== 'boolean') throw new Error(`${key} must be true or false.`);
+      }
       let sawCommandEvent = false;
       const listener = () => { sawCommandEvent = true; };
       window.addEventListener('piano:command', listener);
@@ -546,7 +561,9 @@ export class McpClient {
           detail: { cmd, summary, source: by ? `member:${by}` : 'mcp' }
         }));
       }
-      return { result, summary };
+      const display = this.scoreDisplay?.(cmd);
+      if (cmd.focusMode && !display?.focusMode) throw new Error('Load a score, open score view and close Setup before entering focus mode.');
+      return { result: { ...result, ...display, room: this.room, connectionStatus: this.status }, summary };
     }
 
     if (method === 'device') {
@@ -559,7 +576,7 @@ export class McpClient {
     }
 
     if (method === 'getState') {
-      const result = { ...api.state(), songs: this.songTitles() };
+      const result = { ...api.state(), ...this.scoreDisplay?.(), room: this.room, connectionStatus: this.status, songs: this.songTitles() };
       return { result, summary: formatCommandSummary(method, params, result) };
     }
 
@@ -615,6 +632,14 @@ export class McpClient {
   async _handleRpc(msg) {
     const { id, method, params } = msg;
     try {
+      if (method === 'switchRoom') {
+        const room = destination(params.toRoom);
+        const switching = room !== this.room;
+        // Acknowledge on the old socket before setRoom closes it. Joining can require a password.
+        this._send({ type: 'response', id, ok: true, result: { fromRoom: this.room, room, switching } });
+        if (switching) this.setRoom(room);
+        return;
+      }
       const { result, summary } = await this._dispatchRpcMethod(method, params);
       delete result?.timbres; // Long, and karaoke_mixer lists them for whoever needs them
       this._recordLog(method, summary, true);
@@ -636,6 +661,7 @@ export class McpClient {
         inputSchema: {
           type: 'object',
           properties: {
+            ...scoreOptions,
             action: { type: 'string', enum: ['play', 'pause', 'stop', 'next', 'prev', 'status'] },
             part: { type: 'string' },
             measure: { type: 'number' },
@@ -654,7 +680,17 @@ export class McpClient {
             clearLoop: { type: 'boolean' },
             off: { type: 'array', items: { type: 'string' }, description: "Instruments or voices to turn off, by name; 'all' for everything." },
             on: { type: 'array', items: { type: 'string' }, description: 'Instruments or voices to turn on, by name. Applied after off.' },
-            parts: { type: 'object', description: "Parts of the song: { remove: [names], restore: [names], add: [{ copyOf, timbre, name, color }], change: [{ part, name, color, position }], reset: true }." },
+            parts: {
+              type: 'object', description: 'Edit parts without changing the song file. Use hidden to collapse or expand without muting.',
+              properties: {
+                change: { type: 'array', items: { type: 'object', required: ['part'], properties: {
+                  part: { type: 'string' }, hidden: { type: 'boolean' }, position: { type: 'integer' }, name: { type: 'string' }, color: { type: 'string' }
+                } } },
+                add: { type: 'array', items: { type: 'object', description: '{ copyOf, jianpu, hidden, timbre, name, color }' } },
+                remove: { type: 'array', items: { type: 'string' } },
+                restore: { type: 'array', items: { type: 'string' } }, reset: { type: 'boolean' }
+              }
+            },
             drum: { type: 'boolean', description: 'Karaoke drum track on or off.' },
             drumKit: { type: 'string', enum: ['acoustic', 'electronic'] },
             drumStyle: { type: 'string', enum: ['auto', 'ballad', 'pop', 'rock', 'disco', 'bossa', 'swing'] },
@@ -683,16 +719,29 @@ export class McpClient {
       },
       {
         name: 'piano_get_state',
-        description: 'Get live choir player state including loaded song, measure, tempo, key, tracks, view, lang, and lyrics.',
+        description: 'Read room, connectionStatus, song, measure, tempo, key, tracks, view, language, lyrics, focusMode, scoreHighlights, highlightedMeasure, highlightedNoteIds and highlightedLyrics.',
         inputSchema: { type: 'object', properties: {} },
         execute: async () => (await this._dispatchRpcMethod('getState', {})).result
       },
       {
+        name: 'piano_switch_room',
+        description: 'Switch this tab to a different room. A private room may ask for its password on this page.',
+        inputSchema: { type: 'object', required: ['toRoom'], properties: { toRoom: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,24}$' } } },
+        execute: async ({ toRoom }) => {
+          const room = destination(toRoom);
+          const fromRoom = this.room;
+          if (room !== fromRoom) this.setRoom(room);
+          const joined = await this.whenInRoom(6000);
+          return { fromRoom, room, joined: joined && this.room === room };
+        }
+      },
+      {
         name: 'piano_set_view',
-        description: 'Switch view (karaoke/score), language (zh/en), colour theme (dark/light), or apply a profile.',
+        description: 'Switch view, focus mode, score highlights, language, colour theme or profile.',
         inputSchema: {
           type: 'object',
           properties: {
+            ...scoreOptions,
             view: { type: 'string', enum: ['karaoke', 'score'] },
             lang: { type: 'string', enum: ['zh', 'en'] },
             theme: { type: 'string', enum: ['dark', 'light'] },
@@ -703,7 +752,7 @@ export class McpClient {
       },
       {
         name: 'piano_list_tracks',
-        description: 'List all tracks/voice parts with on (heard now), mute, solo, volume, and timbre.',
+        description: 'List parts with order, hidden (collapsed in the score), jianpu, on (heard now), mute, solo, volume and timbre.',
         inputSchema: { type: 'object', properties: {} },
         execute: async () => (await this._dispatchRpcMethod('listTracks', {})).result
       },

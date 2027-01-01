@@ -1,5 +1,12 @@
 /* The score view gives its room to the music: controls and keyboard open on request (js/focus.js). */
 
+.score-container { touch-action: manipulation; }
+body[data-reading="true"] {
+  .topbar, .transport-bar, .score-toolbar, .kb-dock, .score-header,
+  .room-status[data-status="connected"] { display: none !important; }
+  .score-container { padding: 8px; }
+}
+
 .view-tools { display: flex; align-items: center; gap: 8px; flex: none; }
 .tool-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;

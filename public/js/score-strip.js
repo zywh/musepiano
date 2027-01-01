@@ -144,16 +144,17 @@ export function pageTop(line, top, rows, count) {
  * The size of the music, and how many lines of it fill the page. `height` is that of one line with all its parts,
  * in staff units; `viewW` and `viewH` are the room in pixels.
  */
-export function fitPage({ viewW, viewH, height, zoom = 1 }) {
+export function fitPage({ viewW, viewH, height, zoom = 1, fixedHeight = 0 }) {
   // As large as the width suggests, but small enough to show all parts at once if that stays readable.
-  const fits = Math.max(0.8, viewH / height);
+  // Collapsed parts keep their touch targets even when the score is scaled down.
+  const fits = Math.max(0.8, (viewH - fixedHeight) / height);
   let scale = zoom * Math.min(Math.max(1, Math.min(1.35, viewW / 1040)), fits);
   // Music that leaves room below goes on in more lines. A little smaller is fine when one more line fits then.
   const linesH = viewH + 18; // Lines have no scrollbar below them
-  const more = Math.ceil(linesH / (height * scale));
-  const smaller = (linesH / more - 1) / height;
+  const more = Math.ceil(linesH / (height * scale + fixedHeight));
+  const smaller = (linesH / more - fixedHeight - 1) / height;
   if (more > 1 && smaller >= scale * 0.85) scale = Math.min(scale, smaller);
-  const rowsShown = Math.max(1, Math.floor(linesH / Math.ceil(height * scale)));
+  const rowsShown = Math.max(1, Math.floor(linesH / Math.ceil(height * scale + fixedHeight)));
   // A single line may grow into the room that is left.
   if (rowsShown === 1) scale = Math.max(scale, zoom * Math.min(Math.max(1, Math.min(1.8, viewW / 860)), fits));
   return { scale, rowsShown };

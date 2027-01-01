@@ -8,6 +8,7 @@ import { breakLines, fitPage, lastAt, layoutStrip, pageStart, pageTick, pageTop,
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COMPACT_MAX_WIDTH = 560;
+const COLLAPSED_PX = 44;
 const HANDS_OFF_MS = 4000; // How long the score waits before it follows again after someone scrolled it
 const STAFF_BOTTOM = { bass: 18 };
 
@@ -159,8 +160,15 @@ function pickClef(track) {
 
 const LYRIC_STEP = 19;
 
-function drawWords(group, x, y, rows) {
+function drawWords(group, x, y, rows, live) {
   for (const { verse, text } of rows) {
+    if (live) {
+      const width = lyricWidth(text) + 8;
+      group.appendChild(svgEl('rect', {
+        x: x - width / 2, y: y + verse * LYRIC_STEP - 13,
+        width, height: 17, rx: 4, class: 'staff-word-bg',
+      }));
+    }
     group.appendChild(svgEl('text', {
       x, y: y + verse * LYRIC_STEP, 'text-anchor': 'middle', class: 'staff-lyric',
       'data-verse': rows.length > 1 ? verse + 1 : null,
@@ -407,7 +415,7 @@ function drawStaffLines(parent, x1, x2, staffTop) {
  * A part that is shown alone leaves room below it, so its music continues there in more lines, as on paper.
  */
 export class ScoreRenderer {
-  constructor(containerEl, { onMeasureClick, onPartDisplay } = {}) {
+  constructor(containerEl, { onMeasureClick, onPartDisplay, onFocusRequest } = {}) {
     this.container = containerEl;
     this.onMeasureClick = onMeasureClick || null;
     this.onPartDisplay = onPartDisplay;
@@ -428,6 +436,7 @@ export class ScoreRenderer {
     this._mounted = new Map(); // Bar index -> { svg, group, notes }
     this._noteEls = new Map();
     this._activeNoteIds = new Set();
+    this._highlights = true;
     this._currentMeasure = null;
     this._tick = 0; // Playhead, as a moment on the page
     this._playing = false;
@@ -437,9 +446,22 @@ export class ScoreRenderer {
       // The score moves while it plays, so a press can end on another note or bar than it began on.
       const m = Number(this._pressed ?? e.target?.closest?.('[data-measure]')?.dataset.measure ?? NaN);
       this._pressed = null;
-      if (!Number.isFinite(m) || !this.onMeasureClick) return;
-      this._handsOffUntil = 0;
-      this.onMeasureClick(m);
+      const seek = () => {
+        if (!Number.isFinite(m) || !this.onMeasureClick) return;
+        this._handsOffUntil = 0;
+        this.onMeasureClick(m);
+      };
+      if (!onFocusRequest) return seek();
+      // Wait for a second click or tap before seeking. A track button has its own action.
+      clearTimeout(this._tap?.timer);
+      if (e.target.closest('button')) { this._tap = null; return; }
+      const { clientX: x, clientY: y } = e;
+      if (this._tap && Math.hypot(x - this._tap.x, y - this._tap.y) < 24) {
+        this._tap = null;
+        onFocusRequest();
+        return;
+      }
+      this._tap = { x, y, timer: setTimeout(() => { this._tap = null; seek(); }, 300) };
     };
     this._onPress = (e) => { this._pressed = e.target?.closest?.('[data-measure]')?.dataset.measure ?? null; };
     this.container?.addEventListener('pointerdown', this._onPress);
@@ -453,6 +475,8 @@ export class ScoreRenderer {
   }
 
   setScore(scoreData) {
+    clearTimeout(this._tap?.timer);
+    this._tap = null;
     // The same score comes again after a key change: stay where we are.
     if (this.score !== (scoreData || null)) {
       this._activeNoteIds.clear();
@@ -501,16 +525,46 @@ export class ScoreRenderer {
     if (prev.zoom !== next.zoom) this._fit();
   }
 
+  setHighlights(enabled) {
+    this._highlights = enabled;
+    for (const { group, number } of this._mounted.values()) {
+      group.classList.toggle('is-current', enabled && number === this._currentMeasure);
+    }
+    for (const id of this._activeNoteIds) {
+      this._noteEls.get(id)?.forEach((el) => el.classList.toggle('is-active', enabled));
+    }
+  }
+
+  highlightState() {
+    const visible = this._highlights && this._strip && this.container.clientWidth > 0;
+    const words = visible ? this._root.querySelectorAll('.is-active .staff-lyric:not([data-verse]), .is-active .staff-lyric.current-verse') : [];
+    return {
+      scoreHighlights: this._highlights,
+      highlightedMeasure: visible ? this._currentMeasure : null,
+      highlightedNoteIds: visible ? [...this._activeNoteIds].filter(id => this._noteEls.has(id)) : [],
+      highlightedLyrics: [...new Set(Array.from(words, (word) => word.textContent))],
+    };
+  }
+
   updatePlayhead({ tick, measure, activeNoteIds = [], playing = false } = {}) {
     const nextIds = new Set(activeNoteIds.map(String));
-    for (const id of this._activeNoteIds) if (!nextIds.has(id)) this._noteEls.get(id)?.forEach((el) => el.classList.remove('is-active'));
-    for (const id of nextIds) if (!this._activeNoteIds.has(id)) this._noteEls.get(id)?.forEach((el) => el.classList.add('is-active'));
+    if (this._highlights) {
+      // Several notes can share a chord and its word. Keep them lit until the last note ends.
+      let released = false;
+      for (const id of this._activeNoteIds) if (!nextIds.has(id)) {
+        this._noteEls.get(id)?.forEach((el) => el.classList.remove('is-active'));
+        released = true;
+      }
+      for (const id of nextIds) if (released || !this._activeNoteIds.has(id)) {
+        this._noteEls.get(id)?.forEach((el) => el.classList.add('is-active'));
+      }
+    }
     this._activeNoteIds = nextIds;
 
     const mNum = measure != null ? Number(measure) : null;
     if (mNum !== this._currentMeasure) {
       this._currentMeasure = mNum;
-      for (const { group, number } of this._mounted.values()) group.classList.toggle('is-current', number === mNum);
+      for (const { group, number } of this._mounted.values()) group.classList.toggle('is-current', this._highlights && number === mNum);
     }
 
     if (!this.score?.measures?.length) return;
@@ -531,6 +585,7 @@ export class ScoreRenderer {
   }
 
   destroy() {
+    clearTimeout(this._tap?.timer);
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
     this.container?.removeEventListener('pointerdown', this._onPress);
@@ -686,6 +741,7 @@ export class ScoreRenderer {
           : y + Math.max(24, 6 - barTop + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
         y = staffTop + (bounds.lyrics ? lyricY + (bounds.lyrics - 1) * LYRIC_STEP + (compact ? 4 : 10) : barBottom + (compact ? 4 : 10));
         return {
+          endY: y,
           staffTop,
           lyricY,
           barTop,
@@ -708,6 +764,7 @@ export class ScoreRenderer {
         : y + Math.max(32, 6 - bounds.top + (ti === 0 ? 14 : 0)); // The first row also clears the bar numbers
       y = staffTop + (bounds.lyrics ? lyricY + (bounds.lyrics - 1) * LYRIC_STEP + (compact ? 4 : 10) : Math.max(compact ? clefBottom + 4 : 52, bounds.bottom + (compact ? 4 : 8)));
       return {
+        endY: y,
         staffTop,
         lyricY,
         lineTop: staffTop,
@@ -757,16 +814,48 @@ export class ScoreRenderer {
 
   _layoutGutter(compact) {
     const s = this._strip;
-    s.labels = s.tracks.length > 1
-      ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), s.lightPaper ? 116 : compact ? 44 : 92)) : [];
-    const minWidth = this.onPartDisplay ? (s.hasJianpu ? 80 : 66) / s.scale : 22;
-    s.pillW = Math.max(minWidth, ...s.labels.map((label) => Math.ceil(label.width) + 10));
-    s.staffX = s.labels.length ? s.pillW + 16 : 10;
+    if (this.onPartDisplay) {
+      const names = s.controls.map(({ track }) => scorePartName(track, this.options.lang));
+      const width = Math.max(...names.map((name) => lyricWidth(name) * 1.15 + 48));
+      s.pillW = Math.max(96, Math.min(compact ? 110 : 172, Math.ceil(width))) / s.scale;
+      s.staffX = s.pillW + 16;
+    } else {
+      s.labels = s.tracks.length > 1
+        ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), s.lightPaper ? 116 : compact ? 44 : 92)) : [];
+      s.pillW = Math.max(22, ...s.labels.map((label) => Math.ceil(label.width) + 10));
+      s.staffX = s.labels.length ? s.pillW + 16 : 10;
+    }
     const staffGutter = s.hasStaff ? 36 + Math.max(...s.keys.map(Math.abs)) * 9.5 + 6 : 0;
     const jianpuGutter = s.hasJianpu
       ? Math.max(40, ...s.keys.map((k, i) => formatJianpuKey(k, s.modes[i]).length * 6.8 + 14))
       : 0;
     s.gutterUnits = s.staffX + Math.max(staffGutter, jianpuGutter);
+  }
+
+  // Keep collapsed parts out of the musical events, but reserve their original
+  // positions in each system. Always start from the unscaled score on resize.
+  _placeParts() {
+    const s = this._strip;
+    const step = COLLAPSED_PX / s.scale;
+    const slots = s.tracks.map((track, i) => ({ track, row: s.musicRows[i] }));
+    for (const track of this.options.hiddenParts) slots.splice(track.position ?? slots.length, 0, { track });
+    let offset = 0, end = 4;
+    s.rows = [];
+    s.controls = slots.map(({ track, row }) => {
+      if (!row) {
+        const y = end + offset + step / 2;
+        offset += step;
+        return { track, y, hidden: true };
+      }
+      end = row.endY;
+      s.rows.push({
+        ...row, staffTop: row.staffTop + offset,
+        lineTop: row.lineTop + offset, lineBottom: row.lineBottom + offset,
+      });
+      return { track, y: row.pillY + 12 + offset, hidden: false };
+    });
+    s.height = s.musicHeight + offset;
+    s.leading = s.rows[0].staffTop - s.musicRows[0].staffTop;
   }
 
   _partButton(track, hidden) {
@@ -804,10 +893,8 @@ export class ScoreRenderer {
     this._root = root;
     this.container.appendChild(root);
 
-    // A single part wraps across lines and has no name in the gutter.
-    if (this.onPartDisplay && (this.options.hiddenParts.length || tracks.length === 1)) {
+    if (this.onPartDisplay && !tracks.length && this.options.hiddenParts.length) {
       const controls = htmlEl('div', 'score-part-controls');
-      if (tracks.length === 1) controls.append(this._partButton(tracks[0], false));
       for (const part of this.options.hiddenParts) controls.append(this._partButton(part, true));
       root.append(controls);
     }
@@ -821,6 +908,8 @@ export class ScoreRenderer {
       root.appendChild(htmlEl('div', 'score-empty', emptyMsg));
     } else {
       this._strip = this._buildStrip(tracks, true);
+      this._strip.musicRows = this._strip.rows;
+      this._strip.musicHeight = this._strip.height;
       root.appendChild(this._renderHeader(score, measures, tracks));
       this._fit();
     }
@@ -876,9 +965,9 @@ export class ScoreRenderer {
     const css = getComputedStyle(box);
     const viewW = Math.floor(box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) - 2;
     const header = this._root.querySelector('.score-header');
-    const controlsH = this._root.querySelector('.score-part-controls')?.offsetHeight || 0;
-    const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - controlsH - 30;
-    const { scale, rowsShown } = fitPage({ viewW, viewH, height: s.height, zoom: this.options.zoom });
+    const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - 30;
+    const fixedHeight = this.options.hiddenParts.length * COLLAPSED_PX;
+    const { scale, rowsShown } = fitPage({ viewW, viewH, height: s.musicHeight, zoom: this.options.zoom, fixedHeight });
     // A few pixels more or less, such as a lyric in another script, must not resize the music while someone reads it.
     const sameRoom = s.viewW === viewW && s.zoom === this.options.zoom && Math.abs(s.viewH - viewH) <= 12;
     if (sameRoom || (s.viewW === viewW && s.scale === scale && s.rowsFit === rowsShown)) return;
@@ -893,6 +982,7 @@ export class ScoreRenderer {
     this._mounted.clear();
     this._noteEls.clear();
 
+    if (this.onPartDisplay) this._placeParts();
     this._layoutGutter(compact);
     s.gutterW = Math.round(s.gutterUnits * scale);
     const width = s.gutterW + Math.ceil(s.layout.width * scale) + 16;
@@ -998,12 +1088,12 @@ export class ScoreRenderer {
     svg.style.left = `${x + left}px`;
     svg.style.top = `${y}px`;
     const { number } = this.score.measures[i];
-    group.classList.toggle('is-current', number === this._currentMeasure);
+    group.classList.toggle('is-current', this._highlights && number === this._currentMeasure);
     for (const [id, el] of notes) {
       let set = this._noteEls.get(id);
       if (!set) this._noteEls.set(id, (set = new Set()));
       set.add(el);
-      if (this._activeNoteIds.has(id)) el.classList.add('is-active');
+      if (this._highlights && this._activeNoteIds.has(id)) el.classList.add('is-active');
     }
     markVerse(svg, this._pass || 1);
     this._mounted.set(i, { svg, group, notes, number });
@@ -1020,8 +1110,9 @@ export class ScoreRenderer {
 
     const title = this.options.lang === 'zh' ? `跳转到第 ${m.number} 小节` : `Jump to measure ${m.number}`;
     const group = svgEl('g', { class: 'staff-measure', 'data-measure': m.number, 'aria-label': title });
+    if (s.leading) group.setAttribute('transform', `translate(0 ${s.leading})`);
     group.appendChild(svgEl('title', {}, title));
-    group.appendChild(svgEl('rect', { x: 1, y: 4, width: width - 2, height: s.height - 10, rx: 6, class: 'staff-measure-bg' }));
+    group.appendChild(svgEl('rect', { x: 1, y: 4, width: width - 2, height: s.height - (s.leading || 0) - 10, rx: 6, class: 'staff-measure-bg' }));
     group.appendChild(svgEl('text', { x: 6, y: 20, class: 'staff-bar-num' }, String(m.number)));
     const { endings, segno, coda, toCoda, fine, jump } = m.marks || {};
     const newEnding = endings && String(endings) !== String(prev?.marks?.endings);
@@ -1108,15 +1199,13 @@ export class ScoreRenderer {
     const s = this._strip;
     const gutter = htmlEl('div', 'score-gutter');
     gutter.style.width = `${Math.round(s.gutterUnits * scale)}px`;
-    if (this.onPartDisplay) s.labels.forEach((label, i) => {
-      const button = this._partButton(s.tracks[i], false);
-      // Fit the minus and padding inside the existing name plate.
-      const size = Math.min(label.size, s.pillW / (label.width / label.size + 2));
+    if (this.onPartDisplay) s.controls.forEach(({ track, y, hidden }) => {
+      const button = this._partButton(track, hidden);
       Object.assign(button.style, {
-        left: `${4 * scale}px`, top: `${s.rows[i].pillY * scale}px`,
-        width: `${s.pillW * scale}px`, height: `${24 * scale}px`,
-        fontSize: `${Math.max(10, size * scale)}px`,
+        left: `${4 * scale}px`, top: `${y * scale}px`,
+        width: `${s.pillW * scale}px`,
       });
+      if (hidden) button.style.setProperty('--rule-width', `${Math.max(0, s.viewW - (s.pillW + 4) * scale - 24)}px`);
       gutter.append(button);
     });
     return gutter;
@@ -1144,7 +1233,7 @@ export class ScoreRenderer {
     s.rows.forEach(({ staffTop, clef, color, jianpu, lineTop, lineBottom, pillY }, ti) => {
       const g = svgEl('g', { class: jianpu ? 'staff-track jianpu-track' : 'staff-track' });
       if (!s.lightPaper) g.style.setProperty('--part-color', color);
-      const label = s.labels[ti];
+      const label = s.labels?.[ti];
       if (label && !this.onPartDisplay) {
         g.appendChild(svgEl('title', {}, scorePartName(s.tracks[ti], this.options.lang)));
         const pillAttrs = { x: 4, y: pillY, width: s.pillW, height: 24, rx: 6, class: 'staff-part-pill' };
@@ -1308,7 +1397,7 @@ export class ScoreRenderer {
         const dx = x + (span * d) / (dur.dashes + 1);
         noteG.appendChild(svgEl('text', { x: dx, y: -1, 'text-anchor': 'middle', class: 'jianpu-dash' }, '—'));
       }
-      drawWords(noteG, x, bounds.lyricY, words);
+      drawWords(noteG, x, bounds.lyricY, words, !this._strip?.lightPaper);
 
       parent.appendChild(noteG);
     }
@@ -1550,7 +1639,7 @@ export class ScoreRenderer {
         }
       }
 
-      drawWords(noteG, x, bounds.lyricY, words);
+      drawWords(noteG, x, bounds.lyricY, words, !this._strip?.lightPaper);
 
       parent.appendChild(noteG);
     }

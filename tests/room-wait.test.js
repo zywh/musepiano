@@ -27,3 +27,38 @@ test('files do not wait for a private room or beyond the time limit', async () =
   assert.equal(await waiting, false);
   assert.equal(await page().whenInRoom(5), false);
 });
+
+test('MCP acknowledges the room change on the source connection and keeps leading zeros', async () => {
+  const events = [];
+  const client = page({
+    room: 'HOME',
+    _send(message) { events.push(message); },
+    setRoom(room) { events.push(room); },
+    _recordLog() {},
+  });
+  const switchRoom = (toRoom) => client._handleRpc({ id: '1', method: 'switchRoom', params: { toRoom } });
+  await switchRoom('00ab');
+  assert.deepEqual(events, [
+    { type: 'response', id: '1', ok: true, result: { fromRoom: 'HOME', room: '00AB', switching: true } },
+    '00AB',
+  ]);
+  events.length = 0;
+  await switchRoom('invalid code');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].ok, false);
+});
+
+test('MCP view commands and state reads report the same score display', async () => {
+  const state = { focusMode: false, scoreHighlights: true };
+  const client = page({
+    room: '0123', status: 'connected', songTitles: () => [],
+    player: { state: () => ({ view: 'score' }), applyCommand: async () => ({ view: 'score' }) },
+    scoreDisplay(cmd = {}) { return Object.assign(state, cmd); },
+  });
+  const { result } = await client._dispatchRpcMethod('applyCommand', { focusMode: true, scoreHighlights: false });
+  const read = (await client._dispatchRpcMethod('getState')).result;
+  assert.equal(result.focusMode, true);
+  assert.equal(result.scoreHighlights, false);
+  assert.deepEqual(read, { ...result, songs: [] });
+  await assert.rejects(client._dispatchRpcMethod('applyCommand', { focusMode: 'false' }), /focusMode must be true or false/);
+});
