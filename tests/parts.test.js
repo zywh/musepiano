@@ -208,8 +208,12 @@ test('hidden controls display independently of mute, solo, soundAlone and persis
   const player = await open();
   assert.equal(isCustomized(player.state().tracks), false);
 
+  assert.equal(player.state().tracks[3].hidden, true);
+  assert.equal(player.state().tracks[3].on, true);
+  await parts(player, { change: [{ part: 'piano', hidden: false }] });
+  assert.equal((await open()).state().tracks[3].hidden, false);
   await parts(player, { change: [{ part: 'piano', hidden: true }] });
-  assert.equal(isCustomized(player.state().tracks), true);
+  assert.equal(isCustomized(player.state().tracks), false);
   let tr = player.state().tracks[3];
   assert.equal(tr.hidden, true);
   assert.equal(tr.mute, false);
@@ -367,4 +371,12 @@ test('play early returns emit piano:notice with updated guidance', async () => {
     globalThis.window = oldWindow;
     Object.defineProperty(globalThis, 'navigator', { value: oldNav, configurable: true });
   }
+});
+
+test('voice-first display keeps accompaniment audible and instrumental scores visible', async () => {
+  const mixed = await open({ names: ['女高音', '男低音', 'Piano', 'Violin', 'Drums'] });
+  assert.deepEqual(mixed.state().tracks.map(t => t.hidden), [false, false, true, true, true]);
+  assert.ok(mixed.state().tracks.every(t => !t.mute));
+  const ensemble = await open({ names: ['Piano', 'Violin', 'Cello'] });
+  assert.ok(ensemble.state().tracks.every(t => !t.hidden && !t.mute));
 });

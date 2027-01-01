@@ -2,6 +2,13 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.27.0 - 2027-01-01
+
+### Changed
+
+- Song and track settings share one tab. The metronome is beside the presets. The demo buttons, repeat controls and Quiet Guide preset were removed from Setup.
+- Choir scores start with accompaniment staves collapsed. Instruments still play. Expand a staff with + and the browser remembers the choice. Instrumental scores stay fully visible.
+
 ## 1.26.0 - 2027-01-01
 
 ### Added

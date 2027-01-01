@@ -1900,16 +1900,6 @@ body[data-lyric-size="l"] .ly-next {
   font-variant-numeric: tabular-nums;
 }
 
-.set-loop {
-  gap: 6px;
-}
-
-.set-loop > .input {
-  width: 56px;
-  padding: 0 6px;
-  text-align: center;
-}
-
 .button-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

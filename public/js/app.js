@@ -1407,8 +1407,7 @@ function setDrawerTab(tabName) {
 let drawerOpened = false;
 
 function openDrawer(tabName) {
-  // The first time, show what helps next: the parts of the open song, or a way to open one.
-  if (tabName || !drawerOpened) setDrawerTab(tabName || (api.state().loaded ? 'tracks' : 'song'));
+  if (tabName || !drawerOpened) setDrawerTab(tabName || 'song');
   drawerOpened = true;
   $('drawer-backdrop').hidden = false;
   $('setup-drawer').hidden = false;
@@ -1526,12 +1525,6 @@ function renderState(st) {
     $('prog-loop').style.left = `${Math.max(0, leftPct)}%`;
     $('prog-loop').style.width = `${Math.min(100 - leftPct, Math.max(2, widthPct))}%`;
   }
-  if (loop && loop.start && document.activeElement !== $('la')) $('la').value = String(loop.start);
-  if (loop && loop.end && document.activeElement !== $('lb')) $('lb').value = String(loop.end);
-  $('loop-clear').hidden = !loop?.enabled;
-  $('la').max = String(totM);
-  $('lb').max = String(totM);
-
   $('click').checked = !!st.click;
 
   // Dynamic Part Pills, Tracks & Keyboard Legend
@@ -1691,8 +1684,6 @@ function bindEvents() {
     e.preventDefault();
     location.href = `/room/${sanitizeRoom($('empty-join-code').value)}`;
   };
-  $('drawer-demo-btn').onclick = () => openDemo('en');
-  $('drawer-demo-zh-btn').onclick = () => openDemo('zh');
 
   // Open from a link
   const openLinkDialog = () => {
@@ -1885,21 +1876,13 @@ function bindEvents() {
   document.querySelectorAll('[data-preset]').forEach(btn => {
     btn.onclick = () => {
       const p = btn.dataset.preset;
-      if (p === 'karaoke') api.karaokeLevels();
-      else api.applyCommand({ action: 'status', part: p }, 'ui');
+      api.applyCommand({ action: 'status', part: p }, 'ui');
     };
   });
 
   $('click').onchange = (e) => api.applyCommand({ action: 'status', click: e.target.checked }, 'ui');
 
-  // A-B Loop controls
-  $('loop-apply').onclick = () => {
-    const start = Math.max(1, parseInt($('la').value, 10) || 1);
-    const end = Math.max(start, parseInt($('lb').value, 10) || start);
-    api.applyCommand({ action: 'status', loopStart: start, loopEnd: end }, 'ui');
-  };
   const clearLoop = () => api.applyCommand({ action: 'status', clearLoop: true }, 'ui');
-  $('loop-clear').onclick = clearLoop;
   $('loop-badge-clear').onclick = clearLoop;
 
   // Export music sheet dialog

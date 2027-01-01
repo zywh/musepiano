@@ -10,12 +10,12 @@ const HELP = {
     changes: 'What changed',
     sections: [
       ['Start here', `<ol>
-        <li><b>Offline scores.</b> In Safari, use Share → Add to Home Screen. Open MusePiano from the new icon while online. Add files there, or open a room score and use Setup → Song → Offline scores → Save current score. Each device has its own library.</li>
+        <li><b>Offline scores.</b> In Safari, use Share → Add to Home Screen. Open MusePiano from the new icon while online. Add files there, or open a room score and use Setup → Song & Tracks → Offline scores → Save current score. Each device has its own library.</li>
         <li><b>Read along without playing.</b> Swipe left on the score to move ahead or right to go back. You can also drag or use the left and right arrow keys. Only your view changes.</li>
         <li><b>Focus mode</b> hides the toolbars. Double-click or double-tap the score to enter, then tap once to return. You can also press Shift+F to toggle focus or Esc to exit.</li>
         <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>. Press <b>Controls</b> and choose one part to see several lines of its music and hear it on the piano.</li>
         <li><b>Practise several songs:</b> open several files at once in <b>Score</b>, then switch between them in the menu at the top. The room's songs are in it too.</li>
-        <li><b>Choose your parts:</b> press a part's name in <b>Setup → Tracks</b> to rename it, change its colour or place, or remove it. <b>+ Add a part</b> brings a removed part back, or copies a part so that another instrument plays the same notes. Your file does not change, and this browser remembers the changes for the song.</li>
+        <li><b>Choose your parts:</b> press a part's name in <b>Setup → Song & Tracks</b> to rename it, change its colour or place, or remove it. <b>+ Add a part</b> brings a removed part back, or copies a part so that another instrument plays the same notes. Your file does not change, and this browser remembers the changes for the song.</li>
         <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
       ['Karaoke room', `<ul>
         <li><b>Invite people.</b> Scan the person to view scores and play independently, or the robot to connect an AI. Press <b>Invite</b> to enlarge both codes and copy either link.</li>
@@ -41,7 +41,7 @@ const HELP = {
         <li><b>Previous / Next song</b> move through the queue.</li>
         <li><b>Drums</b> adds a drum track that follows the song's metre and tempo. If the song has its own drums, the button switches those.</li>
         <li><b>Guide</b> hums the tune in a woman's or a man's voice. For a real voice that sings the words in Chinese or English, choose <b>Mixer → Guide sound → Real singing voice</b>. The first time, it downloads about 450 MB. It works best on a recent computer.</li>
-        <li><b>Mixer</b> has the main instrument, the two drum kits, the rhythm, and a strip for every channel. <b>Setup → Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
+        <li><b>Mixer</b> has the main instrument, the two drum kits, the rhythm, and a strip for every channel. <b>Setup → Song & Tracks</b> lists the drums too, and any part can play as <b>Percussion</b>.</li>
         <li><b>Key</b> and <b>Tempo</b> work as in practice.</li></ul>`],
       ['Mixer and microphones', `<ul>
         <li><b>+ Instrument</b> adds an instrument that plays along with any song. Choose what it plays: chords, a bass line, the melody or a second voice. You can add up to eight.</li>
@@ -67,12 +67,12 @@ const HELP = {
     changes: '更新内容',
     sections: [
       ['从这里开始', `<ol>
-        <li><b>离线乐谱。</b>在 Safari 中选择“分享 → 添加到主屏幕”。联网从主屏幕打开 MusePiano，直接添加文件，或打开练习室里的乐谱，选择“设置 → 乐曲 → 离线乐谱 → 保存当前乐谱”。每台设备的谱库相互独立。</li>
+        <li><b>离线乐谱。</b>在 Safari 中选择“分享 → 添加到主屏幕”。联网从主屏幕打开 MusePiano，直接添加文件，或打开练习室里的乐谱，选择“设置 → 乐曲与声部 → 离线乐谱 → 保存当前乐谱”。每台设备的谱库相互独立。</li>
         <li><b>只看谱，不播放。</b>在乐谱上向左滑动往后看，向右滑动往回看。也可以用鼠标拖动或按左右方向键。翻谱只改变本机的显示，不影响合唱团的播放进度。</li>
         <li><b>专注模式：</b>双击或轻点两下乐谱即可隐藏工具栏，轻点一下即可恢复。也可按 Shift+F 切换，按 Esc 退出。</li>
         <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。按底部的「控制」，只选一个声部，就会显示这个声部的多行五线谱，并用钢琴弹出它的音。</li>
         <li><b>练多首歌：</b>在「乐谱」里可以一次打开多个文件，再用顶部的菜单切换。房间里的歌也在这个菜单里。</li>
-        <li><b>调整声部：</b>在「设置 → 声部」里点声部的名称，可以改名、换颜色、调整顺序或移除。「+ 添加声部」可以恢复移除的声部，或复制一个声部，让另一种乐器演奏同样的音符。乐谱文件不会改变，这个浏览器会记住每首歌的更改。</li>
+        <li><b>调整声部：</b>在「设置 → 乐曲与声部」里点声部的名称，可以改名、换颜色、调整顺序或移除。「+ 添加声部」可以恢复移除的声部，或复制一个声部，让另一种乐器演奏同样的音符。乐谱文件不会改变，这个浏览器会记住每首歌的更改。</li>
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
       ['点歌房', `<ul>
         <li><b>邀请朋友：</b>扫人像码可以独立看谱和播放，扫机器人码可以连接 AI。按「邀请」可放大两个码、复制链接。</li>
@@ -97,7 +97,7 @@ const HELP = {
         <li><b>上一首 / 下一首：</b>在队列里切歌。</li>
         <li><b>鼓：</b>按歌曲的拍号和速度自动配鼓点。如果歌曲自带鼓轨，这个按钮就开关自带的鼓。</li>
         <li><b>导唱：</b>用女声或男声哼出主旋律。想听真人声唱出中文或英文歌词，选「调音台 → 导唱方式 → 真人声」。第一次使用要下载约 450 MB，较新的电脑效果最好。</li>
-        <li><b>调音台：</b>主乐器、两种鼓组、节奏型，以及每一轨的控制条。「设置 → 声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
+        <li><b>调音台：</b>主乐器、两种鼓组、节奏型，以及每一轨的控制条。「设置 → 乐曲与声部」里也有鼓，任何声部都可以换成「打击乐」。</li>
         <li><b>变调</b>和<b>速度</b>与练唱时一样。</li></ul>`],
       ['调音台和麦克风', `<ul>
         <li><b>+ 乐器：</b>加一种乐器，为任何歌曲伴奏。可以选它演奏什么：和弦、低音、主旋律或第二声部。最多加八种。</li>

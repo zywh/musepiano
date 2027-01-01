@@ -385,14 +385,13 @@
     </div>
 
     <nav class="drawer-tabs" role="tablist" aria-label="Setup categories">
-      <button type="button" role="tab" class="drawer-tab is-active" id="tab-song" data-tab="song" data-testid="tab-song" data-i18n="tabSong" aria-controls="panel-song" aria-selected="true">Song</button>
-      <button type="button" role="tab" class="drawer-tab" id="tab-tracks" data-tab="tracks" data-testid="tab-tracks" data-i18n="tabTracks" aria-controls="panel-tracks" aria-selected="false">Tracks</button>
+      <button type="button" role="tab" class="drawer-tab is-active" id="tab-song" data-tab="song" data-testid="tab-song" data-i18n="tabSong" aria-controls="panel-song" aria-selected="true">Song &amp; Tracks</button>
       <button type="button" role="tab" class="drawer-tab" id="tab-mcp" data-tab="mcp" data-testid="tab-mcp" data-i18n="tabMcp" aria-controls="panel-mcp" aria-selected="false">Connect AI</button>
       <button type="button" role="tab" class="drawer-tab" id="tab-general" data-tab="general" data-testid="tab-general" data-i18n="tabGeneral" aria-controls="panel-general" aria-selected="false">General</button>
     </nav>
 
     <div class="drawer-body">
-      <!-- Tab 1: Song -->
+      <!-- Tab 1: Song and tracks -->
       <section class="drawer-panel" id="panel-song" role="tabpanel" aria-labelledby="tab-song" data-panel="song" data-testid="panel-song">
         <div class="panel-group">
           <h3 class="panel-label" data-i18n="loadSong">Load Song</h3>
@@ -400,8 +399,6 @@
           <div class="button-grid">
             <button type="button" id="drawer-file-btn" class="btn btn-gold btn-sm" data-testid="drawer-file-btn" data-i18n="loadLocalFile">Choose files…</button>
             <button type="button" id="drawer-link-btn" class="btn btn-outline btn-sm" data-testid="drawer-link-btn" data-i18n="fromLink">From a link</button>
-            <button type="button" id="drawer-demo-zh-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-zh-btn" data-i18n="loadDemoZh">Demo (中文)</button>
-            <button type="button" id="drawer-demo-btn" class="btn btn-outline btn-sm" data-testid="drawer-demo-btn" data-i18n="loadDemoEn">Demo (English)</button>
           </div>
           <div id="room-songs" data-testid="room-songs" hidden>
             <h3 class="panel-label" data-i18n="roomSongs">Already imported</h3>
@@ -410,33 +407,17 @@
         </div>
 
         <div class="panel-group">
-          <h3 class="panel-label" data-i18n="practiceLabel">Practice</h3>
-          <div class="set-list">
-            <div class="set-row">
-              <label for="click" data-i18n="metronomeClick">Metronome</label>
-              <input type="checkbox" id="click" class="switch" data-testid="click-toggle">
-            </div>
-            <div class="set-row set-loop">
-              <span data-i18n="abLoop">Repeat bars</span>
-              <input type="number" id="la" class="input" data-testid="loop-from" min="1" value="1" data-i18n-aria="fromBar" aria-label="From bar">
-              <span aria-hidden="true">–</span>
-              <input type="number" id="lb" class="input" data-testid="loop-to" min="1" value="4" data-i18n-aria="toBar" aria-label="To bar">
-              <button type="button" id="loop-apply" class="btn btn-outline btn-sm" data-testid="loop-apply" data-i18n="enableLoop">Repeat</button>
-              <button type="button" id="loop-clear" class="btn btn-outline btn-sm" data-testid="loop-clear" data-i18n="clearLoop" hidden>Stop</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab 2: Tracks -->
-      <section class="drawer-panel" id="panel-tracks" role="tabpanel" aria-labelledby="tab-tracks" data-panel="tracks" data-testid="panel-tracks" hidden>
-        <div class="panel-group">
           <h3 class="panel-label" data-i18n="quickMixPresets">Quick Mix Presets</h3>
           <div class="preset-chips">
             <button type="button" class="chip" data-preset="all" data-testid="preset-all" data-i18n="presetAll">All</button>
             <button type="button" class="chip" data-preset="voices" data-testid="preset-voices" data-i18n="presetVoices">Voices Only</button>
             <button type="button" class="chip" data-preset="piano" data-testid="preset-piano" data-i18n="presetPiano">Piano Only</button>
-            <button type="button" class="chip" data-preset="karaoke" data-testid="preset-karaoke" data-i18n="presetKaraoke">Quiet Guide</button>
+          </div>
+          <div class="set-list">
+            <div class="set-row">
+              <label for="click" data-i18n="metronomeClick">Metronome</label>
+              <input type="checkbox" id="click" class="switch" data-testid="click-toggle">
+            </div>
           </div>
         </div>
 
@@ -452,7 +433,7 @@
         </div>
       </section>
 
-      <!-- Tab 3: Connect AI -->
+      <!-- Tab 2: Connect AI -->
       <section class="drawer-panel" id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp" data-panel="mcp" data-testid="panel-mcp" hidden>
         <div class="panel-group">
           <div class="mcp-status-card">
@@ -493,7 +474,7 @@
         </details>
       </section>
 
-      <!-- Tab 4: General -->
+      <!-- Tab 3: General -->
       <section class="drawer-panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general" data-panel="general" data-testid="panel-general" hidden>
         <div class="panel-group">
           <h3 class="panel-label" data-i18n="tabDisplay">Display</h3>

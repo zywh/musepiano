@@ -9,7 +9,7 @@ export const NOT_CUSTOMIZED = { label: '', color: '', removed: false, hidden: fa
 /** The parts that were not removed, in the order chosen for them. Each keeps its own `index`. */
 export const shownParts = (tracks) => (tracks || []).filter((tr) => !tr.removed).sort((a, b) => (a.order ?? a.index) - (b.order ?? b.index));
 
-export const isCustomized = (tracks) => (tracks || []).some((tr) => tr.removed || tr.hidden || tr.label || tr.color || tr.copyOf != null || tr.jianpu || (tr.order ?? tr.index) !== tr.index);
+export const isCustomized = (tracks) => (tracks || []).some((tr) => tr.removed || !!tr.hidden !== !!tr.defaultHidden || tr.label || tr.color || tr.copyOf != null || tr.jianpu || (tr.order ?? tr.index) !== tr.index);
 
 /** The name of a part for commands and for AI agents. The page has its own, in the reader's language. */
 export const partTitle = (tr) => tr.label || (tr.jianpu

@@ -1,6 +1,7 @@
 import { parseScoreBuffer, keySignatureLabel, transposeFifths, joinSyllables } from './parser.js';
 import { refuseSecondSound } from './mixer.js';
 import { AudioEngine, TIMBRES, MIXES, isPianoName } from './audio.js';
+import { isVocal } from './sheet-export.js';
 import { instrumentFor } from './instruments.js';
 import { createDemoScoreBuffer } from './sample-song.js';
 import { DRUM_KITS, DRUM_STYLES, DRUM_TIMBRES, buildDrumEvents } from './drums.js';
@@ -563,10 +564,12 @@ export class ChoirPlayer {
     this.tempoMap = createTempoMap(score.played.tempos, score.tpb);
     this.transpose = transpose;
     this.alone = null;
+    const hasVocals = score.tracks.some(isVocal);
     this.tracks = score.tracks.map((t, order) => ({
       ...t,
       ...NOT_CUSTOMIZED,
       order,
+      defaultHidden: hasVocals && !isVocal(t),
       mute: false,
       vol: 0.8,
       timbre: instrumentFor(t),
@@ -1158,7 +1161,10 @@ export class ChoirPlayer {
   /** Brings back what this browser remembers about the parts of the song that was just opened. */
   restoreParts() {
     const saved = savedParts(this.score);
-    if (saved?.parts?.length !== this.tracks.length) return;
+    if (saved?.parts?.length !== this.tracks.length) {
+      for (const tr of this.tracks) tr.hidden = !!tr.defaultHidden;
+      return;
+    }
     saved.parts.forEach(({ label, color, removed, hidden }, i) => Object.assign(this.tracks[i], { label, color, removed, hidden: !!hidden }));
     for (const { copyOf, ...copy } of saved.copies) {
       if (this.tracks[copyOf]) this.addCopy({ ...copy, source: copyOf, jianpu: !!copy.jianpu, hidden: !!copy.hidden, timbre: !copy.jianpu && TIMBRES[copy.timbre] ? copy.timbre : '' });
@@ -1805,6 +1811,7 @@ export class ChoirPlayer {
         color: t.color,
         removed: t.removed,
         hidden: !!t.hidden,
+        defaultHidden: !!t.defaultHidden,
         order: t.order,
         copyOf: t.copyOf,
         copyNo: t.copyNo,

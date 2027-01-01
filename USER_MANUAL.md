@@ -17,7 +17,7 @@ That's it. Everything below is refinement.
 
 1. In Safari, open [MusePiano](https://musepiano.ca/), tap **Share**, then **Add to Home Screen**. Turn on **Open as Web App** if shown and tap **Add**.
 2. While online, launch **MusePiano** from the new icon. Wait for **Ready for offline reading on this device**. Save scores inside the installed app because Safari can have a separate library.
-3. Choose **Add files** to import one or more scores directly from Files. To save a choir score, enter the practice room code, open the song and choose **Setup → Song → Offline scores → Save current score**. Repeat for each song.
+3. Choose **Add files** to import one or more scores directly from Files. To save a choir score, enter the practice room code, open the song and choose **Setup → Song & Tracks → Offline scores → Save current score**. Repeat for each song.
 4. Before rehearsal, try opening the app in airplane mode. Tap a title to read it and swipe left or right to browse. Tap **Library** to switch scores.
 
 Saved scores stay on this device. Opening a saved copy leaves the live room. **Remove** deletes only the local copy after confirmation. Keep the originals, as clearing site data or running low on device storage can erase offline copies. Live rooms, some file importers and some instrument sounds require a connection.
@@ -29,7 +29,7 @@ Saved scores stay on this device. Opening a saved copy leaves the live room. **R
 
 One button at the top switches between **Karaoke** and **Score**. Beside it, the output button cycles **Auto → MIDI → Speakers**: **Auto** plays on a MIDI piano/keyboard when one is connected, otherwise through your speakers/headphones.
 
-**Score controls.** Click a part name with **−** to collapse its staff. The name stays in place with a **+** to restore it. This matches **Setup → Tracks** and leaves the sound unchanged. During playback, gold marks the current bar, notes and sung words.
+**Score controls.** Click a part name with **−** to collapse its staff. The name stays in place with a **+** to restore it. This matches **Setup → Song & Tracks** and leaves the sound unchanged. During playback, gold marks the current bar, notes and sung words.
 
 To jump to a bar, click or tap the bar number at the bottom, type the new number and press **Enter** or tap **Go**. Press **Esc** to cancel.
 
@@ -47,7 +47,7 @@ The **?** button at the top opens a short help guide in the page's language.
 
 ## Parts
 
-**Setup → Tracks** lists the parts of the open song, in Score and in Karaoke. Press a part's name to:
+**Setup → Song & Tracks** lists the parts of the open song, in Score and in Karaoke. Press a part's name to:
 
 - give it another **name** or **colour**,
 - move it **up or down**, in the list and in the score,
@@ -135,8 +135,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 - **Key − / +** — transpose up or down by semitones; `0` is the original key.
 - **Score view** — the music is one line from left to right. It stands still while the playhead crosses it, then turns to the next page. Scroll sideways to look around; while it plays, it returns to the playhead after about 4 seconds. A part shown alone goes on in more lines below, as many as fit; scroll up and down to look around.
 - **Jump** — click any measure in Score view to start from there.
-- **Repeat bars** (Setup → Song) — set a start and end measure and the passage repeats until you press **Stop**.
-- **Metronome** (Setup → Song) — turn the click on or off.
+- **Metronome** (Setup → Song & Tracks) — turn the click on or off.
 - **Theme** (Setup → General) — Dark or Light, remembered on each device.
 
 ## Connecting a USB-MIDI piano
