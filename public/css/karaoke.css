@@ -161,31 +161,44 @@
 /* ===== Scan to join ===== */
 .qr-box { display: block; flex: none; border-radius: 10px; overflow: hidden; background: #fff; line-height: 0; }
 .qr-box svg { display: block; width: 100%; height: auto; }
-.qr-card {
-  display: flex; align-items: center; gap: 14px; padding: 10px;
+.qr-card, .drawer-qr {
+  display: block; flex: none; width: 100%; padding: 10px;
   border: 1px solid var(--line); border-radius: 14px;
-  background: var(--surface); color: var(--ink); text-align: left; cursor: pointer;
+  background: var(--surface); color: var(--ink); cursor: zoom-in;
 }
-.qr-card:hover { border-color: var(--line-strong); }
-.qr-card .qr-box { width: 104px; }
-.qr-card-text { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.45; color: var(--dim); }
-.qr-card-text strong { font-size: 16px; color: var(--gold-bright); }
+.qr-card:hover, .drawer-qr:hover { border-color: var(--gold); }
+.qr-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.qr-pair strong { display: block; margin-top: 8px; font-size: 15px; text-align: center; }
 .member.is-agent { color: var(--agent-ink); }
 #queue-mcp { text-decoration: none; }
-.invite-dialog { width: min(860px, calc(100vw - 32px)); padding: 28px; }
-.invite-dialog[open] { display: flex; align-items: center; gap: 32px; }
-.invite-dialog .qr-box { width: min(380px, 42vw); }
-.invite-dialog h2 { font-size: 26px; padding-right: 40px; }
-.invite-dialog .icon-close { position: absolute; top: 16px; right: 16px; }
-.invite-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-.invite-dialog p, .invite-dialog li { font-size: 16px; line-height: 1.55; }
-.invite-dialog ol { margin: 0; padding-left: 22px; }
-.invite-dialog li { margin-bottom: 8px; }
-@media (max-width: 700px) {
-  .invite-dialog[open] { flex-direction: column; gap: 18px; padding: 52px 20px 22px; overflow-y: auto; }
-  .invite-dialog .qr-box { width: min(260px, 70vw); }
-  .invite-dialog h2 { padding: 0; }
+.dialog.invite-dialog {
+  width: min(740px, calc(100vw - 24px)); padding: 24px; text-align: center;
+  max-height: calc(100dvh - 32px); overflow-y: auto;
 }
+.dialog.invite-dialog h2 { font-size: 24px; padding: 0 40px; }
+.invite-dialog .icon-close { position: absolute; top: 12px; right: 12px; min-width: 44px; min-height: 44px; }
+.invite-dialog p { margin-top: 8px; font-size: 16px; overflow-wrap: anywhere; }
+.invite-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0 12px; }
+.invite-choices section {
+  display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+}
+.invite-choices h3 { margin: 0 0 12px; font-size: 18px; }
+.invite-choices .qr-box { width: min(100%, 264px); }
+.invite-choices p { margin: 12px 0 16px; }
+.invite-choices .btn { margin-top: auto; width: 100%; font-size: 16px; }
+.invite-dialog.organiser-only { width: min(440px, calc(100vw - 24px)); }
+.organiser-only .invite-choices { display: block; }
+.organiser-only :is(#invite-ai, #invite-ai-text) { display: none; }
+.organiser-only #invite-copy { margin-top: 16px; }
+@media (max-width: 560px) {
+  .dialog.invite-dialog { padding: 16px; }
+  .dialog.invite-dialog h2 { font-size: 20px; }
+  .invite-choices { grid-template-columns: 1fr; }
+  .invite-choices .qr-box { width: min(100%, 196px); }
+}
+#room-reopen { min-height: 44px; }
+.room-status[data-status="expired"] { flex-wrap: wrap; }
 
 /* ===== Open from a link ===== */
 .link-dialog { width: min(560px, calc(100vw - 24px)); max-height: min(720px, calc(100dvh - 32px)); }
@@ -215,18 +228,14 @@
 .room-access .seg-btn { min-height: 36px; }
 .room-access .seg-btn:disabled { cursor: default; }
 .access-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.access-current span, .invite-text .invite-password { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
+.access-current span, .invite-dialog .invite-password { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
 
 /* ===== Connect AI tab ===== */
 .connect-box { align-items: center; }
-.connect-box ol { margin: 4px 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--dim); }
 .connect-box a { text-decoration: none; }
-.drawer-qr { width: min(240px, 70%); padding: 0; border: 0; background: none; cursor: pointer; }
 
 .singing-note a { color: var(--gold-bright); }
 
-/* The practice link. */
-.invite-practice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .song-select { flex: 0 1 auto; min-width: 0; max-width: 38vw; font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
 .song-select[hidden] { display: none; }
 /* The menu names the open song, so the title is left to screen readers. */

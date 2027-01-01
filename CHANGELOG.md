@@ -2,6 +2,17 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.26.0 - 2027-01-01
+
+### Added
+
+- **Two QR codes for each room.** Scan the robot to connect an AI or the person to read the score and practise independently. The organiser's code stays separate. MCP returns both links when creating or inspecting a room.
+
+### Changed
+
+- **Blank browser rooms expire 10 minutes after first entry.** Refreshing the page does not extend the deadline. You can reopen an expired room from the status bar.
+- A room counts toward daily and simultaneous limits when it gets its first song or an AI explicitly creates it. The per-minute limit still applies to blank rooms.
+
 ## 1.25.2 - 2026-12-31
 
 ### Fixed

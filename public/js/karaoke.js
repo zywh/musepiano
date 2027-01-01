@@ -1,6 +1,6 @@
 import { DRUM_STYLES } from './drums.js';
 import { SCORE_ACCEPT } from './formats.js';
-import { drawQr } from './qr.js';
+import { drawQr, drawRoomCodes } from './qr.js';
 import { createRoomAccess } from './room-access.js';
 import { parseScoreBuffer } from './parser.js';
 import { createMixerView, fillInstruments } from './mixer-view.js';
@@ -487,7 +487,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     }), ...room.agents.map((name) => el('span', 'member is-agent', name === 'AI' ? name : tr('aiMember', { name }))));
     // The main display shows the code; a phone that is already in gets a way back to the setup steps.
     $('qr-card').hidden = mcp.isPhone;
-    if (!mcp.isPhone) drawQr($('qr-small'), mcp.getInviteUrl());
+    if (!mcp.isPhone) drawRoomCodes($('qr-small'), $('qr-small-singer'), mcp);
     $('queue-mcp').hidden = !mcp.isPhone;
     $('queue-mcp').href = mcp.getInviteUrl();
     $('organiser-btn').hidden = !mcp.isHost;
@@ -582,7 +582,7 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
     layout();
     renderSongMenu();
     $('queue-offline').hidden = !!room;
-    $('queue-offline').textContent = tr(mcp.locked ? 'roomLocked' : 'roomOffline');
+    $('queue-offline').textContent = mcp.expired ? tr('emptyExpired', { room: mcp.getRoom() }) : tr(mcp.locked ? 'roomLocked' : 'roomOffline');
     $('queue-body').hidden = !room;
     $('karaoke-dock').dataset.online = String(!!room);
     if (room) {
@@ -645,7 +645,10 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   function openInvite(organiser = false) {
     const room = mcp.getRoom();
     const url = organiser ? mcp.getOrganiserUrl() : mcp.getInviteUrl();
-    drawQr($('qr-large'), url);
+    $('invite-dialog').classList.toggle('organiser-only', organiser);
+    if (organiser) drawQr($('qr-large'), url);
+    else drawRoomCodes($('qr-large'), $('qr-large-singer'), mcp);
+    $('qr-large').setAttribute('aria-labelledby', organiser ? 'invite-title' : 'invite-ai');
     $('invite-title').textContent = tr(organiser ? 'organiserTitle' : 'inviteTitle', { room });
     $('invite-sub').textContent = organiser ? tr('organiserSub') : [tr('inviteSub'), mcp.roomState?.private ? tr('invitePrivate') : ''].join(' ').trim();
     $('invite-code').hidden = organiser;
@@ -803,6 +806,9 @@ export function createKaraoke({ api, player, mcp, toast, copyText, closeDrawer }
   });
   window.addEventListener('piano:remote-play', () => { if (inKaraoke()) toast(tr('alongOff')); });
   let lastRoom = mcp.getRoom();
+  window.addEventListener('piano:mcp-status', () => {
+    if (mcp.getRoom() !== lastRoom || mcp.expired) $('invite-dialog').close();
+  });
   window.addEventListener('piano:room', (e) => {
     if (mcp.getRoom() !== lastRoom) {
       lastRoom = mcp.getRoom();

@@ -12,7 +12,7 @@ import { fitLyrics, followWord, whoLabel, writeLine, writeRows, writeText } from
 import { createFocus } from './focus.js';
 import { openHelp } from './help.js';
 import { initLibrary } from './library.js';
-import { drawQr } from './qr.js';
+import { drawRoomCodes } from './qr.js';
 import { openLinks } from './links.js';
 import { SCORE_ACCEPT } from './formats.js';
 import { PALETTE, partColors } from './part-colors.js';
@@ -1351,7 +1351,7 @@ function renderMcpUi() {
 
   const dot = $('drawer-mcp-dot');
   dot.dataset.status = status;
-  $('drawer-mcp-status').textContent = status === 'connected'
+  $('drawer-mcp-status').textContent = mcp.expired ? t('emptyExpired', lang, { room }) : status === 'connected'
     ? t('mcpConnected', lang, { room })
     : status === 'connecting'
       ? t('mcpConnecting', lang, { room })
@@ -1360,9 +1360,8 @@ function renderMcpUi() {
 
   const roomInput = $('mcp-room-input');
   if (document.activeElement !== roomInput) roomInput.value = room;
-  // A phone cannot scan its own screen, so it gets the link only.
-  $('drawer-qr-btn').hidden = mcp.isPhone;
-  if (!mcp.isPhone) drawQr($('drawer-qr'), mcp.getInviteUrl());
+  $('drawer-qr-btn').hidden = mcp.localOnly || mcp.expired;
+  if (!$('drawer-qr-btn').hidden) drawRoomCodes($('drawer-qr'), $('drawer-qr-singer'), mcp);
   $('drawer-connect').href = mcp.getInviteUrl();
 }
 
@@ -1957,6 +1956,7 @@ function bindEvents() {
   };
 
   // MCP Agent controls
+  $('room-reopen').onclick = () => mcp.setRoom(mcp.getRoom());
   $('mcp-room-form').onsubmit = (e) => {
     e.preventDefault();
     mcp.setRoom($('mcp-room-input').value);

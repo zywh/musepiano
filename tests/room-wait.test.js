@@ -76,3 +76,23 @@ test('MCP piano previews accept one exact piano key or one score note', async ()
   for (const key of [21, 60, 108]) assert.equal((await preview(key)).result.previewPitch, key);
   assert.deepEqual(played, [21, 60, 108]);
 });
+
+test('an expired blank room stops waiting and stays closed when the network comes back', async (t) => {
+  const previous = globalThis.WebSocket;
+  globalThis.WebSocket = class {};
+  t.after(() => { globalThis.WebSocket = previous; });
+  const client = page({
+    room: '0101', isHost: true,
+    _setStatus(status) { this.status = status; },
+  });
+  client.connect();
+  const pending = client.whenInRoom(1000);
+  client.ws.onclose({ code: 4001 });
+  assert.equal(await pending, false);
+  assert.equal(client.status, 'expired');
+  assert.equal(client.isHost, false);
+  client._reconnectNow();
+  client.connect();
+  assert.equal(client.ws, null);
+  assert.equal(await client.whenInRoom(1000), false);
+});

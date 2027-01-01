@@ -1,8 +1,10 @@
-// A small QR code encoder: byte mode, error correction level M, versions 1 to 20.
+// A small QR code encoder: byte mode, level M for plain codes and level H for room codes with icons.
 
 const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26];
 const BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
-const MAX_VERSION = 20;
+const MEDIUM = { ecc: ECC_PER_BLOCK, blocks: BLOCKS, format: 0 };
+// The longest room URL on musepiano.ca fits version 6 at level H.
+const HIGH = { ecc: [0, 17, 28, 22, 16, 22, 28], blocks: [0, 1, 1, 2, 4, 4, 4], format: 2 };
 
 // ===== Error correction over GF(256) =====
 const EXP = new Uint8Array(512);
@@ -52,15 +54,15 @@ function rawModules(version) {
   return n;
 }
 
-const dataCapacity = (v) => Math.floor(rawModules(v) / 8) - ECC_PER_BLOCK[v] * BLOCKS[v];
+const dataCapacity = (v, level) => Math.floor(rawModules(v) / 8) - level.ecc[v] * level.blocks[v];
 
-function codewords(bytes, version) {
+function codewords(bytes, version, level) {
   const bits = [];
   const put = (value, length) => { for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1); };
   put(4, 4);
   put(bytes.length, version < 10 ? 8 : 16);
   bytes.forEach((b) => put(b, 8));
-  const capacity = dataCapacity(version) * 8;
+  const capacity = dataCapacity(version, level) * 8;
   put(0, Math.min(4, capacity - bits.length));
   put(0, (8 - (bits.length % 8)) % 8);
   for (let pad = 0xec; bits.length < capacity; pad ^= 0xec ^ 0x11) put(pad, 8);
@@ -69,11 +71,11 @@ function codewords(bytes, version) {
 
   // Split into blocks, then interleave them.
   const total = Math.floor(rawModules(version) / 8);
-  const ecc = ECC_PER_BLOCK[version];
-  const shortBlocks = BLOCKS[version] - (total % BLOCKS[version]);
-  const shortLength = Math.floor(total / BLOCKS[version]) - ecc;
+  const ecc = level.ecc[version];
+  const shortBlocks = level.blocks[version] - (total % level.blocks[version]);
+  const shortLength = Math.floor(total / level.blocks[version]) - ecc;
   const blocks = [];
-  for (let i = 0, at = 0; i < BLOCKS[version]; i++) {
+  for (let i = 0, at = 0; i < level.blocks[version]; i++) {
     const length = shortLength + (i < shortBlocks ? 0 : 1);
     const part = data.slice(at, at + length);
     at += length;
@@ -121,11 +123,12 @@ function penalty(m) {
 }
 
 /** The QR code for a text, as rows of booleans (true is dark). */
-export function qrMatrix(text) {
+export function qrMatrix(text, withIcon = false) {
   const bytes = [...new TextEncoder().encode(text)];
+  const level = withIcon && bytes.length <= dataCapacity(6, HIGH) - 2 ? HIGH : MEDIUM;
   let version = 1;
-  while (version <= MAX_VERSION && 4 + (version < 10 ? 8 : 16) + bytes.length * 8 > dataCapacity(version) * 8) version++;
-  if (version > MAX_VERSION) throw new Error('Text is too long for a QR code');
+  while (version < level.ecc.length && 4 + (version < 10 ? 8 : 16) + bytes.length * 8 > dataCapacity(version, level) * 8) version++;
+  if (version >= level.ecc.length) throw new Error('Text is too long for a QR code');
 
   const n = version * 4 + 17;
   const m = Array.from({ length: n }, () => new Array(n).fill(false));
@@ -166,9 +169,10 @@ export function qrMatrix(text) {
     }
   }
   const drawFormat = (mask) => {
-    let rem = mask; // Level M is 00, so the mask number is all there is.
+    const format = (level.format << 3) | mask;
+    let rem = format;
     for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
-    const bits = ((mask << 10) | rem) ^ 0x5412;
+    const bits = ((format << 10) | rem) ^ 0x5412;
     const bit = (i) => (bits >>> i) & 1;
     for (let i = 0; i <= 5; i++) set(8, i, bit(i));
     set(8, 7, bit(6));
@@ -181,7 +185,7 @@ export function qrMatrix(text) {
   };
   drawFormat(0);
 
-  const words = codewords(bytes, version);
+  const words = codewords(bytes, version, level);
   let i = 0;
   for (let right = n - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5;
@@ -213,12 +217,29 @@ export function qrMatrix(text) {
   return m;
 }
 
+// Fixed vector artwork, with a white ring separating it from the data modules.
+function badge(icon, size) {
+  const robot = icon === 'ai';
+  const drawing = robot
+    ? '<path d="M0-6v-5" stroke="#fff" stroke-width="2"/><circle cy="-11" r="2" fill="#fff"/><rect x="-11" y="-7" width="22" height="16" rx="5" fill="#fff"/><path d="M-5 0v2M5 0v2" stroke="#0B1A30" stroke-width="3.5" stroke-linecap="round"/>'
+    : '<circle cy="-6" r="5.5" fill="#fff"/><path d="M-10 10a10 10 0 0 1 20 0Z" fill="#fff"/>';
+  return `<g transform="translate(${size / 2} ${size / 2}) scale(${(size - 8) / 160})" shape-rendering="geometricPrecision"><circle r="20" fill="#fff"/><circle r="17" fill="${robot ? '#0B1A30' : '#1F6F9E'}"/>${drawing}</g>`;
+}
+
 /** Draw a QR code into an element, with the light border that scanners need. */
-export function drawQr(container, text) {
-  if (container.dataset.qr === text) return;
-  container.dataset.qr = text;
-  const m = qrMatrix(text);
+export function drawQr(container, text, icon = '') {
+  if (container.dataset.qr === text && container.dataset.icon === icon) return;
+  const m = qrMatrix(text, !!icon);
   const size = m.length + 8;
   const path = m.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))).join('');
-  container.innerHTML = `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#000" d="${path}"/></svg>`;
+  // Leave alignment patterns intact on larger QR versions for unusually long custom domains.
+  const mark = icon && m.length <= 41 ? badge(icon, size) : '';
+  container.innerHTML = `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#000" d="${path}"/>${mark}</svg>`;
+  container.dataset.qr = text;
+  container.dataset.icon = icon;
+}
+
+export function drawRoomCodes(ai, singer, mcp) {
+  drawQr(ai, mcp.getInviteUrl(), 'ai');
+  drawQr(singer, mcp.getPracticeUrl(), 'singer');
 }

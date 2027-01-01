@@ -132,6 +132,7 @@ export class McpClient {
     this.retryMs = 1000;
     this.retryTimer = null;
     this.closed = false;
+    this.expired = false;
     this.log = [];
     // Opened to learn the room's songs: this page plays only for itself, and leaves the room's music alone.
     const params = new URLSearchParams(location.search);
@@ -259,6 +260,7 @@ export class McpClient {
   setRoom(code) {
     const clean = sanitizeRoom(code);
     if (!clean) return this.room;
+    this.expired = false;
     if (clean !== this.room) {
       this.along?.leave();
       this._setRoomState(null);
@@ -310,14 +312,14 @@ export class McpClient {
 
   /** Whether this page is in the room, after waiting a moment for a connection that is still being made. */
   whenInRoom(timeoutMs) {
-    if (this.roomState || this.locked) return Promise.resolve(!!this.roomState);
+    if (this.roomState || this.locked || this.expired) return Promise.resolve(!!this.roomState);
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
         window.removeEventListener('piano:room', check);
         resolve(!!this.roomState);
       };
-      const check = () => { if (this.roomState || this.locked) done(); };
+      const check = () => { if (this.roomState || this.locked || this.expired) done(); };
       const timer = setTimeout(done, timeoutMs);
       window.addEventListener('piano:room', check);
     });
@@ -444,7 +446,7 @@ export class McpClient {
   }
 
   connect() {
-    if (this.closed) return;
+    if (this.closed || this.expired) return;
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
@@ -495,9 +497,19 @@ export class McpClient {
       if (this.ws === ws) this._setStatus('offline');
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (this.ws !== ws || this.closed) return;
       this.ws = null;
+      if (event.code === 4001) {
+        // Do not immediately recreate a provisional room after the server deleted it.
+        this.expired = true;
+        this.isHost = this.locked = false;
+        this.along?.leave();
+        this._setStatus('expired');
+        this._setRoomState(null);
+        window.dispatchEvent(new CustomEvent('piano:room-locked', { detail: { locked: false } }));
+        return;
+      }
       this._setStatus('offline');
       this._setRoomState(null);
       this.retryTimer = setTimeout(() => {
@@ -524,7 +536,7 @@ export class McpClient {
   }
 
   _reconnectNow() {
-    if (this.closed) return;
+    if (this.closed || this.expired) return;
     if (this.ws?.readyState === WebSocket.CONNECTING && performance.now() - this.connectAt < JUST_STARTED_MS) return;
     this.retryMs = 1000;
     if (this.ws) this._setRoomState(null);

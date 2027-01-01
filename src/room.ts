@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { RoomError } from "./errors";
-import { allowNewRoom, allowUpload, busy, keepPlace, leavePlace, refundUpload, siteFull, takePlace, type GuardEnv } from "./guard";
+import { allowNewRoom, allowUpload, busy, keepPlace, leavePlace, refundUpload, takePlace, type GuardEnv } from "./guard";
 import { fetchLink, isScoreName, listLink, MAX_FORM_BYTES, MAX_SONG_BYTES, readJson, readUpTo, unzipScores, type LinkFile } from "./links";
 
 export interface PianoEnv extends GuardEnv {
@@ -101,6 +101,7 @@ const RPC_TIMEOUT_MS = 8000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Use is noted at most this often, to write less. */
 const NOTE_USE_MS = HOUR_MS / 6;
+const EMPTY_ROOM_MS = 10 * 60 * 1000;
 /** A room is deleted 7 days after its last use, also if a page was left open in it. */
 const ROOM_TTL_MS = 7 * 24 * HOUR_MS + NOTE_USE_MS;
 const MAX_SOCKETS = 100;
@@ -168,6 +169,9 @@ function cleanAlong(raw: unknown): Along {
 
 const hex = (buf: ArrayBuffer | Uint8Array): string =>
   [...new Uint8Array(buf as ArrayBuffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** The AI setup page shared by the robot QR code. */
+const joinLink = (origin: string, room: string): string => `${origin}/join?room=${encodeURIComponent(room)}`;
 
 /** The one address of a room, for the main display and for guests. */
 const roomLink = (origin: string, room: string): string => `${origin}/room/${encodeURIComponent(room)}`;
@@ -242,17 +246,26 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       this.roomCode = this.meta("code") || this.roomCode;
       this.lastUse = Number(this.meta("lastUse")) || 0;
       // While the alarm itself runs, none is set. That must not count as use.
-      if (!expiring && (await this.ctx.storage.getAlarm()) == null) await this.touch(true);
+      if (!expiring) {
+        // An empty room created before the shorter lifetime was introduced may still have a week-long alarm.
+        if (!this.formal && this.lastUse) await this.ctx.storage.setAlarm(this.lastUse + EMPTY_ROOM_MS);
+        else if ((await this.ctx.storage.getAlarm()) == null) await this.touch(true);
+      }
     }
   }
 
-  /** Push the room's expiry back; an unused room and its uploads are deleted after 7 days. */
+  private get formal(): boolean {
+    return !!this.meta("place") || this.songs().length > 0;
+  }
+
+  /** A provisional room has a fixed deadline. Activity extends only a reserved room. */
   private async touch(always = false): Promise<void> {
-    if (!always && Date.now() - this.lastUse < NOTE_USE_MS) return;
+    const formal = this.formal;
+    if (!always && (!formal || Date.now() - this.lastUse < NOTE_USE_MS)) return;
     this.lastUse = Date.now();
     this.setMeta("lastUse", String(this.lastUse));
-    if (this.meta("place") || this.songs().length) await this.keepPlace();
-    await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+    if (formal) await this.keepPlace();
+    await this.ctx.storage.setAlarm(this.lastUse + (formal ? ROOM_TTL_MS : EMPTY_ROOM_MS));
   }
 
   async alarm(): Promise<void> {
@@ -260,21 +273,25 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     await this.ctx.blockConcurrencyWhile(() => this.expire());
   }
 
-  /** Delete the room when nobody has used it for 7 days; otherwise look again when they are over. */
+  /** Recheck the deadline, since a first song may have arrived while the alarm was pending. */
   private async expire(): Promise<void> {
     if (!this.exists()) return;
     await this.ready(true);
     const open = this.getOpenSockets();
     // A room from before use was noted: its 7 days start now if somebody has it open.
     if (!this.lastUse && open.length) await this.touch(true);
-    const due = this.lastUse + ROOM_TTL_MS;
+    const formal = this.formal;
+    const due = this.lastUse + (formal ? ROOM_TTL_MS : EMPTY_ROOM_MS);
     if (due > Date.now()) {
       // A place taken before rooms lasted 7 days would run out before the room does.
       if (this.meta("place")) await this.keepPlace();
       await this.ctx.storage.setAlarm(due);
       return;
     }
-    for (const ws of open) ws.close(1000, "This room was not used for 7 days.");
+    for (const ws of open) {
+      if (formal) ws.close(1000, "This room was not used for 7 days.");
+      else ws.close(4001, "Empty room expired.");
+    }
     await this.erase();
   }
 
@@ -323,16 +340,19 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   /** A room becomes a karaoke room, and takes one of the site's places, when an agent creates it or it gets its first song. */
-  private async takePlace(): Promise<void> {
+  private async takePlace(ip: string): Promise<void> {
     if (!this.exists()) throw roomClosed();
     if (this.meta("place")) return;
     if (this.songs().length) return this.keepPlace();
-    if (!(await takePlace(this.env, this.roomCode))) throw siteFull(this.env.MAX_OPEN_ROOMS);
+    await takePlace(this.env, this.roomCode, ip);
     if (!this.exists()) {
       await leavePlace(this.env, this.roomCode);
       throw roomClosed();
     }
     this.setMeta("place", "1");
+    this.lastUse = Date.now();
+    this.setMeta("lastUse", String(this.lastUse));
+    await this.ctx.storage.setAlarm(this.lastUse + ROOM_TTL_MS);
   }
 
   private async keepPlace(): Promise<void> {
@@ -456,7 +476,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       if (url.pathname === "/rpc" && request.method === "POST") {
         const body = (await request.json()) as RpcRequestBody;
         const reply = (result: unknown) => Response.json({ ok: true, connected: true, room: this.roomCode, result });
-        if (body.method === "create") return reply(await this.createRoom(body.params ?? {}, cleanText(body.name, 24), body.origin));
+        if (body.method === "create") return reply(await this.createRoom(body.params ?? {}, cleanText(body.name, 24), ip, body.origin));
         // The agent that opened the room passes the organiser's key as its password.
         const hostKey = this.meta("hostKey");
         const isHost = !!hostKey && (body.hostKey === hostKey || body.password === hostKey);
@@ -740,7 +760,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       case "queue": {
         const op = String(msg.op ?? "");
         const title = this.songs().find((s) => s.id === msg.id)?.title;
-        await this.queueOp(op, msg, att.name);
+        await this.queueOp(op, msg, att.name, att.ip);
         this.notice(att.name, op, title);
         return;
       }
@@ -1061,7 +1081,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     kind?: string;
     play?: boolean;
     /** Who uploads, for the daily limits. */
-    ip?: string;
+    ip: string;
   }): Promise<SongRow> {
     const size = input.data?.byteLength ?? 0;
     if (input.data && size === 0) throw new RoomError("empty_file", "That file is empty.");
@@ -1082,14 +1102,14 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     };
     queueWithSpace();
     // The upload is counted first: a refused one must not leave an empty room holding a place.
-    if (size && !(await allowUpload(this.env, input.ip ?? "unknown", size))) throw busy();
+    if (size && !(await allowUpload(this.env, input.ip, size))) throw busy();
     let songs: SongRow[];
     try {
-      await this.takePlace();
+      await this.takePlace(input.ip);
       // Looked at again, because other songs may have arrived during the wait.
       songs = queueWithSpace();
     } catch (err) {
-      if (size) await refundUpload(this.env, input.ip ?? "unknown", size);
+      if (size) await refundUpload(this.env, input.ip, size);
       throw err;
     }
 
@@ -1123,7 +1143,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   /** Queue changes that a page or an agent can ask for. */
-  private async queueOp(op: string, args: Record<string, unknown>, singer: string): Promise<void> {
+  private async queueOp(op: string, args: Record<string, unknown>, singer: string, ip: string): Promise<void> {
     const id = typeof args.id === "string" ? args.id : "";
     const songs = this.songs();
     const song = songs.find((s) => s.id === id);
@@ -1172,6 +1192,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       case "demo":
         await this.addSong({
           data: null,
+          ip,
           filename: "demo",
           title: args.lang === "zh" ? "奇异恩典" : "Amazing Grace",
           duration: 0,
@@ -1195,7 +1216,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       return { files: files.map((f, i) => ({ number: i + 1, name: f.name })), hint: "Add them all with action 'add' and the same url, or some of them by also passing `files`." };
     }
     if (action === "add") {
-      if (params.demo === true) await this.queueOp("demo", { lang: params.lang, singer }, singer);
+      if (params.demo === true) await this.queueOp("demo", { lang: params.lang, singer }, singer, ip);
       else {
         const { files, problems } =
           params.content != null ? { files: [songContent(params)], problems: [] } : await this.collectLinks(params);
@@ -1231,9 +1252,9 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     } else if (action === "play" || action === "top" || action === "remove") {
       const song = this.findSong(params.song);
       title = song.title;
-      await this.queueOp(action, { id: song.id }, singer);
+      await this.queueOp(action, { id: song.id }, singer, ip);
     } else if (action !== "list") {
-      await this.queueOp(action, {}, singer);
+      await this.queueOp(action, {}, singer, ip);
     }
     if (action !== "list") this.notice(name || singer, action, title);
 
@@ -1263,16 +1284,19 @@ export class PianoRoom extends DurableObject<PianoEnv> {
   }
 
   /** Open a fresh room for an agent, before any page is in it. */
-  private async createRoom(params: Record<string, unknown>, name: string, origin = "https://musepiano.ca"): Promise<unknown> {
+  private async createRoom(params: Record<string, unknown>, name: string, ip: string, origin = "https://musepiano.ca"): Promise<unknown> {
     if (this.meta("hostKey") || this.songs().length || this.getOpenSockets().length) {
       throw new RoomError("room_taken", `Room "${this.roomCode}" is already in use. To use that room, pass it as \`room\` to the other tools. For a new one, choose another code or leave it out.`);
     }
     const password = typeof params.password === "string" ? params.password : "";
+    if (password && (password.length < 4 || password.length > 64)) {
+      throw new RoomError("short_password", "Use a password of 4 to 64 characters.");
+    }
     // Taken before the slow password hash, so that a second request for the same code is refused.
     const hostKey = randomKey();
     this.setMeta("hostKey", hostKey);
     try {
-      await this.takePlace();
+      await this.takePlace(ip);
       await this.changeSettings({
         autoplay: params.autoplay,
         limit: params.songsPerPerson,
@@ -1283,6 +1307,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       if (this.meta("place")) {
         await leavePlace(this.env, this.roomCode);
         this.setMeta("place", "");
+        await this.touch(true);
       }
       throw err;
     }
@@ -1293,6 +1318,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
     return {
       room: this.roomCode,
       roomLink: link,
+      joinLink: joinLink(origin, this.roomCode),
       practiceLink: practiceLink(origin, this.roomCode),
       // A public room's first page becomes the organiser by itself, so it needs no link of its own.
       ...(this.isPrivate ? { organiserLink: `${link}#host=${hostKey}` } : {}),
@@ -1341,7 +1367,7 @@ export class PianoRoom extends DurableObject<PianoEnv> {
       room: this.roomCode,
       roomLink: roomLink(origin, this.roomCode),
       practiceLink: practiceLink(origin, this.roomCode),
-      joinLink: `${origin}/join?room=${encodeURIComponent(this.roomCode)}`,
+      joinLink: joinLink(origin, this.roomCode),
       private: this.isPrivate,
       autoplay: this.autoplay,
       songsPerPerson: this.limit || "unlimited",

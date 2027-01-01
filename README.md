@@ -27,7 +27,7 @@ The on-screen controls cover all three modes — and everything they do can also
 ## Karaoke room
 
 1. Connect a laptop or PC to your sound system and open the site in **Karaoke**. This is the main display: it shows the lyrics and makes the sound.
-2. Everyone else **scans the QR code** on it. Their phone opens a page with a ready message for the Muse app, a prompt to paste into any other AI agent, and steps for Claude, ChatGPT, Codex and Gemini. Or the phone itself plays along and controls the music.
+2. Scan the **person QR code** to view scores and practise independently. To connect an AI to the room, scan the **robot QR code**. Their phone opens a page with a ready message for the Muse app, a prompt to paste into any other AI agent, and steps for Claude, ChatGPT, Codex and Gemini. Or the phone itself plays along and controls the music.
 3. Everyone adds songs to one shared queue and controls the music, by voice or text.
 
 Or start from your AI: *"Create a karaoke room"* returns an address such as `https://musepiano.ca/room/K7PM`. Open it on the main display and send it to your friends: everyone is in the same room as the AI.

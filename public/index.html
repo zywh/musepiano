@@ -75,6 +75,7 @@
     <div id="room-status" class="room-status" data-testid="room-status" data-status="connecting">
       <span class="room-link"><span class="room-dot" aria-hidden="true"></span><span data-part="link"></span></span>
       <span data-part="music"></span>
+      <button type="button" id="room-reopen" class="btn btn-outline btn-sm" data-i18n="reopenRoom" hidden>Reopen room</button>
       <span class="room-here" data-part="here" hidden></span>
     </div>
 
@@ -208,8 +209,10 @@
             <button type="button" id="queue-demo" class="btn btn-outline btn-sm" data-testid="queue-demo" data-i18n="queueDemo">Add the demo song</button>
           </div>
           <button type="button" id="qr-card" class="qr-card" data-testid="qr-card" hidden>
-            <span id="qr-small" class="qr-box"></span>
-            <span class="qr-card-text"><strong data-i18n="scanTitle">Scan to join</strong><span data-i18n="scanText">Control the room with Muse, another AI or your phone</span></span>
+            <span class="qr-pair">
+              <span><span id="qr-small" class="qr-box"></span><strong data-i18n="qrAi">Connect AI</strong></span>
+              <span><span id="qr-small-singer" class="qr-box"></span><strong data-i18n="qrSinger">View &amp; play</strong></span>
+            </span>
           </button>
           <div id="queue-access" class="room-access" data-testid="queue-access" hidden></div>
           <label class="singer-field"><span data-i18n="yourName">Your name</span>
@@ -461,12 +464,13 @@
         </div>
 
         <div class="panel-group connect-box">
-          <button type="button" id="drawer-qr-btn" class="drawer-qr" data-testid="drawer-qr" data-i18n-aria="scanTitle" aria-label="Scan to join"><span id="drawer-qr" class="qr-box"></span></button>
-          <ol>
-            <li data-i18n="invite1">Point your phone’s camera at the code and open the link.</li>
-            <li data-i18n="invite2">Follow the steps to connect Muse, or copy the prompt into another AI.</li>
-            <li data-i18n="invite3">Talk or type: “next song”, “add this one”, “drums off”.</li>
-          </ol>
+          <button type="button" id="drawer-qr-btn" class="drawer-qr" data-testid="drawer-qr" data-i18n-aria="qrExpand" aria-label="Enlarge both codes">
+            <span class="qr-pair">
+              <span><span id="drawer-qr" class="qr-box"></span><strong data-i18n="qrAi">Connect AI</strong></span>
+              <span><span id="drawer-qr-singer" class="qr-box"></span><strong data-i18n="qrSinger">View &amp; play</strong></span>
+            </span>
+          </button>
+          <p class="help-text" data-i18n="qrGuide"></p>
           <a id="drawer-connect" class="btn btn-outline btn-sm" data-testid="drawer-connect" target="_blank" rel="noopener" data-i18n="connectHere">Connect an AI on this device</a>
         </div>
 
@@ -565,23 +569,24 @@
 
   <dialog id="invite-dialog" class="dialog invite-dialog" data-testid="invite-dialog" aria-labelledby="invite-title">
     <button type="button" id="invite-close" class="icon-close" data-testid="invite-close" data-i18n-aria="closeBtn" aria-label="Close">✕</button>
-    <div id="qr-large" class="qr-box" data-testid="qr-large" role="img" data-i18n-aria="scanTitle" aria-label="Scan to join"></div>
-    <div class="invite-text">
-      <h2 id="invite-title"></h2>
-      <p id="invite-sub"></p>
-      <ol>
-        <li data-i18n="invite1">Point your phone’s camera at the code and open the link.</li>
-        <li data-i18n="invite2">Follow the steps to connect Muse, or copy the prompt into another AI.</li>
-        <li data-i18n="invite3">Talk or type: “next song”, “add this one”, “drums off”.</li>
-      </ol>
-      <p id="invite-code"></p>
-      <p id="invite-password" class="invite-password" data-testid="invite-password" hidden></p>
-      <button type="button" id="invite-copy" class="btn btn-gold btn-sm" data-testid="invite-copy" data-i18n="copyInvite">Copy invitation</button>
-      <div id="invite-practice" class="invite-practice" data-testid="invite-practice">
-        <p data-i18n="practiceInvite">To learn the songs at home, send the practice link. Everyone gets the score and all parts on their own phone or computer, and this queue stays as it is.</p>
-        <button type="button" id="practice-copy" class="btn btn-outline btn-sm" data-testid="practice-copy" data-i18n="copyPractice">Copy practice link</button>
-      </div>
+    <h2 id="invite-title"></h2>
+    <p id="invite-sub"></p>
+    <p id="invite-password" class="invite-password" data-testid="invite-password" hidden></p>
+    <div class="invite-choices">
+      <section>
+        <h3 id="invite-ai" data-i18n="qrAi">Connect AI</h3>
+        <div id="qr-large" class="qr-box" data-testid="qr-large" role="img" aria-labelledby="invite-ai"></div>
+        <p id="invite-ai-text" data-i18n="qrAiText"></p>
+        <button type="button" id="invite-copy" class="btn btn-outline" data-testid="invite-copy" data-i18n="copyInvite">Copy invitation</button>
+      </section>
+      <section id="invite-practice" data-testid="invite-practice">
+        <h3 id="invite-singer" data-i18n="qrSinger">View &amp; play</h3>
+        <div id="qr-large-singer" class="qr-box" data-testid="qr-large-singer" role="img" aria-labelledby="invite-singer"></div>
+        <p data-i18n="qrSingerText"></p>
+        <button type="button" id="practice-copy" class="btn btn-gold" data-testid="practice-copy" data-i18n="copyPractice">Copy practice link</button>
+      </section>
     </div>
+    <p id="invite-code"></p>
   </dialog>
 
   <dialog id="library-dialog" class="dialog" aria-labelledby="library-title">

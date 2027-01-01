@@ -18,7 +18,7 @@ MusePiano is a static web app plus a small Cloudflare Worker:
 - **`src/room.ts`** — a Cloudflare Durable Object per **room**. The player page joins its room over WebSocket; MCP tool calls land on the same room's Durable Object and are forwarded to the page, which executes them through `PlayerAPI` and reports state back.
 - **`src/mcp.ts`** — the MCP tool definitions (`piano_control`, `piano_get_state`, `piano_switch_room`, `piano_set_view`, `piano_list_tracks`, `piano_get_measures`, `piano_load_song`, `karaoke_queue`, `karaoke_create_room`, `karaoke_room`, `karaoke_close_room`, `karaoke_mixer`, `karaoke_devices`).
 
-There is no account system. A room's queue, songs (at most 30 playing or waiting, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 7 days after the room was last used.
+There is no account system. A blank browser room has a fixed 10-minute lifetime from its first connection. A reserved room's queue, songs (at most 30 playing or waiting, 5 MB each and 200 MB in all) and settings live in its Durable Object's SQLite storage and are deleted 7 days after the room was last used.
 
 ### How a karaoke room plays
 
@@ -42,8 +42,8 @@ The other pages **play along** with the stage by themselves, unless somebody has
 |---|---|
 | `public/js/focus.js`, `public/css/focus.css` | The slim bar of the score view: controls and keyboard on request, size of the music, full screen |
 | `public/js/karaoke.js` | Queue panel, karaoke controls, playing the queue on the stage |
-| `public/join.html`, `public/js/join.js` | The page behind the QR code: instructions, prompts and addresses for AI agents |
-| `public/js/qr.js` | QR code encoder |
+| `public/join.html`, `public/js/join.js` | The page behind the robot QR code: instructions, prompts and addresses for AI agents |
+| `public/js/qr.js` | QR code encoder for the robot (AI setup), person (independent practice) and private organiser invitations |
 | `public/js/room-api.js` | `PlayerAPI` for the controls, local or forwarded to the stage |
 | `public/js/mcp-client.js` | WebSocket connection, room state, song upload and download |
 | `public/js/play-along.js` | Playing along with the stage: opening its song, following its position, sharing out the parts |
@@ -107,7 +107,7 @@ You only need this if you want your own instance — the hosted one at musepiano
 `src/guard.ts` limits what one network address and the whole site can use. The defaults keep new rooms and uploads inside Cloudflare's free daily allowance, so that a flood of new rooms cannot stop the rooms in use.
 
 - `ratelimits` in `wrangler.jsonc`: requests, and new rooms, per minute and address. Cloudflare counts these per location, approximately.
-- `vars` in `wrangler.jsonc`: `MAX_OPEN_ROOMS` is how many karaoke rooms can exist at once. A room takes a place with its first song, or when an agent creates it, and gives it back when it is deleted: when its organiser closes it, or 7 days after its last use. `MAX_ROOMS_PER_DAY` and `MAX_UPLOAD_MB_PER_DAY` for the whole site. Every first visit opens a room, so raise them if your site gets busy and you have a paid plan.
+- `vars` in `wrangler.jsonc`: `MAX_OPEN_ROOMS` is how many karaoke rooms can exist at once. A room takes a place with its first song, or when an agent creates it, and gives it back when it is deleted: when its organiser closes it, or 7 days after its last use. `MAX_ROOMS_PER_DAY` and `MAX_UPLOAD_MB_PER_DAY` for the whole site. Only a first reservation counts toward daily site and address room limits. Opening a blank page is still rate-limited per minute.
 - Refused requests still reach the Worker and count towards its daily requests. To stop a flood before that, add a rate limiting rule in the Cloudflare dashboard (Security → Security rules) for the paths `/mcp`, `/ws` and `/api/`. On the paid Workers plan, also set a spending limit.
 
 ## MCP integration
@@ -116,7 +116,7 @@ You only need this if you want your own instance — the hosted one at musepiano
 
 Every open player page displays a short **room code** (header pill `Room XXXX`, or Setup → Connect AI). That page is listening in that room. Give an AI the room's MCP endpoint and it can operate *that* page — from anywhere, no browser automation, no shared laptop. An AI can also open a room first with `karaoke_create_room`, and the page then joins it at `https://musepiano.ca/room/XXXX`. Without an open page, nothing plays; the song queue is kept for 7 days.
 
-The page behind the QR code builds each person's address. It adds `&name=` (shown as the singer on songs the agent adds), `&key=` (the room key, needed once the room is private) and, for the organiser, `&host=` (allows changing the room settings). An agent that is already connected can move to another room by passing `room`, and `password` (the password or the room key), with a tool call.
+The page behind the robot QR code builds each person's address. It adds `&name=` (shown as the singer on songs the agent adds), `&key=` (the room key, needed once the room is private) and, for the organiser, `&host=` (allows changing the room settings). An agent that is already connected can move to another room by passing `room`, and `password` (the password or the room key), with a tool call.
 
 ### Connect an AI client
 

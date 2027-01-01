@@ -6,6 +6,7 @@ const REFRESH_MS = 500;
 /** What the line says. `st` is the state of the device that leads, or null while nothing is known of it. */
 export function roomStatus({ status, code, room, st, resting, lang }) {
   const tr = (key, vars) => t(key, lang, vars);
+  if (status === 'expired') return { status, link: tr('emptyExpired', { room: code }), music: '', here: '' };
   if (status !== 'connected' || !room) {
     const offline = status === 'offline';
     return { status: offline ? 'offline' : 'connecting', link: tr(offline ? 'lineOffline' : 'lineConnecting', { room: code }), music: '', here: '' };
@@ -25,7 +26,8 @@ export function createRoomStatus({ root, mcp, player, lang }) {
   const parts = ['link', 'music', 'here'].map((name) => root.querySelector(`[data-part="${name}"]`));
   let drawn = '';
   function render() {
-    root.hidden = !!mcp.isPractice;
+    root.hidden = !!mcp.isPractice && !mcp.expired;
+    root.querySelector('#room-reopen').hidden = !mcp.expired;
     if (root.hidden) return;
     const room = mcp.roomState;
     const st = room && !room.isStage && room.hasStage ? mcp.remoteState : player.state();

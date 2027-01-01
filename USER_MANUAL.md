@@ -62,7 +62,7 @@ The song file does not change. Each browser remembers its own changes for each s
 A karaoke room is one queue of songs that several people share.
 
 1. On the computer connected to your sound system, choose **Karaoke**. This is the main display.
-2. Everyone else scans the QR code in the queue panel. **Invite** enlarges it and has a link to copy. Without a camera, open `musepiano.ca` and type the room code on the start page. The page that opens on the phone connects Muse or another AI to the room, or lets the phone itself play along and control the music.
+2. Scan the **person** in the queue panel to view scores and play independently on your device. Scan the **robot** to connect an AI to the room. **Invite** enlarges both codes and lets you copy either link. Without a camera, open `musepiano.ca` and type the room code on the start page. The page that opens on the phone connects Muse or another AI to the room, or lets the phone itself play along and control the music.
 3. Ask your AI to add a song, or press **Play along**, enter your name and press **Add songs**. You can pick several files at once, or drop them on the page. To add a whole folder, press **From a link** and paste a shared Google Drive, Dropbox or GitHub folder, or a zip file. A Google Drive folder must be shared with **Anyone with the link**.
 4. Press nothing: songs play one after another. ▶ plays a song now, ↑ moves it to the front, ✕ removes it.
 
@@ -95,7 +95,9 @@ Devices without a choice leave those parts to the others and play the rest. As l
 - **Connect the organiser's phone** — a separate QR code. An AI connected through it can also change these settings, so let only the organiser scan it.
 - **Close this room** — ends the room for everyone, after asking you once more. Its songs are deleted, every open page goes on to a new empty room, and its place on the site is free again. This cannot be undone. The organiser's AI can do it too: say "close the room".
 
-A room holds up to 30 songs, counting the one playing and the ones waiting. Songs that were already sung do not count. It is deleted with its songs 7 days after it was last used, also if a page was left open in it. At most 10 karaoke rooms can be in use on the site at once.
+A blank browser room expires 10 minutes after first entry, even if you refresh. It uses no daily or simultaneous room allowance. Adding the first song or creating a room through an AI reserves a place.
+
+A reserved room holds up to 30 songs, counting the one playing and the ones waiting. Songs that were already sung do not count. It is deleted with its songs 7 days after it was last used, also if a page was left open in it. At most 10 karaoke rooms can be in use on the site at once.
 
 **Songs for several voices.** The stage shows the words of whoever is singing. Words that parts sing together are there once. When parts sing different words at the same time, each has its own line, after its name: **Female**, **Male** or the name of the part. A muted part keeps its words, so that you can sing it yourself. The words of a part that you removed are left out, unless no other part has any.
 
@@ -146,7 +148,7 @@ With MIDI output, drums go out on channel 10 and the guide on a free channel, so
 
 ## Driving it with an AI (voice control)
 
-MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Scan the QR code under **Setup → Connect AI** with your phone and follow the steps; the recommended client is **Muse**.
+MusePiano can be operated by an AI assistant over MCP — you talk, it plays. Scan the robot QR code under **Setup → Connect AI** with your phone and follow the steps; the recommended client is **Muse**.
 
 **You don't click — you talk.** Things you can say:
 

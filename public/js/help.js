@@ -18,7 +18,7 @@ const HELP = {
         <li><b>Choose your parts:</b> press a part's name in <b>Setup → Tracks</b> to rename it, change its colour or place, or remove it. <b>+ Add a part</b> brings a removed part back, or copies a part so that another instrument plays the same notes. Your file does not change, and this browser remembers the changes for the song.</li>
         <li><b>Sing karaoke:</b> choose <b>Karaoke</b>, add songs to the queue, and they play one after another.</li></ol>`],
       ['Karaoke room', `<ul>
-        <li><b>Invite people.</b> Show the QR code in the queue panel, or press <b>Invite</b> to enlarge it and copy the invitation.</li>
+        <li><b>Invite people.</b> Scan the person to view scores and play independently, or the robot to connect an AI. Press <b>Invite</b> to enlarge both codes and copy either link.</li>
         <li><b>Public or private.</b> A new room is public: anyone with the code can join. Choose <b>Private</b> under <b>Who can join</b> to set a password. People and AI agents are then asked for it.</li>
         <li><b>Practise at home.</b> Press <b>Invite</b>, then <b>Copy practice link</b>, and send it to your choir. Everyone gets the score and the parts of the room's songs on their own phone or computer. It does not change the queue or the room's music.</li>
         <li><b>Add songs.</b> Anyone can press <b>Add songs</b> and pick several files at once, or drop them on the page.</li>
@@ -27,10 +27,11 @@ const HELP = {
         <li><b>Be a band.</b> Under <b>Play together</b> in the queue panel, tap the parts that each device should play, for example only the drums on a phone, and only the piano on a laptop with a MIDI keyboard. The devices without a choice leave those parts to it. A device that loses its connection comes back by itself with the same parts, and if the main device leaves, another one carries on. Play, pause, tempo, key and the mix work from any device and apply to all of them. If one device sounds late, as Bluetooth speakers do, change its <b>Timing</b>.</li>
         <li><b>Change the order.</b> ▶ plays a song now, ↑ moves it to the front, ✕ removes it.</li>
         <li><b>Organiser.</b> The first person in can change who may join. <b>Room settings</b> has the limit of waiting songs per person.</li>
-        <li>A room holds up to 30 songs. It is deleted with its songs 7 days after it was last used. At most 10 karaoke rooms can be in use at once, so close a room when you are done: <b>Room settings</b>, <b>Close this room</b> (organiser only).</li></ul>`],
+        <li>Blank rooms expire 10 minutes after first entry, even if you refresh. Adding a song or creating a room through AI reserves a place.</li>
+        <li>A reserved room holds up to 30 songs. It is deleted with its songs 7 days after it was last used. At most 10 karaoke rooms can be in use at once, so close a room when you are done: <b>Room settings</b>, <b>Close this room</b> (organiser only).</li></ul>`],
       ['Control it with Muse or another AI', `<ol>
         <li>Open this page in Karaoke on the computer connected to your sound system. It is the main display: it shows the lyrics and makes the sound.</li>
-        <li>Everyone else scans the QR code in the queue panel with their phone. Without a camera, they open <code>musepiano.ca</code> and type the room code there.</li>
+        <li>Everyone else scans the robot QR code in the queue panel with their phone. Without a camera, they open <code>musepiano.ca</code> and type the room code there.</li>
         <li>The page that opens has a ready message for Muse, a prompt for any other AI, and steps for Claude, ChatGPT, Codex and Gemini. Or press <b>Play along</b> to play and control the music on the phone itself.</li>
         <li>Talk or type: “next song”, “put Amazing Grace first”, “what's in the queue?”, “drums off”, “add a violin”, “hum the tune with a man's voice”, “down two semitones”.</li></ol>
         <p><b>Let Muse open the room:</b> once Muse is connected to <code>https://musepiano.ca/mcp</code>, say “create a karaoke room”. It gives you an address such as <code>musepiano.ca/room/K7PM</code>. Open it on the computer connected to your sound system, and send the same address to your friends: everyone is in the same room as Muse. On a phone it opens the page for joining. You can also type the address yourself, with any room code.</p>
@@ -74,7 +75,7 @@ const HELP = {
         <li><b>调整声部：</b>在「设置 → 声部」里点声部的名称，可以改名、换颜色、调整顺序或移除。「+ 添加声部」可以恢复移除的声部，或复制一个声部，让另一种乐器演奏同样的音符。乐谱文件不会改变，这个浏览器会记住每首歌的更改。</li>
         <li><b>唱卡拉OK：</b>在顶部选「卡拉OK」，把歌加进队列，会一首接一首自动播放。</li></ol>`],
       ['点歌房', `<ul>
-        <li><b>邀请朋友：</b>让大家扫点歌面板里的二维码，或按「邀请」放大二维码、复制邀请。</li>
+        <li><b>邀请朋友：</b>扫人像码可以独立看谱和播放，扫机器人码可以连接 AI。按「邀请」可放大两个码、复制链接。</li>
         <li><b>在家练唱：</b>按「邀请」，再按「复制练唱链接」，发给合唱团的成员。每个人在自己的手机或电脑上看这个房间的乐谱、练自己的声部，不会改动队列，也不会影响房间里的音乐。</li>
         <li><b>点歌：</b>每个人都可以按「上传歌曲」，一次选多个文件，也可以直接拖到页面上。</li>
         <li><b>从链接导入：</b>按「从链接导入」，粘贴共享的 Google Drive、Dropbox 或 GitHub 文件夹，或者 zip 压缩包的链接，勾选要唱的歌，一次全部加入。Google Drive 的文件夹要先设为「知道链接的任何人」可以查看。平时练唱时，这个按钮在「设置」里。</li>
@@ -82,10 +83,11 @@ const HELP = {
         <li><b>组成乐队：</b>在队列面板的「多台设备一起播放」里，点选每台设备要演奏的声部，比如手机只打鼓，连着 MIDI 键盘的电脑只弹钢琴，没有选声部的设备会自动让出这些声部。断线的设备会自动回来，声部不变；主设备离开时，另一台会接着播放。播放、暂停、速度、调和混音在任何一台上都能操作，所有设备一起变。如果某台设备听起来慢了（蓝牙音箱常会这样），调整它的「时间微调」。</li>
         <li><b>调整顺序：</b>▶ 马上唱，↑ 置顶，✕ 删除。</li>
         <li><b>私密房间：</b>组织者（第一个进房间的人）在「谁可以加入」里选「私密」，再设一个密码，其他人和 AI 加入时就要输入密码。新房间默认公开。每人最多排几首在「房间设置」里。</li>
-        <li>每个房间最多 30 首歌。7 天没有人用，房间和歌曲会自动删除。全站最多同时开 10 个点歌房，唱完后请组织者在「房间设置」里按「关闭这个房间」。</li></ul>`],
+        <li>空白房间不占名额，首次进入 10 分钟后自动清理，刷新不会延长时间。添加第一首歌或让 AI 建房后，就会保留房间。</li>
+        <li>每个正式房间最多 30 首歌。7 天没有人用，房间和歌曲会自动删除。全站最多同时开 10 个点歌房，唱完后请组织者在「房间设置」里按「关闭这个房间」。</li></ul>`],
       ['用 Muse 或其他 AI 控制', `<ol>
         <li>在连接音响的电脑上打开这个页面，选「卡拉OK」。这台电脑就是主屏幕，负责显示歌词和出声。</li>
-        <li>其他人用手机扫点歌面板里的二维码。不能扫码的话，打开 <code>musepiano.ca</code>，输入房间号。</li>
+        <li>其他人用手机扫点歌面板里的机器人码。不能扫码的话，打开 <code>musepiano.ca</code>，输入房间号。</li>
         <li>手机上会打开设置页面：有现成的话可以发给 Muse，有提示词可以粘贴给其他 AI，也有 Claude、ChatGPT、Codex、Gemini 的步骤。也可以按「一起播放」，直接用手机播放和控制。</li>
         <li>直接说话或打字：「下一首」「把奇异恩典置顶」「队列里有什么歌」「关掉鼓」「加小提琴」「用男声哼旋律」「降两个半音」。</li></ol>
         <p><b>让 Muse 开房间：</b>Muse 连接 <code>https://musepiano.ca/mcp</code> 之后，说「帮我开一个卡拉OK房间」，它会给您一个网址，例如 <code>musepiano.ca/room/K7PM</code>。在连接音响的电脑上打开，再把同一个网址发给朋友，大家就和 Muse 在同一个房间了。手机打开时会先进加入页面。您也可以自己输入这个网址，房间号随意。</p>

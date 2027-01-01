@@ -9,7 +9,7 @@ export interface GuardEnv {
   NEW_ROOM_LIMIT: RateLimit;
   /** Karaoke rooms on the whole site at one time. */
   MAX_OPEN_ROOMS: number;
-  /** New rooms per day on the whole site, counting the one that every visitor's page has. */
+  /** Rooms created explicitly or given a first song per day across the site. */
   MAX_ROOMS_PER_DAY: number;
   /** Megabytes of songs stored per day on the whole site. */
   MAX_UPLOAD_MB_PER_DAY: number;
@@ -51,9 +51,17 @@ export class SiteGuard extends DurableObject<GuardEnv> {
     );
   }
 
-  /** Count a new room or some uploaded bytes. False, and nothing counted, when that would go over a limit. */
-  async take(who: string, rooms: number, bytes: number): Promise<boolean> {
+  private async scheduleReset(): Promise<void> {
     if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(new Date().setUTCHours(24, 0, 0, 0));
+  }
+
+  async upload(who: string, bytes: number): Promise<boolean> {
+    await this.scheduleReset();
+    return this.take(who, 0, bytes);
+  }
+
+  /** Synchronous so the quota check and the place reservation cannot interleave. */
+  private take(who: string, rooms: number, bytes: number): boolean {
     this.table();
     const site = this.used(SITE);
     const own = this.used(who);
@@ -82,17 +90,20 @@ export class SiteGuard extends DurableObject<GuardEnv> {
 
   /**
    * Give a karaoke room one of the site's places, or note that it is still in use.
-   * False when all are taken; a room that is in use already (`keep`) always stays.
+   * Only the first reservation counts, even if two first songs arrive together.
    */
-  async place(room: string, keep: boolean): Promise<boolean> {
+  async place(room: string, keep: boolean, who = "unknown"): Promise<"ok" | "full" | "busy"> {
+    if (!keep) await this.scheduleReset();
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     this.places();
     sql.exec("DELETE FROM places WHERE until < ?", now);
-    const others = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places WHERE room <> ?", room).one().n;
-    if (!keep && others >= this.env.MAX_OPEN_ROOMS) return false;
+    if (!keep && !sql.exec("SELECT 1 FROM places WHERE room = ?", room).toArray().length) {
+      if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places").one().n >= this.env.MAX_OPEN_ROOMS) return "full";
+      if (!this.take(who, 1, 0)) return "busy";
+    }
     sql.exec("INSERT INTO places (room, until) VALUES (?, ?) ON CONFLICT(room) DO UPDATE SET until = excluded.until", room, now + PLACE_MS);
-    return true;
+    return "ok";
   }
 
   async leave(room: string): Promise<void> {
@@ -118,17 +129,21 @@ export async function allowRequest(env: GuardEnv, request: Request): Promise<boo
 }
 
 export async function allowNewRoom(env: GuardEnv, ip: string): Promise<boolean> {
-  const who = visitor(ip);
-  return (await env.NEW_ROOM_LIMIT.limit({ key: who })).success && (await guard(env).take(who, 1, 0));
+  // Empty pages still have a per-minute abuse limit, but use no daily room allowance.
+  return (await env.NEW_ROOM_LIMIT.limit({ key: visitor(ip) })).success;
 }
 
 export async function allowUpload(env: GuardEnv, ip: string, bytes: number): Promise<boolean> {
-  return guard(env).take(visitor(ip), 0, bytes);
+  return guard(env).upload(visitor(ip), bytes);
 }
 
 export const refundUpload = (env: GuardEnv, ip: string, bytes: number): Promise<void> => guard(env).refund(visitor(ip), bytes);
 
-export const takePlace = (env: GuardEnv, room: string): Promise<boolean> => guard(env).place(room, false);
+export async function takePlace(env: GuardEnv, room: string, ip: string): Promise<void> {
+  const result = await guard(env).place(room, false, visitor(ip));
+  if (result === "full") throw siteFull(env.MAX_OPEN_ROOMS);
+  if (result === "busy") throw busy();
+}
 
 export async function keepPlace(env: GuardEnv, room: string): Promise<void> {
   await guard(env).place(room, true);
