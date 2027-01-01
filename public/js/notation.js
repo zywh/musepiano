@@ -301,6 +301,12 @@ function svgEl(tag, attrs = {}, text) {
   return el;
 }
 
+// WebKit can remove a focused SVG note without firing focusout, leaving its piano key lit.
+function blurPitchBeforeRemoval(root) {
+  const note = document.activeElement;
+  if (note?.classList.contains('score-pitch') && root?.contains(note)) note.blur();
+}
+
 function htmlEl(tag, className, text) {
   const el = document.createElement(tag);
   if (className) el.className = className;
@@ -644,6 +650,7 @@ export class ScoreRenderer {
   }
 
   destroy() {
+    blurPitchBeforeRemoval(this.container);
     clearTimeout(this._tap?.timer);
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
@@ -936,6 +943,7 @@ export class ScoreRenderer {
 
   _render() {
     if (!this.container) return;
+    blurPitchBeforeRemoval(this.container);
     const focusedPart = this.container.querySelector('.score-part-toggle:focus')?.dataset.partIndex;
     this.container.innerHTML = '';
     this._mounted.clear();
@@ -1038,6 +1046,7 @@ export class ScoreRenderer {
     s.viewW = viewW;
     s.viewH = viewH;
     s.zoom = this.options.zoom;
+    blurPitchBeforeRemoval(s.scroller);
     s.scroller?.remove();
     this._mounted.clear();
     this._noteEls.clear();
@@ -1127,6 +1136,7 @@ export class ScoreRenderer {
   _unmountBar(i) {
     const bar = this._mounted.get(i);
     if (!bar) return;
+    blurPitchBeforeRemoval(bar.svg);
     bar.svg.remove();
     for (const [id, el] of bar.notes) {
       const set = this._noteEls.get(id);

@@ -404,7 +404,10 @@ function setPartHidden(index, hidden) {
 }
 
 function initScoreRenderer() {
-  scoreRenderer = new ScoreRenderer($('score-container'), {
+  const container = $('score-container');
+  container.addEventListener('focusin', (event) => highlightPreviewKey(event.target));
+  container.addEventListener('focusout', () => highlightPreviewKey(null));
+  scoreRenderer = new ScoreRenderer(container, {
     onPartDisplay: setPartHidden,
     onNoteClick: (pitch) => player.audio.previewPiano(pitch),
     onFocusRequest: () => focus.setReading(true),
@@ -607,6 +610,14 @@ function syncScoreOptions(st) {
 }
 
 /* ===== Persistent Live Piano Keyboard ===== */
+// Score focus is independent of the part colours updated on every playback tick.
+function highlightPreviewKey(target) {
+  $('kb').querySelector('.is-preview')?.classList.remove('is-preview');
+  if (target?.matches('.score-pitch')) {
+    kbKeys.get(Number(target.dataset.pitch))?.classList.add('is-preview');
+  }
+}
+
 function buildKeyboard() {
   const el = $('kb');
   if (!el || !el.clientWidth) return;
@@ -629,6 +640,10 @@ function buildKeyboard() {
       if (maxP > minP) {
         lo = Math.max(21, minP - (minP % 12));
         hi = Math.min(108, maxP - (maxP % 12) + 11);
+      } else if (maxP === minP) {
+        // Keep a full keyboard section around a single pitch, including the end keys.
+        lo = Math.max(21, Math.min(72, minP - (minP % 12) - 12));
+        hi = lo + 36;
       }
     }
   }
@@ -650,6 +665,7 @@ function buildKeyboard() {
     const black = isBlackKey(n);
     const k = document.createElement('div');
     k.className = 'key ' + (black ? 'b' : 'w');
+    k.dataset.pitch = n;
     k.style.left = (black ? x * w - w * 0.3 : x * w) + '%';
     k.style.width = (black ? w * 0.6 : w) + '%';
     if (!black) {
@@ -663,6 +679,7 @@ function buildKeyboard() {
     el.appendChild(k);
     kbKeys.set(n, k);
   }
+  highlightPreviewKey(document.activeElement);
 }
 
 function updateKeyboardLegend(tracks, lang) {

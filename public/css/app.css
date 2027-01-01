@@ -1015,6 +1015,27 @@ button, select, input {
   color: #fff;
 }
 
+.key.is-preview {
+  background: var(--gold);
+  box-shadow: inset 0 0 0 2px var(--gold);
+  transition: none;
+}
+
+.key.is-preview::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  width: min(7px, 65%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--on-gold);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.key.is-preview span { visibility: hidden; }
+
 /* ===== View 2: Karaoke Stage View + Animated Concert Background ===== */
 section.view-karaoke {
   position: relative;

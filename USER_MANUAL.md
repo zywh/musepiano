@@ -24,7 +24,7 @@ One button at the top switches between **Karaoke** and **Score**. Beside it, the
 
 To jump to a bar, click or tap the bar number at the bottom, type the new number and press **Enter** or tap **Go**. Press **Esc** to cancel.
 
-Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
+Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. If the keyboard is visible, the matching key stays highlighted while the note has focus. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
 
 **Focus mode.** Double-click or double-tap the score to hide the toolbars. Tap once or press **Esc** to bring them back. **Shift+F** toggles focus mode. To change rooms, click the number beside **Room** and press **Enter** after editing. **Esc** cancels the edit.
 
