@@ -61,6 +61,7 @@ test('MCP view commands and state reads report the same score display', async ()
   assert.equal(result.scoreHighlights, false);
   assert.deepEqual(read, { ...result, songs: [] });
   await assert.rejects(client._dispatchRpcMethod('applyCommand', { focusMode: 'false' }), /focusMode must be true or false/);
+  await assert.rejects(client._dispatchRpcMethod('applyCommand', { browseScore: 'sideways' }), /browseScore must be one of/);
 });
 
 test('MCP piano previews accept one exact piano key or one score note', async () => {

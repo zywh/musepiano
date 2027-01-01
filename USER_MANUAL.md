@@ -24,6 +24,8 @@ One button at the top switches between **Karaoke** and **Score**. Beside it, the
 
 To jump to a bar, click or tap the bar number at the bottom, type the new number and press **Enter** or tap **Go**. Press **Esc** to cancel.
 
+**Read along without playing.** Swipe left on the score to move ahead or right to go back. You can also drag with a mouse or press **→** and **←**. A short swipe moves one bar, or one line when the music wraps. A longer swipe moves farther. This changes only your view, including in focus mode. During playback, the score follows the music again after four seconds.
+
 Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. With the keyboard visible, clicking a note or a key shows its name and octave on the highlighted key. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
 
 Click or tap a piano key to hear it and highlight every matching note in the same octave across the displayed parts. You can also use **←** and **→** to choose a key, then **Enter** or **Space** to play it. Press **Esc** to clear the highlights.

@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { breakLines, fitPage, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from '../public/js/score-strip.js';
+import { breakLines, fitPage, layoutStrip, pageStart, pageTick, pageTop, playheadX, readingStops, slidePosition, xInBar } from '../public/js/score-strip.js';
+
+test('short swipes advance one bar, longer swipes cross several and neither can pass the ends', () => {
+  const bars = [{ x: 0, width: 100 }, { x: 100, width: 130 }, { x: 230, width: 80 }, { x: 310, width: 170 }];
+  const stops = readingStops(bars, 1.5, 300, 420);
+  assert.deepEqual(stops, [0, 150, 345, 420]);
+  assert.equal(slidePosition(stops, 0, 10), 0);
+  assert.equal(slidePosition(stops, 0, 40), 150);
+  assert.equal(slidePosition(stops, 150, 40), 345);
+  assert.equal(slidePosition(stops, 345, -40), 150);
+  assert.equal(slidePosition(stops, 0, 300), 345);
+  assert.equal(slidePosition(stops, 420, -300), 150);
+  assert.equal(slidePosition(stops, 150, -800), 0);
+  assert.equal(slidePosition(stops, 345, 900), 420);
+  assert.equal(slidePosition([0], 0, 100), 0);
+});
+
+test('a singer can read the middle of an extra-wide bar and move through wrapped lines', () => {
+  const stops = readingStops([{ x: 0, width: 900 }], 1, 200, 700);
+  assert.equal(stops.at(-1), 700);
+  assert.ok(stops.every((x, i) => i === 0 || x - stops[i - 1] <= 200));
+  assert.equal(slidePosition([0, 320, 640], 0, 80), 320);
+  assert.equal(slidePosition([0, 320, 640], 640, -80), 320);
+});
 
 const TPB = 480;
 const width = (s) => s.length * 13;

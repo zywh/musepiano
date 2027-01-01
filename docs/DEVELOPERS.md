@@ -151,8 +151,8 @@ These routes follow the MCP standard and should work, but they are **not persona
 | Tool | What it does |
 |---|---|
 | `piano_control` | One-call rehearsal control: play/pause/stop, part selection, measure jump, tempo %, transpose, click, output, timbre, volume, view, language, profile, A–B loop; karaoke drums, guide voice and instruments; single instruments on and off by name (`on`, `off`); adding, removing, renaming, colouring and reordering parts (`parts`); single tracks, MIDI device, speaker, lyric size, saved profiles |
-| `piano_get_state` | Live player state including room, connection status, score focus, highlight settings, highlighted measure, note IDs and lyrics |
-| `piano_set_view` | Set view, language, theme, profile, `focusMode` or `scoreHighlights` without restarting playback. The two flags also work in `piano_control`. |
+| `piano_get_state` | Live player state including room, connection status, first visible bar (`scoreStartMeasure`), playback position (`measure`), score focus, highlight settings, highlighted measure, note IDs and lyrics |
+| `piano_set_view` | Set view, language, theme, profile, `focusMode` or `scoreHighlights` without restarting playback. Use `browseScore` to move one bar or wrapped line (`next`, `previous`) or return to the `playhead` without seeking. The two flags and `browseScore` also work in `piano_control`. |
 | `piano_switch_room` | Move the organiser's main display to `toRoom`. HTTP MCP requires organiser access in the source room and acknowledges before disconnecting. Check the destination with `piano_get_state`. WebMCP switches the current tab and reports whether it joined. |
 | `piano_list_tracks` | All parts with order, hidden (collapse in place via `parts.change`), on (heard now) / mute / solo / volume / timbre |
 | `piano_get_measures` | Measure metadata (lyrics, key/tempo changes) for locating sections before a jump |

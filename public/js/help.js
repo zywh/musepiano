@@ -10,6 +10,7 @@ const HELP = {
     changes: 'What changed',
     sections: [
       ['Start here', `<ol>
+        <li><b>Read along without playing.</b> Swipe left on the score to move ahead or right to go back. You can also drag or use the left and right arrow keys. Only your view changes.</li>
         <li><b>Focus mode</b> hides the toolbars. Double-click or double-tap the score to enter, then tap once to return. You can also press Shift+F to toggle focus or Esc to exit.</li>
         <li><b>Practise your part:</b> choose <b>Score</b> at the top, open a score, press <b>Play</b>. Press <b>Controls</b> and choose one part to see several lines of its music and hear it on the piano.</li>
         <li><b>Practise several songs:</b> open several files at once in <b>Score</b>, then switch between them in the menu at the top. The room's songs are in it too.</li>
@@ -64,6 +65,7 @@ const HELP = {
     changes: '更新内容',
     sections: [
       ['从这里开始', `<ol>
+        <li><b>只看谱，不播放。</b>在乐谱上向左滑动往后看，向右滑动往回看。也可以用鼠标拖动或按左右方向键。翻谱只改变本机的显示，不影响合唱团的播放进度。</li>
         <li><b>专注模式：</b>双击或轻点两下乐谱即可隐藏工具栏，轻点一下即可恢复。也可按 Shift+F 切换，按 Esc 退出。</li>
         <li><b>练自己的声部：</b>在顶部选「乐谱」，打开乐谱，按「播放」。按底部的「控制」，只选一个声部，就会显示这个声部的多行五线谱，并用钢琴弹出它的音。</li>
         <li><b>练多首歌：</b>在「乐谱」里可以一次打开多个文件，再用顶部的菜单切换。房间里的歌也在这个菜单里。</li>

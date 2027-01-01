@@ -1996,9 +1996,10 @@ function bindEvents() {
   syncThemeBtns();
 
   focus = createFocus({ onSize: (zoom) => scoreRenderer.setOptions({ zoom }), lang: () => currentLang() });
-  mcp.scoreDisplay = ({ focusMode, scoreHighlights, previewNoteId, previewPitch } = {}) => {
+  mcp.scoreDisplay = ({ focusMode, scoreHighlights, previewNoteId, previewPitch, browseScore } = {}) => {
     if (focusMode != null) focus.setReading(focusMode);
     if (scoreHighlights != null) scoreRenderer.setHighlights(scoreHighlights);
+    if (browseScore != null) scoreRenderer.browseScore(browseScore);
     if (previewNoteId != null) scoreRenderer.previewNote(previewNoteId);
     if (previewPitch != null) previewKey(previewPitch);
     return {

@@ -2,6 +2,7 @@
 // Notes stand where their time puts them, so all parts line up and the playhead meets every note.
 
 export const PAD_L = 18;
+export const SWIPE_DISTANCE = 28; // CSS pixels
 const PAD_R = 14;
 const NOTE_GAP = 22;
 const BEAT_W = 36;
@@ -54,6 +55,40 @@ export function lastAt(list, key, value) {
     else hi = mid - 1;
   }
   return lo;
+}
+
+/** Resting places for a horizontal score, in pixels. Leave overlap within unusually wide bars. */
+export function readingStops(bars, scale, room, limit) {
+  const stops = [0];
+  for (const bar of bars) {
+    if (bar.x * scale >= limit) break;
+    const width = bar.width * scale;
+    const pieces = width <= room ? 1 : Math.ceil(width / Math.max(1, room * 0.8));
+    for (let i = 0; i < pieces; i++) {
+      const x = Math.round(bar.x * scale + i * width / pieces);
+      if (x >= limit) break;
+      if (x > stops.at(-1)) stops.push(x);
+    }
+  }
+  if (limit > stops.at(-1)) stops.push(limit);
+  return stops;
+}
+
+/** A deliberate short swipe moves at least one stop. A longer drag lands near the finger. */
+export function slidePosition(stops, start, distance) {
+  if (Math.abs(distance) < SWIPE_DISTANCE) return start;
+  const end = start + distance;
+  if (distance > 0) {
+    const next = stops.findIndex((x) => x > start + 1);
+    if (next < 0) return stops.at(-1);
+    let i = next;
+    while (i + 1 < stops.length && (stops[i] + stops[i + 1]) / 2 < end) i++;
+    return stops[i];
+  }
+  let i = stops.length - 1;
+  while (i > 0 && stops[i] >= start - 1) i--;
+  while (i > 0 && (stops[i] + stops[i - 1]) / 2 > end) i--;
+  return stops[i];
 }
 
 /** Where a moment of a bar stands, from the left edge of that bar. */

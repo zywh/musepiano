@@ -124,6 +124,7 @@
 
 .score-strip {
   position: relative;
+  touch-action: pan-y pinch-zoom;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -132,6 +133,8 @@
   border: 1px solid var(--score-line);
   border-radius: 12px;
 }
+
+.score-strip.is-sliding, .score-strip.is-sliding * { cursor: grabbing; }
 
 .score-strip-inner {
   position: relative;

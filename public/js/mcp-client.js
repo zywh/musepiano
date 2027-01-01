@@ -41,6 +41,7 @@ function destination(code) {
 }
 
 const scoreOptions = {
+  browseScore: { type: 'string', enum: ['next', 'previous', 'playhead'], description: 'Browse one bar or wrapped line on the display without seeking, or return to the playhead. Returns scoreStartMeasure.' },
   focusMode: { type: 'boolean', description: 'Hide the toolbars on a loaded score, or restore them without interrupting playback.' },
   scoreHighlights: { type: 'boolean', description: 'Highlight the current measure, sounding notes and sung words in the score.' },
 };
@@ -549,8 +550,10 @@ export class McpClient {
         }
         if (cmd.previewNoteId != null) throw new Error('Choose either previewPitch or previewNoteId.');
       }
-      for (const key of Object.keys(scoreOptions)) {
-        if (key in cmd && typeof cmd[key] !== 'boolean') throw new Error(`${key} must be true or false.`);
+      for (const [key, spec] of Object.entries(scoreOptions)) {
+        if (!(key in cmd)) continue;
+        if (spec.type === 'boolean' && typeof cmd[key] !== 'boolean') throw new Error(`${key} must be true or false.`);
+        if (spec.enum && !spec.enum.includes(cmd[key])) throw new Error(`${key} must be one of ${spec.enum.join(', ')}.`);
       }
       let sawCommandEvent = false;
       const listener = () => { sawCommandEvent = true; };
@@ -727,7 +730,7 @@ export class McpClient {
       },
       {
         name: 'piano_get_state',
-        description: 'Read room, connectionStatus, song, measure, tempo, key, tracks, view, language, lyrics, focusMode, scoreHighlights, focusedNote, previewPitch, matchingNoteIds, highlightedMeasure, highlightedNoteIds and highlightedLyrics.',
+        description: 'Read room, connectionStatus, song, measure, scoreStartMeasure, tempo, key, tracks, view, language, lyrics, focusMode, scoreHighlights, focusedNote, previewPitch, matchingNoteIds, highlightedMeasure, highlightedNoteIds and highlightedLyrics.',
         inputSchema: { type: 'object', properties: {} },
         execute: async () => (await this._dispatchRpcMethod('getState', {})).result
       },

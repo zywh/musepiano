@@ -54,6 +54,7 @@ const THEME_PROP = {
 };
 
 const SCORE_OPTIONS = {
+  browseScore: { type: "string", enum: ["next", "previous", "playhead"], description: "Browse one bar or wrapped line on the display without seeking, or return to the playhead. Returns scoreStartMeasure." },
   focusMode: { type: "boolean", description: "Hide both toolbars on a loaded score, or restore them. Set view to score if needed." },
   scoreHighlights: { type: "boolean", description: "Highlight the current measure, sounding notes and sung words during playback. Defaults to true." },
 };
@@ -314,7 +315,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_get_state",
     description:
-      "Read room, connectionStatus, focusMode, scoreHighlights, focusedNote, previewPitch, matchingNoteIds, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
+      "Read room, connectionStatus, focusMode, scoreStartMeasure, scoreHighlights, focusedNote, previewPitch, matchingNoteIds, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

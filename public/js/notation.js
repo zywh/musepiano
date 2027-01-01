@@ -4,7 +4,7 @@ import { verseForPass } from './repeats.js';
 import { scorePartName, t } from './i18n.js';
 import { formatJianpuDuration, formatJianpuKey, pitchToJianpu } from './jianpu.js';
 import { partColors } from './part-colors.js';
-import { breakLines, fitPage, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from './score-strip.js';
+import { breakLines, fitPage, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, readingStops, slidePosition, SWIPE_DISTANCE, xInBar } from './score-strip.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COMPACT_MAX_WIDTH = 560;
@@ -449,6 +449,7 @@ export class ScoreRenderer {
     this._tick = 0; // Playhead, as a moment on the page
     this._playing = false;
     this._handsOffUntil = 0;
+    this._readingBar = null;
 
     const targetAt = (el) => ({
       measure: el?.closest?.('[data-measure]')?.dataset.measure,
@@ -481,7 +482,18 @@ export class ScoreRenderer {
       }
       this._tap = { x, y, timer: setTimeout(() => { this._tap = null; seek(); }, 300) };
     };
-    this._onPress = (e) => { this._pressed = targetAt(e.target); };
+    this._onPress = (e) => {
+      this._swiped = false;
+      this._pressed = targetAt(e.target);
+    };
+    // A swipe can end with a synthetic click. Catch it before focus mode or a part button acts.
+    this._clickRoot = this.container?.closest?.('#view-score') || this.container;
+    this._guardClick = (e) => {
+      if (!this._swiped || !e.detail || !this.container.contains(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    this._clickRoot?.addEventListener('click', this._guardClick, true);
     this._onKey = (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const note = e.target.closest('.score-pitch') || (e.target === this.container && e.key === 'Enter'
@@ -553,6 +565,7 @@ export class ScoreRenderer {
     this._tap = null;
     // The same score comes again after a key change: stay where we are.
     if (this.score !== (scoreData || null)) {
+      this._readingBar = null;
       this._activeNoteIds.clear();
       this._pass = 1;
       this._currentMeasure = null;
@@ -617,6 +630,8 @@ export class ScoreRenderer {
     const words = visible ? this._root.querySelectorAll('.is-active .staff-lyric:not([data-verse]), .is-active .staff-lyric.current-verse') : [];
     return {
       scoreHighlights: this._highlights,
+      scoreStartMeasure: this._strip?.scale && this.container.clientWidth
+        ? this.score.measures[this._firstBar()]?.number ?? null : null,
       previewPitch: this._previewPitch,
       matchingNoteIds: [...new Set(Array.from(matches, (el) => el.getAttribute('data-preview-id')))],
       focusedNote: note ? { id: note.dataset.previewId, pitch: Number(note.dataset.pitch), measure: Number(note.closest('[data-measure]').dataset.measure) } : null,
@@ -669,6 +684,7 @@ export class ScoreRenderer {
     clearTimeout(this._tap?.timer);
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
+    this._clickRoot?.removeEventListener('click', this._guardClick, true);
     this.container?.removeEventListener('pointerdown', this._onPress);
     this.container?.removeEventListener('keydown', this._onKey);
     this.container?.removeEventListener('click', this._onClick);
@@ -697,6 +713,7 @@ export class ScoreRenderer {
 
   /** Keep the playhead in view. The music does not move until the playhead comes near the end of the page. */
   _turnPage() {
+    this._readingBar = null;
     const s = this._strip;
     if (s.lines) {
       const now = s.scroller.scrollTop / s.lineH;
@@ -712,12 +729,81 @@ export class ScoreRenderer {
     this._mount();
   }
 
+  _firstBar(offset) {
+    const s = this._strip;
+    const position = offset ?? s.scroller[s.axis];
+    if (s.lines) {
+      const line = Math.floor((position + 1) / s.lineH);
+      return s.lines[Math.max(0, Math.min(s.lines.length - 1, line))].from;
+    }
+    return lastAt(s.layout.bars, 'x', (position + 1) / s.scale);
+  }
+
+  /** Move this page only. Browsing music must never seek the player or the room. */
+  _slide(start, distance, animate = false) {
+    const s = this._strip;
+    this._handsOffUntil = performance.now() + HANDS_OFF_MS;
+    const position = slidePosition(s.stops, start, distance);
+    this._readingBar = this._firstBar(position);
+    if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      s.scroller.scrollTo({ [s.lines ? 'top' : 'left']: position, behavior: 'smooth' });
+    } else {
+      s.scroller[s.axis] = position;
+    }
+    this._mount();
+  }
+
+  browseScore(direction) {
+    const s = this._strip;
+    if (!s?.scale || !this.container.clientWidth) throw new Error('Open a score to browse the music.');
+    if (direction === 'playhead') {
+      this._handsOffUntil = 0;
+      this._turnPage();
+    } else {
+      this._slide(s.scroller[s.axis], direction === 'next' ? SWIPE_DISTANCE : -SWIPE_DISTANCE);
+    }
+  }
+
   /** Someone scrolls by hand: let them look around before the score follows again. */
   _bindHands(scroller) {
+    const s = this._strip;
     const hold = () => { this._handsOffUntil = performance.now() + HANDS_OFF_MS; };
     scroller.addEventListener('scroll', () => this._mount(), { passive: true });
     scroller.addEventListener('touchmove', hold, { passive: true });
-    scroller.addEventListener('pointerdown', (e) => { if (e.target === scroller) hold(); }); // The scrollbar
+    let drag = null;
+    scroller.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      if (e.target === scroller) { hold(); return; } // Native scrollbar
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: scroller[s.axis], sliding: false };
+    });
+    scroller.addEventListener('pointermove', (e) => {
+      if (drag?.id !== e.pointerId) return;
+      if (!drag.sliding && e.pointerType === 'mouse' && !e.buttons) { drag = null; return; }
+      const dx = drag.x - e.clientX;
+      if (!drag.sliding) {
+        const dy = Math.abs(drag.y - e.clientY);
+        if (Math.max(Math.abs(dx), dy) < 8) return;
+        if (dy >= Math.abs(dx)) { drag = null; return; }
+        scroller.setPointerCapture(e.pointerId);
+        clearTimeout(this._tap?.timer);
+        this._pressed?.note?.blur();
+        this._tap = this._pressed = null;
+        this._swiped = drag.sliding = true;
+        scroller.classList.add('is-sliding');
+      }
+      hold();
+      scroller[s.axis] = drag.start + dx;
+    });
+    const finish = (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const { start, x, sliding } = drag;
+      drag = null;
+      if (!sliding) return;
+      scroller.classList.remove('is-sliding');
+      this._slide(start, e.type === 'pointerup' ? x - e.clientX : 0, true);
+    };
+    scroller.addEventListener('pointerup', finish);
+    scroller.addEventListener('pointercancel', finish);
     scroller.addEventListener('wheel', (e) => {
       if (e.ctrlKey) return;
       if (this._strip?.lines) { hold(); return; }
@@ -730,19 +816,12 @@ export class ScoreRenderer {
       hold();
     }, { passive: false });
     this.container.onkeydown = (e) => {
-      const { lines, lineH } = this._strip || {};
-      if (lines) {
-        const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
-        if (!step) return;
-        e.preventDefault();
-        scroller.scrollTop += step * lineH;
-        hold();
-        return;
-      }
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (s !== this._strip) return;
+      const previous = e.key === 'ArrowLeft' || (s.lines && e.key === 'ArrowUp');
+      if (!previous && e.key !== 'ArrowRight' && !(s.lines && e.key === 'ArrowDown')) return;
       e.preventDefault();
-      scroller.scrollLeft += (e.key === 'ArrowRight' ? 1 : -1) * 120;
-      hold();
+      e.stopPropagation();
+      this.browseScore(previous ? 'previous' : 'next');
     };
   }
 
@@ -1078,6 +1157,10 @@ export class ScoreRenderer {
     s.rowsFit = rowsShown;
     s.lines = rowsShown > 1 ? breakLines(s.layout, viewW / scale - s.gutterUnits - 2) : null;
     s.rowsShown = Math.min(rowsShown, s.lines?.length ?? 1);
+    s.axis = s.lines ? 'scrollTop' : 'scrollLeft';
+    s.stops = s.lines
+      ? Array.from({ length: s.lines.length - s.rowsShown + 1 }, (_, i) => i * height)
+      : readingStops(s.layout.bars, scale, Math.max(1, viewW - s.gutterW), s.maxScroll);
 
     const jianpuOnly = s.hasJianpu && !s.hasStaff;
     s.scroller = htmlEl('div', 'score-strip');
@@ -1102,7 +1185,14 @@ export class ScoreRenderer {
     this._bindHands(s.scroller);
 
     this._drawPlayhead();
-    this._turnPage();
+    if (this._readingBar == null) this._turnPage();
+    else {
+      // Keep the same passage through a rotation, zoom or focus-mode change.
+      s.scroller[s.axis] = s.lines
+        ? lastAt(s.lines, 'from', this._readingBar) * height
+        : Math.round(s.layout.bars[this._readingBar].x * scale);
+      this._mount();
+    }
   }
 
   /** Put the bars near the visible part into the page, and take the others out. */
