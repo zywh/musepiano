@@ -343,4 +343,22 @@ test('each pitch in a chord can be focused and heard without seeking, in staff a
   renderer.previewNote('65');
   assert.equal(played.at(-1), 65);
   assert.throws(() => renderer.previewNote('unknown'), /note ID/);
+
+  // A piano key selects an individual chord tone in both representations.
+  const matches = () => renderer.container.querySelectorAll('.is-key-match').map((el) => el.getAttribute('data-pitch'));
+  renderer.setPreviewPitch(70);
+  assert.deepEqual(matches(), ['70', '70']);
+  assert.deepEqual(renderer.highlightState().matchingNoteIds, ['70']);
+  renderer.updatePlayhead({ tick: 10, measure: 1, activeNoteIds: ['65'], playing: true });
+  assert.deepEqual(renderer.highlightState().highlightedNoteIds, ['65']);
+  assert.deepEqual(matches(), ['70', '70']);
+  renderer.setOptions({ lang: 'zh' });
+  assert.deepEqual(matches(), ['70', '70']);
+  renderer.setPreviewPitch(58);
+  assert.deepEqual(matches(), []);
+  renderer.setPreviewPitch(65);
+  assert.deepEqual(matches(), ['65', '65']);
+  renderer.setPreviewPitch(null);
+  assert.deepEqual(matches(), []);
+  assert.equal(renderer.highlightState().previewPitch, null);
 });

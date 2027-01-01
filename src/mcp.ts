@@ -220,6 +220,7 @@ const TOOLS: McpTool[] = [
         },
         testSound: { type: "boolean", description: "Play a few test notes through the current output." },
         previewNoteId: { type: "string", description: "Focus a displayed score note by ID (from highlightedNoteIds) and hear it on piano without seeking. Returns focusedNote with id, pitch and measure." },
+        previewPitch: { type: "integer", minimum: 21, maximum: 108, description: "Play a piano key by MIDI number (60 = middle C) and highlight matching score notes without seeking. Returns matchingNoteIds for rendered bars. Use separately from previewNoteId." },
         lyricSize: { type: "string", enum: ["s", "m", "l"], description: "Size of the karaoke lyrics on the display." },
         theme: THEME_PROP,
         ...SCORE_OPTIONS,
@@ -313,7 +314,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_get_state",
     description:
-      "Read room, connectionStatus, focusMode, scoreHighlights, focusedNote, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
+      "Read room, connectionStatus, focusMode, scoreHighlights, focusedNote, previewPitch, matchingNoteIds, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

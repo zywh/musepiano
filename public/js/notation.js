@@ -443,6 +443,7 @@ export class ScoreRenderer {
     this._mounted = new Map(); // Bar index -> { svg, group, notes }
     this._noteEls = new Map();
     this._activeNoteIds = new Set();
+    this._previewPitch = null;
     this._highlights = true;
     this._currentMeasure = null;
     this._tick = 0; // Playhead, as a moment on the page
@@ -510,6 +511,8 @@ export class ScoreRenderer {
       class: 'score-pitch', role: 'button', tabindex: -1, 'aria-label': label,
       'data-preview-id': note.id, 'data-pitch': note.pitch,
     });
+    // Bars that scroll into view should match the selected piano key too.
+    if (note.pitch === this._previewPitch) target.classList.add('is-key-match');
     target.appendChild(svgEl('title', {}, label));
     // A chord's rings overlap. Only its individual glyphs should receive taps.
     target.appendChild(svgEl('circle', {
@@ -522,6 +525,14 @@ export class ScoreRenderer {
   _preview(target) {
     target.focus({ preventScroll: true });
     this.onNoteClick(Number(target.dataset.pitch));
+  }
+
+  setPreviewPitch(pitch) {
+    if (pitch === this._previewPitch) return;
+    this._previewPitch = pitch;
+    for (const target of this.container.querySelectorAll('.score-pitch')) {
+      target.classList.toggle('is-key-match', Number(target.getAttribute('data-pitch')) === pitch);
+    }
   }
 
   previewNote(id) {
@@ -600,10 +611,14 @@ export class ScoreRenderer {
 
   highlightState() {
     const note = this.container?.querySelector('.score-pitch:focus');
+    const matches = this._previewPitch != null && this.container.clientWidth > 0
+      ? this.container.querySelectorAll('.is-key-match') : [];
     const visible = this._highlights && this._strip && this.container.clientWidth > 0;
     const words = visible ? this._root.querySelectorAll('.is-active .staff-lyric:not([data-verse]), .is-active .staff-lyric.current-verse') : [];
     return {
       scoreHighlights: this._highlights,
+      previewPitch: this._previewPitch,
+      matchingNoteIds: [...new Set(Array.from(matches, (el) => el.getAttribute('data-preview-id')))],
       focusedNote: note ? { id: note.dataset.previewId, pitch: Number(note.dataset.pitch), measure: Number(note.closest('[data-measure]').dataset.measure) } : null,
       highlightedMeasure: visible ? this._currentMeasure : null,
       highlightedNoteIds: visible ? [...this._activeNoteIds].filter(id => this._noteEls.has(id)) : [],

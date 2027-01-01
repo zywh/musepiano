@@ -26,6 +26,8 @@ To jump to a bar, click or tap the bar number at the bottom, type the new number
 
 Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. If the keyboard is visible, the matching key stays highlighted while the note has focus. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
 
+Click or tap a piano key to hear it and highlight every matching note in the same octave across the displayed parts. You can also use **←** and **→** to choose a key, then **Enter** or **Space** to play it. Press **Esc** to clear the highlights.
+
 **Focus mode.** Double-click or double-tap the score to hide the toolbars. Tap once or press **Esc** to bring them back. **Shift+F** toggles focus mode. To change rooms, click the number beside **Room** and press **Enter** after editing. **Esc** cancels the edit.
 
 **Large music.** In Score, the page shows the music and one slim bar. **Controls** (or the **H** key) opens the part buttons, key, tempo, the **size** of the music and **Export**; press it again to give the room back to the music. The button with the keys shows or hides the piano keyboard. The button with the four corners (or the **F** key) turns **full screen** on and off, also in Karaoke. iPhones have no full screen for web pages. Each device remembers its choice.

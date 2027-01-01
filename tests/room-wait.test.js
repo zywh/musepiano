@@ -62,3 +62,16 @@ test('MCP view commands and state reads report the same score display', async ()
   assert.deepEqual(read, { ...result, songs: [] });
   await assert.rejects(client._dispatchRpcMethod('applyCommand', { focusMode: 'false' }), /focusMode must be true or false/);
 });
+
+test('MCP piano previews accept one exact piano key or one score note', async () => {
+  const played = [];
+  const client = page({
+    player: { applyCommand: async () => ({}) },
+    scoreDisplay({ previewPitch }) { played.push(previewPitch); return { previewPitch }; },
+  });
+  const preview = (previewPitch, previewNoteId) => client._dispatchRpcMethod('applyCommand', { previewPitch, previewNoteId });
+  for (const key of [20, 109, 60.5, '60']) await assert.rejects(preview(key), /21 to 108/);
+  await assert.rejects(preview(60, 'a'), /either/);
+  for (const key of [21, 60, 108]) assert.equal((await preview(key)).result.previewPitch, key);
+  assert.deepEqual(played, [21, 60, 108]);
+});

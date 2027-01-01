@@ -7,6 +7,7 @@ import { createMcpClient, sanitizeRoom } from './mcp-client.js';
 import { createRoomApi } from './room-api.js';
 import { createRoomStatus } from './room-status.js';
 import { createKaraoke } from './karaoke.js';
+import { noteName } from './karaoke-mixer.js';
 import { fitLyrics, followWord, whoLabel, writeLine, writeRows, writeText } from './lyric-view.js';
 import { createFocus } from './focus.js';
 import { openHelp } from './help.js';
@@ -613,9 +614,44 @@ function syncScoreOptions(st) {
 // Score focus is independent of the part colours updated on every playback tick.
 function highlightPreviewKey(target) {
   $('kb').querySelector('.is-preview')?.classList.remove('is-preview');
-  if (target?.matches('.score-pitch')) {
+  if (target?.matches('.score-pitch, .key')) {
     kbKeys.get(Number(target.dataset.pitch))?.classList.add('is-preview');
   }
+}
+
+function clearKeyPreview() {
+  highlightPreviewKey(null);
+  scoreRenderer.setPreviewPitch(null);
+}
+
+function previewKey(pitch) {
+  const key = kbKeys.get(pitch);
+  // MCP can also request a pitch while the keyboard is collapsed.
+  const target = key?.getClientRects().length ? key : $('score-container');
+  target.focus({ preventScroll: true });
+  target.addEventListener('blur', clearKeyPreview, { once: true });
+  highlightPreviewKey(key);
+  scoreRenderer.setPreviewPitch(pitch);
+  player.audio.previewPiano(pitch);
+}
+
+function bindKeyboard() {
+  const kb = $('kb');
+  kb.addEventListener('click', (event) => {
+    const key = event.target.closest('.key');
+    if (key) previewKey(Number(key.dataset.pitch));
+  });
+  // Keep one Tab stop for the whole instrument.
+  kb.addEventListener('focusin', ({ target }) => {
+    kb.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+    target.tabIndex = 0;
+  });
+  kb.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const step = event.key === 'ArrowLeft' ? -1 : 1;
+    kbKeys.get(Number(event.target.dataset.pitch) + step)?.focus({ preventScroll: true });
+  });
 }
 
 function buildKeyboard() {
@@ -658,12 +694,17 @@ function buildKeyboard() {
   if (sig === kbRangeSig) return;
   kbRangeSig = sig;
 
+  if (el.contains(document.activeElement)) document.activeElement.blur();
   el.innerHTML = '';
   kbKeys.clear();
   let x = 0;
   for (let n = lo; n <= hi; n++) {
     const black = isBlackKey(n);
-    const k = document.createElement('div');
+    const k = document.createElement('button');
+    k.type = 'button';
+    k.tabIndex = n === Math.max(lo, Math.min(60, hi)) ? 0 : -1;
+    k.title = noteName(n);
+    k.setAttribute('aria-label', k.title);
     k.className = 'key ' + (black ? 'b' : 'w');
     k.dataset.pitch = n;
     k.style.left = (black ? x * w - w * 0.3 : x * w) + '%';
@@ -679,7 +720,7 @@ function buildKeyboard() {
     el.appendChild(k);
     kbKeys.set(n, k);
   }
-  highlightPreviewKey(document.activeElement);
+  if (document.activeElement?.matches('.score-pitch')) highlightPreviewKey(document.activeElement);
 }
 
 function updateKeyboardLegend(tracks, lang) {
@@ -1943,10 +1984,11 @@ function bindEvents() {
   syncThemeBtns();
 
   focus = createFocus({ onSize: (zoom) => scoreRenderer.setOptions({ zoom }), lang: () => currentLang() });
-  mcp.scoreDisplay = ({ focusMode, scoreHighlights, previewNoteId } = {}) => {
+  mcp.scoreDisplay = ({ focusMode, scoreHighlights, previewNoteId, previewPitch } = {}) => {
     if (focusMode != null) focus.setReading(focusMode);
     if (scoreHighlights != null) scoreRenderer.setHighlights(scoreHighlights);
     if (previewNoteId != null) scoreRenderer.previewNote(previewNoteId);
+    if (previewPitch != null) previewKey(previewPitch);
     return {
       focusMode: document.body.dataset.reading === 'true',
       ...scoreRenderer.highlightState(),
@@ -1965,6 +2007,7 @@ function bindEvents() {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape' && karaoke.closeOverlay()) return;
     if (e.key === 'Escape') {
+      if (e.target === $('score-container') || $('kb').contains(e.target)) clearKeyPreview();
       focus.setReading(false);
       closeDrawer();
       return;
@@ -1996,11 +2039,13 @@ function bindEvents() {
   });
 
   bindBarJump();
+  bindKeyboard();
   bindScrubBar();
 }
 
 /* ===== Player & MCP Event Listeners ===== */
 window.addEventListener('piano:loaded', () => {
+  clearKeyPreview();
   currentScore = api.getScore();
   lastLyrics = '';
   exportSheet = null;

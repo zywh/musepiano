@@ -968,8 +968,14 @@ button, select, input {
 .key {
   position: absolute;
   top: 0;
+  appearance: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
   transition: background-color 0.14s ease-out;
 }
+
+.key:focus-visible { outline-offset: -3px; }
 
 .key.w {
   height: 100%;
