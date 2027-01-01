@@ -10,6 +10,10 @@ const HELP = {
     changes: 'What changed',
     sections: [
       ['Start here', `<ol>
+        <li><b>Song &amp; Tracks.</b> Open Setup to load a file or link, adjust parts or turn on the metronome below the presets.</li>
+        <li><b>Show or hide a staff.</b> Choir scores start with voices visible and accompaniment collapsed. Use + to expand or − to collapse. The sound stays on. Use mute to silence a part. Instrumental scores start with all parts visible.</li>
+        <li><b>Room and playback.</b> Click the room code at the top and press Enter to switch rooms. Open Controls to see the device count and playback status beside the lyrics. Click the bar number at the bottom to jump.</li>
+        <li><b>Share.</b> Open Setup → Connect AI. Scan the person to practise independently or the robot to connect an AI. Tap the codes to enlarge them.</li>
         <li><b>Offline scores.</b> In Safari, use Share → Add to Home Screen. Open MusePiano from the new icon while online. Add files there, or open a room score and use Setup → Song & Tracks → Offline scores → Save current score. Each device has its own library.</li>
         <li><b>Read along without playing.</b> Swipe left on the score to move ahead or right to go back. You can also drag or use the left and right arrow keys. Only your view changes.</li>
         <li><b>Focus mode</b> hides the toolbars. Double-click or double-tap the score to enter, then tap once to return. You can also press Shift+F to toggle focus or Esc to exit.</li>
@@ -67,6 +71,10 @@ const HELP = {
     changes: '更新内容',
     sections: [
       ['从这里开始', `<ol>
+        <li><b>乐曲与声部。</b>在「设置 → 乐曲与声部」里打开文件、导入链接或调整声部。节拍器开关在预设下方。</li>
+        <li><b>展开和收起谱行。</b>合唱谱默认显示人声，乐器谱行收起，伴奏照常播放。点 ＋ 展开，点 − 收起。要关闭声音，请将对应声部静音。纯器乐谱默认显示全部谱行。</li>
+        <li><b>房间与播放。</b>点顶部房间号，输入新号码后按回车切换。展开「控制」后，歌词旁会显示在线设备数和播放状态。点底部小节号可以跳转。</li>
+        <li><b>分享房间。</b>打开「设置 → 连接 AI」，点二维码可放大。团员扫人像码独立看谱和练唱，扫机器人码可连接 AI。</li>
         <li><b>离线乐谱。</b>在 Safari 中选择“分享 → 添加到主屏幕”。联网从主屏幕打开 MusePiano，直接添加文件，或打开练习室里的乐谱，选择“设置 → 乐曲与声部 → 离线乐谱 → 保存当前乐谱”。每台设备的谱库相互独立。</li>
         <li><b>只看谱，不播放。</b>在乐谱上向左滑动往后看，向右滑动往回看。也可以用鼠标拖动或按左右方向键。翻谱只改变本机的显示，不影响合唱团的播放进度。</li>
         <li><b>专注模式：</b>双击或轻点两下乐谱即可隐藏工具栏，轻点一下即可恢复。也可按 Shift+F 切换，按 Esc 退出。</li>

@@ -2,6 +2,13 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.27.1 - 2027-01-01
+
+### Changed
+
+- Score and Karaoke now show the key, meter and tempo once. The compact room status shares a line with lyrics or the next song.
+- Updated English and Chinese help for track visibility, metronome controls and the two room QR codes.
+
 ## 1.27.0 - 2027-01-01
 
 ### Changed

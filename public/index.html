@@ -121,7 +121,7 @@
       <!-- Use Case 1: Choir Practice — Live Staff Sheet Music View -->
       <section id="view-score" class="view-pane view-score" data-testid="view-score" aria-label="Live Sheet Music" hidden>
         <div class="score-toolbar">
-          <span class="staff-badge" data-i18n="staffBadge">𝄞 Staff Score</span>
+          <span class="compact-status" hidden></span>
 
           <div id="score-lyric-bar" class="score-lyric-bar" data-testid="score-lyric-bar" aria-live="off">
             <span class="score-lyric-cur" id="score-lyric-cur"></span>
@@ -153,6 +153,7 @@
         </div>
 
         <div class="karaoke-top">
+          <span class="compact-status" hidden></span>
           <div id="karaoke-meta" class="karaoke-meta" data-testid="karaoke-meta">
             <span id="km-bar">Bar 1 / 16</span>
             <span class="meta-sep">·</span>

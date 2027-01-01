@@ -24,11 +24,16 @@ export function roomStatus({ status, code, room, st, resting, lang }) {
 
 export function createRoomStatus({ root, mcp, player, lang }) {
   const parts = ['link', 'music', 'here'].map((name) => root.querySelector(`[data-part="${name}"]`));
+  const summaries = document.querySelectorAll('.compact-status');
   let drawn = '';
   function render() {
     root.hidden = !!mcp.isPractice && !mcp.expired;
     root.querySelector('#room-reopen').hidden = !mcp.expired;
-    if (root.hidden) return;
+    if (root.hidden) {
+      summaries.forEach(el => { el.hidden = true; });
+      drawn = '';
+      return;
+    }
     const room = mcp.roomState;
     const st = room && !room.isStage && room.hasStage ? mcp.remoteState : player.state();
     const now = roomStatus({ status: mcp.getStatus(), code: mcp.getRoom(), room, st, resting: !!mcp.along?.resting, lang: lang() });
@@ -36,6 +41,14 @@ export function createRoomStatus({ root, mcp, player, lang }) {
     if (sig === drawn) return;
     drawn = sig;
     root.dataset.status = now.status;
+    for (const summary of summaries) {
+      summary.hidden = now.status !== 'connected';
+      if (summary.hidden) continue;
+      const devices = t('onlineCount', lang(), { n: room.members.length });
+      const playback = st?.loaded ? t(st.playing ? 'musicPlaying' : st.paused ? 'musicPaused' : 'musicStopped', lang()) : now.music;
+      summary.textContent = [devices, playback, now.here].filter(Boolean).join(' · ');
+      summary.title = [now.link, now.music, now.here].filter(Boolean).join(' · ');
+    }
     parts.forEach((el) => { el.textContent = now[el.dataset.part]; el.hidden = !el.textContent; });
   }
   for (const ev of ['piano:mcp-status', 'piano:room', 'piano:statechange', 'piano:stopped', 'piano:remote-state']) window.addEventListener(ev, render);
