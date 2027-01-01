@@ -2,6 +2,12 @@
 
 Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## 1.25.2 - 2026-12-31
+
+### Fixed
+
+- **Browsers with the offline copy get the fixes of 1.25.1.** The list of offline files had not been renewed, so a browser that already had a copy would have kept the older player. It switches once all tabs of the site are closed and opened again.
+
 ## 1.25.1 - 2026-12-31
 
 ### Fixed
