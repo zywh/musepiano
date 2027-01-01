@@ -10,6 +10,7 @@ export const STRINGS = {
 
     // Header
     mcpTitle: 'Connect an AI — click for the QR code',
+    editRoom: 'Edit room code and press Enter to switch',
     setupBtn: 'Setup',
     langToggleTitle: 'Switch language (中文 / English)',
 
@@ -383,7 +384,7 @@ export const STRINGS = {
     partJianpuBadge: 'Jianpu',
     partShowInScore: 'Show in score',
     partHideInScore: 'Hide in score',
-    scoreAllHidden: 'All parts are hidden. Click an eye button in Setup → Tracks to show one.',
+    scoreAllHidden: 'All parts are hidden. Select + to show a part.',
     errNoMidi: 'No MIDI device connected — switch output to Audio or Auto to use laptop speakers.',
     errNoSong: 'Load a score file or Demo first.',
     partEdit: 'Name, colour, order, remove',
@@ -498,6 +499,7 @@ export const STRINGS = {
 
     // Header
     mcpTitle: '连接 AI — 点击显示二维码',
+    editRoom: '编辑房间号，按回车键切换房间',
     setupBtn: '设置',
     langToggleTitle: '切换语言（中文 / English）',
 
@@ -871,7 +873,7 @@ export const STRINGS = {
     partJianpuBadge: '简谱',
     partShowInScore: '在乐谱中显示',
     partHideInScore: '在乐谱中隐藏',
-    scoreAllHidden: '所有声部已隐藏。请在「设置 → 声部」中点击眼睛图标显示。',
+    scoreAllHidden: '所有声部已隐藏。点击 + 显示声部。',
     errNoMidi: '未连接 MIDI 设备 — 请将顶部输出切换为「扬声器」或「自动」。',
     errNoSong: '请先加载乐谱文件或示例曲。',
     partEdit: '名称、颜色、顺序、移除',

@@ -246,3 +246,44 @@ test('ScoreRenderer renders multi-beat rests as repeated 0s, connects 32nd under
     globalThis.getComputedStyle = prevStyle;
   }
 });
+
+test('score display buttons follow Setup and can restore the last hidden part independently of its source', async (ctx) => {
+  const prevDoc = globalThis.document;
+  const prevStyle = globalThis.getComputedStyle;
+  ctx.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.getComputedStyle = prevStyle;
+  });
+  globalThis.document = { createElement: makeStubEl, createElementNS: (_, tag) => makeStubEl(tag) };
+  globalThis.getComputedStyle = () => ({ paddingLeft: '0', paddingRight: '0', paddingTop: '0', paddingBottom: '0' });
+
+  const { ScoreRenderer } = await import('../public/js/notation.js');
+  const container = makeStubEl('div');
+  const changes = [];
+  const renderer = new ScoreRenderer(container, { onPartDisplay: (index, hidden) => changes.push([index, hidden]) });
+  renderer.setScore({
+    tpb: 480,
+    measures: [{ number: 1, startTick: 0, endTick: 1920, num: 4, den: 4 }],
+    tracks: [{ index: 0, name: 'Voice', notes: [{ id: 'a', pitch: 60, startTick: 0, durationTicks: 480, measure: 1 }] }],
+  });
+  const staff = { index: 0, displayIndex: 2, label: 'Copy' };
+  const jianpu = { index: 1, copyOf: 0, jianpu: true, label: 'Digits' };
+  const button = (name) => container.querySelectorAll('.score-part-toggle').find((b) => b.children[0].textContent === name);
+  renderer.setOptions({ trackFilter: 'all', parts: [staff, jianpu] });
+  button('Copy').onclick();
+  assert.deepEqual(changes.pop(), [2, true]);
+
+  renderer.setOptions({ parts: [jianpu], hiddenParts: [staff] });
+  assert.equal(button('Copy').getAttribute('aria-expanded'), 'false');
+  assert.equal(button('Digits').getAttribute('aria-expanded'), 'true');
+  button('Digits').onclick();
+  assert.deepEqual(changes.pop(), [1, true]);
+
+  renderer.setOptions({ parts: [], hiddenParts: [staff, jianpu] });
+  assert.ok(container.querySelector('.score-empty'));
+  button('Digits').onclick();
+  assert.deepEqual(changes.pop(), [1, false]);
+  renderer.setOptions({ parts: [staff, jianpu], hiddenParts: [] });
+  assert.equal(container.querySelector('.score-part-controls'), null);
+  assert.equal(container.querySelectorAll('.score-part-toggle').length, 2);
+});

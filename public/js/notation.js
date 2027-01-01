@@ -1,7 +1,7 @@
 // Live-synced Choir Sheet Music Renderer — Standard Staff Notation (SVG)
 
 import { verseForPass } from './repeats.js';
-import { scorePartName } from './i18n.js';
+import { scorePartName, t } from './i18n.js';
 import { formatJianpuDuration, formatJianpuKey, pitchToJianpu } from './jianpu.js';
 import { partColors } from './part-colors.js';
 import { breakLines, fitPage, lastAt, layoutStrip, pageStart, pageTick, pageTop, playheadX, xInBar } from './score-strip.js';
@@ -407,14 +407,16 @@ function drawStaffLines(parent, x1, x2, staffTop) {
  * A part that is shown alone leaves room below it, so its music continues there in more lines, as on paper.
  */
 export class ScoreRenderer {
-  constructor(containerEl, { onMeasureClick } = {}) {
+  constructor(containerEl, { onMeasureClick, onPartDisplay } = {}) {
     this.container = containerEl;
     this.onMeasureClick = onMeasureClick || null;
+    this.onPartDisplay = onPartDisplay;
     this.score = null;
     this.options = {
       trackFilter: 'active',
       activeTrackIndices: [],
       parts: null,
+      hiddenParts: [],
       emptyMessage: '',
       showLyrics: true,
       zoom: 1,
@@ -459,6 +461,7 @@ export class ScoreRenderer {
       this._tick = 0;
       this._handsOffUntil = 0;
       this.options.parts = null;
+      this.options.hiddenParts = [];
     }
     this.score = scoreData || null;
     this._render();
@@ -470,6 +473,7 @@ export class ScoreRenderer {
       trackFilter: opts.trackFilter !== undefined ? opts.trackFilter : prev.trackFilter,
       activeTrackIndices: opts.activeTrackIndices !== undefined ? opts.activeTrackIndices : prev.activeTrackIndices,
       parts: opts.parts !== undefined ? opts.parts : prev.parts,
+      hiddenParts: opts.hiddenParts ?? prev.hiddenParts,
       emptyMessage: opts.emptyMessage !== undefined ? opts.emptyMessage : prev.emptyMessage,
       showLyrics: opts.showLyrics !== undefined ? Boolean(opts.showLyrics) : prev.showLyrics,
       zoom: opts.zoom !== undefined ? Number(opts.zoom) || 1 : prev.zoom,
@@ -484,6 +488,7 @@ export class ScoreRenderer {
       prev.lang !== next.lang ||
       prev.emptyMessage !== next.emptyMessage ||
       JSON.stringify(prev.parts) !== JSON.stringify(next.parts) ||
+      JSON.stringify(prev.hiddenParts) !== JSON.stringify(next.hiddenParts) ||
       !indicesSame;
 
     this.options = next;
@@ -754,7 +759,8 @@ export class ScoreRenderer {
     const s = this._strip;
     s.labels = s.tracks.length > 1
       ? s.tracks.map((track) => fitPartName(scorePartName(track, this.options.lang), s.lightPaper ? 116 : compact ? 44 : 92)) : [];
-    s.pillW = Math.max(22, ...s.labels.map((label) => Math.ceil(label.width) + 10));
+    const minWidth = this.onPartDisplay ? (s.hasJianpu ? 80 : 66) / s.scale : 22;
+    s.pillW = Math.max(minWidth, ...s.labels.map((label) => Math.ceil(label.width) + 10));
     s.staffX = s.labels.length ? s.pillW + 16 : 10;
     const staffGutter = s.hasStaff ? 36 + Math.max(...s.keys.map(Math.abs)) * 9.5 + 6 : 0;
     const jianpuGutter = s.hasJianpu
@@ -763,8 +769,25 @@ export class ScoreRenderer {
     s.gutterUnits = s.staffX + Math.max(staffGutter, jianpuGutter);
   }
 
+  _partButton(track, hidden) {
+    const index = track.displayIndex ?? track.index;
+    const name = scorePartName(track, this.options.lang);
+    const action = t(hidden ? 'partShowInScore' : 'partHideInScore', this.options.lang);
+    const button = htmlEl('button', 'score-part-toggle');
+    button.type = 'button';
+    button.dataset.partIndex = index;
+    button.title = `${action}: ${name}`;
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-expanded', String(!hidden));
+    button.style.setProperty('--part-color', this._partColor(track));
+    button.append(htmlEl('span', '', name), htmlEl('b', '', hidden ? '+' : '−'));
+    button.onclick = () => this.onPartDisplay(index, !hidden);
+    return button;
+  }
+
   _render() {
     if (!this.container) return;
+    const focusedPart = this.container.querySelector('.score-part-toggle:focus')?.dataset.partIndex;
     this.container.innerHTML = '';
     this._mounted.clear();
     this._noteEls.clear();
@@ -781,6 +804,14 @@ export class ScoreRenderer {
     this._root = root;
     this.container.appendChild(root);
 
+    // A single part wraps across lines and has no name in the gutter.
+    if (this.onPartDisplay && (this.options.hiddenParts.length || tracks.length === 1)) {
+      const controls = htmlEl('div', 'score-part-controls');
+      if (tracks.length === 1) controls.append(this._partButton(tracks[0], false));
+      for (const part of this.options.hiddenParts) controls.append(this._partButton(part, true));
+      root.append(controls);
+    }
+
     if (!score || !measures.length || !tracks.length) {
       const allHidden = score && measures.length && Array.isArray(this.options.parts) && this.options.parts.length === 0;
       const emptyMsg = (allHidden && this.options.emptyMessage)
@@ -788,12 +819,12 @@ export class ScoreRenderer {
           ? '请加载合唱乐谱，或试听示例合唱曲以查看五线谱。'
           : 'Load a choir score or try the Demo Choir Piece to view live staff notation.');
       root.appendChild(htmlEl('div', 'score-empty', emptyMsg));
-      return;
+    } else {
+      this._strip = this._buildStrip(tracks, true);
+      root.appendChild(this._renderHeader(score, measures, tracks));
+      this._fit();
     }
-
-    this._strip = this._buildStrip(tracks, true);
-    root.appendChild(this._renderHeader(score, measures, tracks));
-    this._fit();
+    if (focusedPart) root.querySelector(`[data-part-index="${focusedPart}"]`)?.focus();
   }
 
   _renderHeader(score, measures, tracks) {
@@ -845,7 +876,8 @@ export class ScoreRenderer {
     const css = getComputedStyle(box);
     const viewW = Math.floor(box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) - 2;
     const header = this._root.querySelector('.score-header');
-    const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - 30;
+    const controlsH = this._root.querySelector('.score-part-controls')?.offsetHeight || 0;
+    const viewH = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - header.offsetHeight - controlsH - 30;
     const { scale, rowsShown } = fitPage({ viewW, viewH, height: s.height, zoom: this.options.zoom });
     // A few pixels more or less, such as a lyric in another script, must not resize the music while someone reads it.
     const sameRoom = s.viewW === viewW && s.zoom === this.options.zoom && Math.abs(s.viewH - viewH) <= 12;
@@ -882,8 +914,7 @@ export class ScoreRenderer {
     s.inner = htmlEl('div', 'score-strip-inner');
     s.inner.style.width = `${width}px`;
     s.inner.style.height = `${height}px`;
-    s.gutter = htmlEl('div', 'score-gutter');
-    s.gutter.style.width = `${s.gutterW}px`;
+    if (!s.lines) s.gutter = this._makeGutter(scale);
     s.line = htmlEl('div', 'score-playhead');
     if (s.lines) {
       s.scroller.classList.add('has-lines');
@@ -933,7 +964,8 @@ export class ScoreRenderer {
     for (let n = from; n <= to; n++) {
       if (s.shown.has(n)) continue;
       const line = s.lines[n], k = s.scale * line.shrink;
-      const gutter = this._gutterSvg(s.keys[line.from], s.modes[line.from], k);
+      const gutter = this._makeGutter(k);
+      gutter.insertBefore(this._gutterSvg(s.keys[line.from], s.modes[line.from], k), gutter.firstChild);
       gutter.style.top = `${n * s.lineH}px`;
       gutter.style.left = '0';
       s.inner.insertBefore(gutter, s.line);
@@ -1072,10 +1104,30 @@ export class ScoreRenderer {
     return { svg, group, notes };
   }
 
+  _makeGutter(scale) {
+    const s = this._strip;
+    const gutter = htmlEl('div', 'score-gutter');
+    gutter.style.width = `${Math.round(s.gutterUnits * scale)}px`;
+    if (this.onPartDisplay) s.labels.forEach((label, i) => {
+      const button = this._partButton(s.tracks[i], false);
+      // Fit the minus and padding inside the existing name plate.
+      const size = Math.min(label.size, s.pillW / (label.width / label.size + 2));
+      Object.assign(button.style, {
+        left: `${4 * scale}px`, top: `${s.rows[i].pillY * scale}px`,
+        width: `${s.pillW * scale}px`, height: `${24 * scale}px`,
+        fontSize: `${Math.max(10, size * scale)}px`,
+      });
+      gutter.append(button);
+    });
+    return gutter;
+  }
+
   /** The left edge that stays: part names, clefs and the key at this place of the score. */
   _drawGutter(fifths, mode) {
     this._strip.gutterKey = `${fifths}:${mode}`;
-    this._strip.gutter.replaceChildren(this._gutterSvg(fifths, mode));
+    const gutter = this._strip.gutter;
+    gutter.querySelector('svg')?.remove();
+    gutter.insertBefore(this._gutterSvg(fifths, mode), gutter.firstChild);
   }
 
   _gutterSvg(fifths, mode, scale = this._strip.scale) {
@@ -1093,7 +1145,7 @@ export class ScoreRenderer {
       const g = svgEl('g', { class: jianpu ? 'staff-track jianpu-track' : 'staff-track' });
       if (!s.lightPaper) g.style.setProperty('--part-color', color);
       const label = s.labels[ti];
-      if (label) {
+      if (label && !this.onPartDisplay) {
         g.appendChild(svgEl('title', {}, scorePartName(s.tracks[ti], this.options.lang)));
         const pillAttrs = { x: 4, y: pillY, width: s.pillW, height: 24, rx: 6, class: 'staff-part-pill' };
         const labelAttrs = {

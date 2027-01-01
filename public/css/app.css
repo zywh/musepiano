@@ -293,14 +293,37 @@ button, select, input {
 
 .mcp-pill {
   font-variant-numeric: tabular-nums;
+  gap: 0;
+  padding: 0;
 }
 
-.mcp-pill strong {
+.mcp-pill > * {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  height: 100%;
+  border-radius: inherit;
+}
+
+#mcp-connect {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 13px;
+}
+
+#mcp-room-badge, #mcp-room-edit {
+  padding: 0 13px 0 4px;
   color: var(--gold);
   font-family: var(--mono);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+
+#mcp-room-badge:hover { text-decoration: underline; }
+#mcp-room-edit { width: 11ch; cursor: text; }
 
 .mcp-dot {
   width: 8px;

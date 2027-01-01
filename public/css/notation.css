@@ -163,6 +163,61 @@
   box-shadow: 6px 0 8px -6px var(--shadow);
 }
 
+.score-strip.has-lines .score-gutter {
+  position: absolute;
+  height: auto;
+  box-shadow: none;
+}
+
+.score-part-controls {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px;
+}
+
+.score-part-toggle {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  height: 36px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--part-color);
+  border-radius: 0.5em;
+  background: color-mix(in srgb, var(--part-color) 18%, var(--field));
+  color: color-mix(in srgb, var(--part-color) var(--part-ink-mix), var(--score-ink));
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.score-part-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score-part-toggle b { font-size: 1.15em; }
+.score-part-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+  height: 44px;
+}
+.score-part-toggle[aria-expanded="false"] { background: var(--field); }
+.score-part-toggle:hover { border-color: currentColor; }
+.score-gutter .score-part-toggle {
+  position: absolute;
+  padding: 0 0.2em;
+  border-width: 0.1em;
+}
+.score-gutter .score-part-toggle span { flex: 1; }
+
 .score-playhead {
   position: absolute;
   z-index: 1;

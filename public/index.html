@@ -41,10 +41,13 @@
 
         <button type="button" id="output-toggle" class="pill output-pill" data-testid="output-toggle" data-output="auto" aria-label="Play through" title="Uses a MIDI device when one is connected, otherwise the speakers.">Auto</button>
 
-        <button type="button" id="mcp-pill" class="pill mcp-pill" data-testid="mcp-pill" data-status="connecting" title="Connect an AI — click for the QR code">
-          <span class="mcp-dot" aria-hidden="true"></span>
-          <span class="mcp-label">MCP · <strong id="mcp-room-badge">----</strong></span>
-        </button>
+        <div id="mcp-pill" class="pill mcp-pill" data-testid="mcp-pill" data-status="connecting">
+          <button type="button" id="mcp-connect" data-i18n-title="mcpTitle" aria-haspopup="dialog">
+            <span class="mcp-dot" aria-hidden="true"></span>MCP ·
+          </button>
+          <button type="button" id="mcp-room-badge" data-i18n-title="editRoom">----</button>
+          <input id="mcp-room-edit" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-aria="editRoom" hidden>
+        </div>
 
         <button type="button" id="lang-toggle" class="pill lang-pill" data-testid="lang-toggle" title="Switch language (中文 / English)" aria-label="Switch language">
           <span class="lang-opt" data-lang-opt="zh">中</span>

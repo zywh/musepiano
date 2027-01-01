@@ -373,7 +373,6 @@ function applyLanguageChrome(lang) {
   $('help-btn').title = t('help', lang);
   $('help-btn').setAttribute('aria-label', t('help', lang));
   $('empty-demo-label').textContent = t(lang === 'zh' ? 'emptyDemoZh' : 'emptyDemoEn', lang);
-  $('mcp-pill').title = t('mcpTitle', lang);
   $('lang-toggle').title = t('langToggleTitle', lang);
   $('loop-badge-clear').title = t('clearLoopTitle', lang);
   $('stop').title = t('stopTitle', lang);
@@ -400,8 +399,13 @@ function applyLanguageChrome(lang) {
 }
 
 /* ===== ScoreRenderer Setup ===== */
+function setPartHidden(index, hidden) {
+  return api.setParts({ change: [{ part: `part${index + 1}`, hidden }] });
+}
+
 function initScoreRenderer() {
   scoreRenderer = new ScoreRenderer($('score-container'), {
+    onPartDisplay: setPartHidden,
     onMeasureClick: (measureNum) => {
       const st = api.state();
       api.applyCommand({
@@ -424,7 +428,8 @@ function scoreParts(tracks, allTracks = tracks) {
     const index = tr.copyOf ?? tr.index;
     const found = staves.get(index);
     if (found && (!found.mute || tr.mute)) continue;
-    staves.set(index, { index, mute: tr.mute, label: tr.label, copyNo: tr.copyNo, color: allColors[tr.index] });
+    // A sound copy borrows the original notes but has its own display switch.
+    staves.set(index, { index, displayIndex: tr.index, mute: tr.mute, label: tr.label, copyNo: tr.copyNo, color: allColors[tr.index] });
   }
   return [...staves.values()].map(({ mute, ...part }) => part);
 }
@@ -585,13 +590,16 @@ function renderExportDialog() {
 
 function syncScoreOptions(st) {
   if (!scoreRenderer || !currentScore) return;
-  const displayed = shownParts(st.tracks).filter((tr) => !tr.hidden);
+  const parts = shownParts(st.tracks);
   const lang = currentLang(st);
   scoreRenderer.setOptions({
     mode: 'staff',
     trackFilter: 'all',
     activeTrackIndices: [],
-    parts: scoreParts(displayed, st.tracks),
+    parts: scoreParts(parts.filter((tr) => !tr.hidden), st.tracks),
+    hiddenParts: parts.filter((tr) => tr.hidden).map((tr) => ({
+      index: tr.index, label: scorePartName(tr, lang), color: colors[tr.index],
+    })),
     emptyMessage: t('scoreAllHidden', lang),
     showLyrics: true,
     lang
@@ -1153,7 +1161,7 @@ function renderTrackRows(st, lang) {
         onVolume: (pct, last) => { if (!last) api.setVolume(i, pct); },
         onMute: (muted) => api.setMute(i, muted),
         onSolo: (on) => api.applyCommand({ action: 'status', part: on ? `part${i + 1}` : 'all' }, 'ui'),
-        onDisplay: st.view === 'score' ? (hidden) => api.setParts({ change: [{ part: `part${i + 1}`, hidden }] }) : null,
+        onDisplay: st.view === 'score' ? (hidden) => setPartHidden(i, hidden) : null,
         onTimbre: (id) => api.setTimbre(i, id),
         onEdit: edit(`part${i + 1}`),
       });
@@ -1267,6 +1275,7 @@ function renderMcpUi() {
   const pill = $('mcp-pill');
   pill.dataset.status = status;
   $('mcp-room-badge').textContent = room;
+  $('mcp-room-badge').setAttribute('aria-label', `${room} · ${t('editRoom', lang)}`);
   $('empty-room-code').textContent = room;
 
   const dot = $('drawer-mcp-dot');
@@ -1710,7 +1719,32 @@ function bindEvents() {
   };
 
   // Header MCP pill, Setup button
-  $('mcp-pill').onclick = () => openDrawer('mcp');
+  $('mcp-connect').onclick = () => openDrawer('mcp');
+  const badge = $('mcp-room-badge');
+  const edit = $('mcp-room-edit');
+  badge.onclick = () => {
+    edit.value = mcp.getRoom();
+    badge.hidden = true;
+    edit.hidden = false;
+    edit.focus();
+    edit.select();
+  };
+  edit.onblur = () => {
+    edit.hidden = true;
+    badge.hidden = false;
+  };
+  edit.onkeydown = (e) => {
+    if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const room = sanitizeRoom(edit.value);
+    edit.blur();
+    badge.focus();
+    if (e.key === 'Enter' && room && room !== mcp.getRoom()) {
+      mcp.setRoom(room);
+      renderMcpUi();
+    }
+  };
   $('setup-btn').onclick = () => openDrawer();
   $('help-btn').onclick = () => openHelp(currentLang());
   $('help-close').onclick = () => $('help-dialog').close();
