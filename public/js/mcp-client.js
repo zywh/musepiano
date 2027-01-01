@@ -662,6 +662,7 @@ export class McpClient {
           type: 'object',
           properties: {
             ...scoreOptions,
+            previewNoteId: { type: 'string', description: 'Focus a displayed score note by ID (from highlightedNoteIds) and hear it on piano without seeking.' },
             action: { type: 'string', enum: ['play', 'pause', 'stop', 'next', 'prev', 'status'] },
             part: { type: 'string' },
             measure: { type: 'number' },
@@ -719,7 +720,7 @@ export class McpClient {
       },
       {
         name: 'piano_get_state',
-        description: 'Read room, connectionStatus, song, measure, tempo, key, tracks, view, language, lyrics, focusMode, scoreHighlights, highlightedMeasure, highlightedNoteIds and highlightedLyrics.',
+        description: 'Read room, connectionStatus, song, measure, tempo, key, tracks, view, language, lyrics, focusMode, scoreHighlights, focusedNote, highlightedMeasure, highlightedNoteIds and highlightedLyrics.',
         inputSchema: { type: 'object', properties: {} },
         execute: async () => (await this._dispatchRpcMethod('getState', {})).result
       },

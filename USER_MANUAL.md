@@ -22,6 +22,10 @@ One button at the top switches between **Karaoke** and **Score**. Beside it, the
 
 **Score controls.** Click a part name with **−** to collapse its staff. The name stays in place with a **+** to restore it. This matches **Setup → Tracks** and leaves the sound unchanged. During playback, gold marks the current bar, notes and sung words.
 
+To jump to a bar, click or tap the bar number at the bottom, type the new number and press **Enter** or tap **Go**. Press **Esc** to cancel.
+
+Click a notehead or a numbered notation digit to focus it and hear that pitch on piano. Press **Enter** or **Space** to hear it again. This leaves playback where it is.
+
 **Focus mode.** Double-click or double-tap the score to hide the toolbars. Tap once or press **Esc** to bring them back. **Shift+F** toggles focus mode. To change rooms, click the number beside **Room** and press **Enter** after editing. **Esc** cancels the edit.
 
 **Large music.** In Score, the page shows the music and one slim bar. **Controls** (or the **H** key) opens the part buttons, key, tempo, the **size** of the music and **Export**; press it again to give the room back to the music. The button with the keys shows or hides the piano keyboard. The button with the four corners (or the **F** key) turns **full screen** on and off, also in Karaoke. iPhones have no full screen for web pages. Each device remembers its choice.

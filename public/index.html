@@ -272,7 +272,11 @@
             <span id="play-label" class="play-label">Play</span>
           </button>
           <button type="button" id="stop" class="btn-stop" data-testid="stop" aria-label="Stop playback" title="Stop">■</button>
-          <span id="pos" class="pos-badge" data-testid="position-label">Bar – / –</span>
+          <button type="button" id="pos" class="pos-badge" data-testid="position-label" data-i18n-title="jumpToBar" disabled>Bar – / –</button>
+          <form id="bar-jump" class="bar-jump" hidden>
+            <input id="bar-input" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" data-i18n-aria="jumpToBar">
+            <button type="submit" data-i18n="barGo">Go</button>
+          </form>
         </div>
 
         <div id="part-pills" class="part-pills" data-testid="part-pills" role="group" aria-label="Quick voice part filter">

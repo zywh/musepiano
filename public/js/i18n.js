@@ -62,6 +62,9 @@ export const STRINGS = {
 
     // Karaoke
     barPos: 'Bar {cur} / {total}',
+    jumpToBar: 'Jump to bar',
+    barGo: 'Go',
+    barRange: 'Enter a whole number from 1 to {total}.',
     barEmpty: 'Bar – / –',
     barTip: 'Bar {n}',
     instrumentalCur: '♪ Bar {cur} / {total}',
@@ -551,6 +554,9 @@ export const STRINGS = {
 
     // Karaoke
     barPos: '第 {cur} / {total} 小节',
+    jumpToBar: '跳转到小节',
+    barGo: '跳转',
+    barRange: '请输入 1 到 {total} 之间的整数。',
     barEmpty: '第 – / – 小节',
     barTip: '第 {n} 小节',
     instrumentalCur: '♪ 第 {cur} / {total} 小节',

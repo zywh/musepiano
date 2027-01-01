@@ -1514,11 +1514,54 @@ body[data-lyric-size="l"] .ly-next {
 }
 
 .pos-badge {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  min-height: 44px;
+  white-space: nowrap;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--dim);
   font-variant-numeric: tabular-nums;
-  min-width: 82px;
+  min-width: 102px;
+}
+
+.pos-badge:enabled {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+.pos-badge:enabled:hover { color: var(--gold); }
+
+.bar-jump {
+  display: flex;
+  gap: 6px;
+}
+
+.bar-jump input, .bar-jump button {
+  height: 44px;
+  border-radius: 10px;
+  padding: 0;
+  text-align: center;
+}
+
+.bar-jump input {
+  width: 52px;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  font-size: 16px;
+}
+
+.bar-jump button {
+  width: 44px;
+  border: 0;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .part-pills {

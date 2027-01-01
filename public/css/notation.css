@@ -396,6 +396,17 @@
   cursor: pointer;
 }
 
+.pitch-ring { fill: transparent; }
+.score-pitch:focus { outline: none; }
+.score-pitch:focus .pitch-ring {
+  stroke: var(--score-gold);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.score-pitch:focus .staff-notehead { stroke: var(--score-gold); }
+.score-pitch:focus .staff-notehead:not(.is-hollow),
+.score-pitch:focus .jianpu-digit { fill: var(--score-gold); }
+
 .staff-notehead {
   fill: var(--score-ink);
   stroke: var(--score-ink);

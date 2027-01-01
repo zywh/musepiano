@@ -26,7 +26,7 @@ export function createFocus({ onSize, lang }) {
     }
   }
   $('view-score').addEventListener('click', (e) => {
-    if (dataset.reading !== 'true' || e.detail === 0) return;
+    if (dataset.reading !== 'true' || e.detail === 0 || e.target.closest('.score-pitch')) return;
     e.preventDefault();
     e.stopPropagation();
     setReading(false);

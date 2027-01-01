@@ -406,14 +406,9 @@ function setPartHidden(index, hidden) {
 function initScoreRenderer() {
   scoreRenderer = new ScoreRenderer($('score-container'), {
     onPartDisplay: setPartHidden,
+    onNoteClick: (pitch) => player.audio.previewPiano(pitch),
     onFocusRequest: () => focus.setReading(true),
-    onMeasureClick: (measureNum) => {
-      const st = api.state();
-      api.applyCommand({
-        action: st.playing ? 'play' : 'status',
-        measure: measureNum
-      }, 'ui');
-    }
+    onMeasureClick: seekBar
   });
 }
 
@@ -1417,6 +1412,7 @@ function renderState(st) {
   // Measure & Progress
   const curM = st.measure || 1;
   const totM = st.totalMeasures || 1;
+  $('pos').disabled = !st.loaded;
   $('pos').textContent = st.loaded ? t('barPos', lang, { cur: curM, total: totM }) : t('barEmpty', lang);
   const pct = Math.max(0, Math.min(100, (st.progress || 0) * 100));
   $('prog-fill').style.width = pct + '%';
@@ -1489,7 +1485,60 @@ function renderState(st) {
   if (karaoke) karaoke.renderControls(st);
 }
 
-/* ===== Progress Scrub Bar ===== */
+/* ===== Bar navigation ===== */
+function seekBar(measure, pass = 1) {
+  const st = api.state();
+  if (!st.loaded) return;
+  api.applyCommand({ action: st.playing ? 'play' : 'status', measure, pass }, 'ui');
+}
+
+function bindBarJump() {
+  const label = $('pos');
+  const form = $('bar-jump');
+  const input = $('bar-input');
+  const close = () => {
+    form.hidden = true;
+    label.hidden = false;
+    input.setCustomValidity('');
+  };
+  label.onclick = () => {
+    label.hidden = true;
+    form.hidden = false;
+    input.value = String(api.state().measure || 1);
+    input.focus();
+    input.select();
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const total = api.state().totalMeasures;
+    const value = input.value.trim();
+    const measure = Number(value);
+    if (!/^\d+$/.test(value) || measure < 1 || measure > total) {
+      input.setCustomValidity(t('barRange', currentLang(), { total }));
+      input.reportValidity();
+      input.select();
+      return;
+    }
+    close();
+    label.focus();
+    seekBar(measure);
+  };
+  input.oninput = () => input.setCustomValidity('');
+  form.onkeydown = (event) => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.stopPropagation();
+    event.preventDefault();
+    close();
+    label.focus();
+  };
+  const cancelOutside = (event) => {
+    if (!form.hidden && !form.contains(event.target)) close();
+  };
+  document.addEventListener('pointerdown', cancelOutside);
+  document.addEventListener('focusin', cancelOutside);
+  window.addEventListener('piano:loaded', close);
+}
+
 /** Measure numbers in the order they are played, which differs from the page when there are repeats. */
 const playedMeasures = (st) => (st.playOrder || [[1, st.totalMeasures || 1]]).flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i));
 
@@ -1508,10 +1557,8 @@ function bindScrubBar() {
   };
 
   const seekAt = (clientX) => {
-    const st = api.state();
-    if (!st.loaded) return;
     const { measure, pass } = measureFromClientX(clientX);
-    api.applyCommand({ action: st.playing ? 'play' : 'status', measure, pass }, 'ui');
+    seekBar(measure, pass);
   };
 
   wrap.addEventListener('pointerdown', (e) => {
@@ -1879,9 +1926,10 @@ function bindEvents() {
   syncThemeBtns();
 
   focus = createFocus({ onSize: (zoom) => scoreRenderer.setOptions({ zoom }), lang: () => currentLang() });
-  mcp.scoreDisplay = ({ focusMode, scoreHighlights } = {}) => {
+  mcp.scoreDisplay = ({ focusMode, scoreHighlights, previewNoteId } = {}) => {
     if (focusMode != null) focus.setReading(focusMode);
     if (scoreHighlights != null) scoreRenderer.setHighlights(scoreHighlights);
+    if (previewNoteId != null) scoreRenderer.previewNote(previewNoteId);
     return {
       focusMode: document.body.dataset.reading === 'true',
       ...scoreRenderer.highlightState(),
@@ -1930,6 +1978,7 @@ function bindEvents() {
     }
   });
 
+  bindBarJump();
   bindScrubBar();
 }
 

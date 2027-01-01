@@ -795,8 +795,43 @@ export class AudioEngine {
   }
 
   allNotesOff() {
+    this.stopPreview?.();
+    this.stopPreview = null;
     const now = performance.now();
     for (let ch = 0; ch < 16; ch++) this.emit([0xb0 | ch, 123, 0], now);
+  }
+
+  // Audition a single score pitch locally, without changing a track or its MIDI program.
+  previewPiano(pitch) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.stopPreview?.();
+    const { inst } = this.getInstrument(null, 'grand-piano');
+    const velocity = 86;
+    const now = ctx.currentTime;
+    const release = inst.start({ note: pitch, velocity, time: now });
+    if (release) {
+      release(now + 0.65);
+      this.stopPreview = release;
+      return;
+    }
+
+    // Play immediately on a cold cache or offline. The higher partials fade first.
+    inst.bank.load([[pitch, velocity]]).catch(() => {});
+    const level = ctx.createGain();
+    level.connect(this.direct);
+    for (const [ratio, peak, decay] of [[1, 0.12, 0.24], [2.001, 0.055, 0.12], [3.004, 0.025, 0.065]]) {
+      const wave = ctx.createOscillator();
+      const envelope = ctx.createGain();
+      wave.frequency.value = midiFreq(pitch) * ratio;
+      envelope.gain.setValueAtTime(0, now);
+      envelope.gain.linearRampToValueAtTime(peak, now + 0.004);
+      envelope.gain.setTargetAtTime(0, now + 0.004, decay);
+      wave.connect(envelope).connect(level);
+      wave.start(now);
+      wave.stop(now + 1.4);
+    }
+    this.stopPreview = () => level.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
   }
 
   async playTestNotes() {

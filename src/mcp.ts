@@ -219,6 +219,7 @@ const TOOLS: McpTool[] = [
           description: "Speaker or sound card on the main display: its name or part of it (see audioSinks in the state), or 'default'.",
         },
         testSound: { type: "boolean", description: "Play a few test notes through the current output." },
+        previewNoteId: { type: "string", description: "Focus a displayed score note by ID (from highlightedNoteIds) and hear it on piano without seeking. Returns focusedNote with id, pitch and measure." },
         lyricSize: { type: "string", enum: ["s", "m", "l"], description: "Size of the karaoke lyrics on the display." },
         theme: THEME_PROP,
         ...SCORE_OPTIONS,
@@ -312,7 +313,7 @@ const TOOLS: McpTool[] = [
   {
     name: "piano_get_state",
     description:
-      "Read room, connectionStatus, focusMode, scoreHighlights, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
+      "Read room, connectionStatus, focusMode, scoreHighlights, focusedNote, highlightedMeasure, highlightedNoteIds, highlightedLyrics, song title, playing/paused, measure/totalMeasures, tempo, keyLabel, timeSig, tracks, view, lang, profile, loop, currentLyric, nextLyric and songs available for piano_load_song.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

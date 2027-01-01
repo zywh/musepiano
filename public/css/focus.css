@@ -62,6 +62,11 @@ body[data-view="score"][data-controls="open"] .part-pills { order: 3; flex: 1 0 
   .btn-play { min-width: 48px; padding: 0 14px; }
   .btn-play .play-label { display: none; }
 }
+@media (max-width: 400px) {
+  .transport-bar { padding-inline: 8px; }
+  .transport-left, .transport-row, .view-tools { column-gap: 4px; }
+  .bar-jump input { width: 46px; }
+}
 
 /* A phone on its side: parts, key, tempo and size share a line. */
 @media (max-height: 480px) and (min-width: 600px) {

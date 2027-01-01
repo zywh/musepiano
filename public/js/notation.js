@@ -415,9 +415,10 @@ function drawStaffLines(parent, x1, x2, staffTop) {
  * A part that is shown alone leaves room below it, so its music continues there in more lines, as on paper.
  */
 export class ScoreRenderer {
-  constructor(containerEl, { onMeasureClick, onPartDisplay, onFocusRequest } = {}) {
+  constructor(containerEl, { onMeasureClick, onPartDisplay, onFocusRequest, onNoteClick } = {}) {
     this.container = containerEl;
     this.onMeasureClick = onMeasureClick || null;
+    this.onNoteClick = onNoteClick;
     this.onPartDisplay = onPartDisplay;
     this.score = null;
     this.options = {
@@ -442,10 +443,21 @@ export class ScoreRenderer {
     this._playing = false;
     this._handsOffUntil = 0;
 
+    const targetAt = (el) => ({
+      measure: el?.closest?.('[data-measure]')?.dataset.measure,
+      note: el?.closest?.('.score-pitch'),
+    });
     this._onClick = (e) => {
       // The score moves while it plays, so a press can end on another note or bar than it began on.
-      const m = Number(this._pressed ?? e.target?.closest?.('[data-measure]')?.dataset.measure ?? NaN);
+      const { measure, note } = e.detail === 0 ? targetAt(e.target) : this._pressed ?? targetAt(e.target);
+      const m = Number(measure);
       this._pressed = null;
+      clearTimeout(this._tap?.timer);
+      if (note) {
+        this._tap = null;
+        this._preview(note);
+        return;
+      }
       const seek = () => {
         if (!Number.isFinite(m) || !this.onMeasureClick) return;
         this._handsOffUntil = 0;
@@ -453,7 +465,6 @@ export class ScoreRenderer {
       };
       if (!onFocusRequest) return seek();
       // Wait for a second click or tap before seeking. A track button has its own action.
-      clearTimeout(this._tap?.timer);
       if (e.target.closest('button')) { this._tap = null; return; }
       const { clientX: x, clientY: y } = e;
       if (this._tap && Math.hypot(x - this._tap.x, y - this._tap.y) < 24) {
@@ -463,7 +474,17 @@ export class ScoreRenderer {
       }
       this._tap = { x, y, timer: setTimeout(() => { this._tap = null; seek(); }, 300) };
     };
-    this._onPress = (e) => { this._pressed = e.target?.closest?.('[data-measure]')?.dataset.measure ?? null; };
+    this._onPress = (e) => { this._pressed = targetAt(e.target); };
+    this._onKey = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const note = e.target.closest('.score-pitch') || (e.target === this.container && e.key === 'Enter'
+        ? this.container.querySelector('.staff-measure.is-current ~ .staff-track .score-pitch') : null);
+      if (!note) return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (!e.repeat) this._preview(note);
+    };
+    this.container?.addEventListener('keydown', this._onKey);
     this.container?.addEventListener('pointerdown', this._onPress);
     this.container?.addEventListener('click', this._onClick);
 
@@ -474,7 +495,43 @@ export class ScoreRenderer {
     }
   }
 
+  _pitchTarget(parent, note, x, y, chord, fifths) {
+    if (!this.onNoteClick || this._strip?.lightPaper) return parent;
+    const { letter, alter, oct } = spellPitchForStaff(note.pitch, fifths, keyAlterMap(fifths));
+    const name = 'CDEFGAB'[letter] + ['♭', '', '♯'][alter + 1] + oct;
+    const label = this.options.lang === 'zh' ? `用钢琴试听 ${name}` : `Play ${name} on piano`;
+    const target = svgEl('g', {
+      class: 'score-pitch', role: 'button', tabindex: -1, 'aria-label': label,
+      'data-preview-id': note.id, 'data-pitch': note.pitch,
+    });
+    target.appendChild(svgEl('title', {}, label));
+    // A chord's rings overlap. Only its individual glyphs should receive taps.
+    target.appendChild(svgEl('circle', {
+      cx: x, cy: y, r: chord ? 8 : 11, class: 'pitch-ring', 'pointer-events': chord ? 'none' : 'all',
+    }));
+    parent.appendChild(target);
+    return target;
+  }
+
+  _preview(target) {
+    target.focus({ preventScroll: true });
+    this.onNoteClick(Number(target.dataset.pitch));
+  }
+
+  previewNote(id) {
+    for (const group of this._noteEls.get(id) || []) {
+      for (const target of group.querySelectorAll('.score-pitch')) {
+        if (target.dataset.previewId === id && target.getClientRects().length) {
+          this._preview(target);
+          return;
+        }
+      }
+    }
+    throw new Error('Choose a note ID from a displayed score measure.');
+  }
+
   setScore(scoreData) {
+    this._pressed = null;
     clearTimeout(this._tap?.timer);
     this._tap = null;
     // The same score comes again after a key change: stay where we are.
@@ -536,10 +593,12 @@ export class ScoreRenderer {
   }
 
   highlightState() {
+    const note = this.container?.querySelector('.score-pitch:focus');
     const visible = this._highlights && this._strip && this.container.clientWidth > 0;
     const words = visible ? this._root.querySelectorAll('.is-active .staff-lyric:not([data-verse]), .is-active .staff-lyric.current-verse') : [];
     return {
       scoreHighlights: this._highlights,
+      focusedNote: note ? { id: note.dataset.previewId, pitch: Number(note.dataset.pitch), measure: Number(note.closest('[data-measure]').dataset.measure) } : null,
       highlightedMeasure: visible ? this._currentMeasure : null,
       highlightedNoteIds: visible ? [...this._activeNoteIds].filter(id => this._noteEls.has(id)) : [],
       highlightedLyrics: [...new Set(Array.from(words, (word) => word.textContent))],
@@ -589,6 +648,7 @@ export class ScoreRenderer {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
     this.container?.removeEventListener('pointerdown', this._onPress);
+    this.container?.removeEventListener('keydown', this._onKey);
     this.container?.removeEventListener('click', this._onClick);
     if (this.container) this.container.innerHTML = '';
     this._root = null;
@@ -1369,7 +1429,8 @@ export class ScoreRenderer {
 
       for (let idx = 0; idx < placed.length; idx++) {
         const p = placed[idx];
-        noteG.appendChild(svgEl('text', { x, y: p.y, 'text-anchor': 'middle', class: 'jianpu-digit' }, String(p.degree)));
+        const target = this._pitchTarget(noteG, p.note, x, p.y - 6, placed.length > 1, fifths);
+        target.appendChild(svgEl('text', { x, y: p.y, 'text-anchor': 'middle', class: 'jianpu-digit' }, String(p.degree)));
         if (p.acc) {
           noteG.appendChild(svgEl('text', { x: x - 7.5, y: p.y - 5, 'text-anchor': 'middle', class: 'jianpu-acc' }, p.acc));
         }
@@ -1622,7 +1683,8 @@ export class ScoreRenderer {
 
         const rx = isWhole ? 6.2 : 5.4;
         const ry = isWhole ? 4.2 : 3.9;
-        noteG.appendChild(svgEl('ellipse', {
+        const target = this._pitchTarget(noteG, h.note, hx, h.y, heads.length > 1, fifths);
+        target.appendChild(svgEl('ellipse', {
           cx: hx,
           cy: h.y,
           rx,

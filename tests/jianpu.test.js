@@ -300,3 +300,47 @@ test('score display buttons follow Setup and can restore the last hidden part in
   assert.equal(renderer.highlightState().highlightedMeasure, 1);
   assert.equal(container.querySelectorAll('.is-active').length, 2);
 });
+
+test('each pitch in a chord can be focused and heard without seeking, in staff and numbered notation', async (ctx) => {
+  const prevDoc = globalThis.document;
+  const prevStyle = globalThis.getComputedStyle;
+  ctx.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.getComputedStyle = prevStyle;
+  });
+  globalThis.document = { createElement: makeStubEl, createElementNS: (_, tag) => makeStubEl(tag) };
+  globalThis.getComputedStyle = () => ({ paddingLeft: '0', paddingRight: '0', paddingTop: '0', paddingBottom: '0' });
+  const { ScoreRenderer } = await import('../public/js/notation.js');
+  const played = [];
+  const renderer = new ScoreRenderer(makeStubEl('div'), {
+    onNoteClick: (pitch) => played.push(pitch),
+    onMeasureClick: () => assert.fail('a note click sought to the bar'),
+    onFocusRequest: () => assert.fail('two notes opened reading mode'),
+  });
+  renderer.setScore({
+    tpb: 480,
+    measures: [{ number: 1, startTick: 0, endTick: 1920, num: 4, den: 4, fifths: -1 }],
+    tracks: [{ index: 0, name: 'Voice', notes: [65, 70].map((pitch) => ({
+      id: String(pitch), pitch, startTick: 0, durationTicks: 480, measure: 1,
+    })) }],
+  });
+  renderer.setOptions({ trackFilter: 'all', parts: [{ index: 0 }, { index: 1, copyOf: 0, jianpu: true }] });
+  const targets = renderer.container.querySelectorAll('.score-pitch');
+  assert.equal(targets.length, 4);
+  let focused;
+  for (const el of targets) {
+    el.dataset.pitch = el.getAttribute('data-pitch');
+    el.dataset.previewId = el.getAttribute('data-preview-id');
+    el.getClientRects = () => [{}];
+    el.focus = () => { focused = el; };
+    el.closest = (selector) => selector === '.score-pitch' ? el : null;
+    if (el.dataset.pitch === '70') assert.match(el.getAttribute('aria-label'), /B♭4/);
+    renderer._onPress({ target: el });
+    renderer._onClick({ target: renderer.container, detail: 1 });
+    assert.equal(focused, el);
+  }
+  assert.deepEqual(played, [70, 65, 65, 70]);
+  renderer.previewNote('65');
+  assert.equal(played.at(-1), 65);
+  assert.throws(() => renderer.previewNote('unknown'), /note ID/);
+});

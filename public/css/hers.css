@@ -43,5 +43,3 @@
 @media (min-width: 821px) and (max-width: 1100px) {
   .song-meta { display: none; }
 }
-
-@media (max-width: 400px) { .pos-badge { display: none; } }
